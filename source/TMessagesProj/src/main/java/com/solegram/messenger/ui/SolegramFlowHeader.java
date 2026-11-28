@@ -332,15 +332,31 @@ public class SolegramFlowHeader extends FrameLayout {
         if (!(p instanceof View) || !(((View) p).getParent() instanceof FrameLayout)) {
             // not in a list (or an unusual parent): right in the banner, as before
             if (glLogo.getParent() == null) {
-                logoStage.addView(glLogo, LayoutHelper.createFrame(132, 132, Gravity.CENTER));
+                logoStage.post(() -> {
+                    if (glLogo != null && glLogo.getParent() == null) {
+                        logoStage.addView(glLogo, LayoutHelper.createFrame(132, 132, Gravity.CENTER));
+                    }
+                });
             }
             return;
         }
         final View list = (View) p;
         final FrameLayout host = (FrameLayout) list.getParent();
         if (glLogo.getParent() != host) {
-            AndroidUtilities.removeFromParent(glLogo);
-            host.addView(glLogo, host.indexOfChild(list) + 1, LayoutHelper.createFrame(132, 132, Gravity.LEFT | Gravity.TOP));
+            // the banner is attached in the middle of the list's layout: a view added to the page right then is not
+            // laid out (it stayed 0×0 without a surface until the page was opened again), so it is added just after
+            host.post(() -> {
+                if (glLogo == null || glLogo.getParent() == host || !isAttachedToWindow() || list.getParent() != host) {
+                    return;
+                }
+                AndroidUtilities.removeFromParent(glLogo);
+                host.addView(glLogo, host.indexOfChild(list) + 1, LayoutHelper.createFrame(132, 132, Gravity.LEFT | Gravity.TOP));
+                glLogo.setVisibility(VISIBLE);
+                glLogo.setPaused(false);
+                placeGl();
+                host.requestLayout();
+            });
+            return;
         }
         glLogo.setVisibility(VISIBLE);
         glLogo.setPaused(false);
