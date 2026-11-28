@@ -382,7 +382,8 @@ public class SolegramProfileShake extends View implements SensorEventListener {
             root.getLocationInWindow(rootLoc);
             v.getLocationInWindow(loc);
             final android.graphics.Matrix m = new android.graphics.Matrix();
-            m.postScale(Math.abs(v.getScaleX()), Math.abs(v.getScaleY()));
+            // ThanosEffect maps the unit square: the matrix carries the picture's size on the screen
+            m.postScale(v.getWidth() * Math.abs(v.getScaleX()), v.getHeight() * Math.abs(v.getScaleY()));
             m.postTranslate(loc[0] - rootLoc[0], loc[1] - rootLoc[1]);
             // the view goes when its dust appears, not before (no empty frame between them)
             dustEffect.animate(m, bitmap, () -> {
