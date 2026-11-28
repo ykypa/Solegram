@@ -147,7 +147,8 @@ public class Icon3D {
         mNormals = new FloatBuffer[N];
         trianglesCount = new int[N];
         for (int i = 0; i < N; ++i) {
-            ObjLoader obj = new ObjLoader(context, modelPaths[i], 1.0f);
+            // Solegram: its logo is parsed ahead (at start) and shown at once, without the fade-in
+            ObjLoader obj = type == TYPE_SOLEGRAM ? ObjLoader.cached(context, modelPaths[i]) : new ObjLoader(context, modelPaths[i], 1.0f);
 
             mVertices[i] = ByteBuffer.allocateDirect(obj.positions.length * 4)
                     .order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -164,6 +165,9 @@ public class Icon3D {
             trianglesCount[i] = obj.positions.length;
         }
 
+        if (type == TYPE_SOLEGRAM) {
+            enterAlpha = 1f;
+        }
         generateTexture();
 
         int vertexShader;

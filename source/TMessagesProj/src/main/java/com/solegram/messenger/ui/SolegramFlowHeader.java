@@ -245,11 +245,12 @@ public class SolegramFlowHeader extends FrameLayout {
     /** The first frame is there: the 3D logo takes the flat icon's place. */
     private void glShown() {
         if (glLogo == null || glLogo.getAlpha() >= 1f) return;
+        // at once: the 3D logo replaces the flat icon in the same place, a short cross-fade hides the swap
         glLogo.animate().cancel();
-        glLogo.animate().alpha(1f).setDuration(260).start();
-        if (sparks != null) sparks.animate().alpha(1f).setDuration(420).start();
+        glLogo.animate().alpha(1f).setDuration(90).start();
+        if (sparks != null) sparks.animate().alpha(1f).setDuration(220).start();
         flatLogo.animate().cancel();
-        flatLogo.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+        flatLogo.animate().alpha(0f).setDuration(90).withEndAction(() -> {
             if (glLogo != null && glLogo.getAlpha() > 0f) flatLogo.setVisibility(INVISIBLE);
         }).start();
     }
@@ -323,6 +324,7 @@ public class SolegramFlowHeader extends FrameLayout {
             invalidate();
         }
         placeGl();
+        aimSparks();
         return true;
     };
 
@@ -362,7 +364,22 @@ public class SolegramFlowHeader extends FrameLayout {
         placeGl();
     }
 
-    private final int[] locStage = new int[2], locHost = new int[2];
+    private final int[] locStage = new int[2], locHost = new int[2], locSparks = new int[2];
+
+    /** The sparks fly out of the logo's middle (the banner's centre is lower than the logo). */
+    private void aimSparks() {
+        if (sparks == null || sparks.drawable == null || logoStage == null || sparks.getWidth() == 0) {
+            return;
+        }
+        logoStage.getLocationInWindow(locStage);
+        sparks.getLocationInWindow(locSparks);
+        final float dx = locStage[0] + logoStage.getWidth() / 2f - (locSparks[0] + sparks.getWidth() / 2f);
+        final float dy = locStage[1] + logoStage.getHeight() / 2f - (locSparks[1] + sparks.getHeight() / 2f);
+        if (sparks.drawable.centerOffsetX != dx || sparks.drawable.centerOffsetY != dy) {
+            sparks.drawable.centerOffsetX = dx;
+            sparks.drawable.centerOffsetY = dy;
+        }
+    }
 
     /** Keeps the 3D logo over the banner's logo place as the list scrolls. */
     private void placeGl() {

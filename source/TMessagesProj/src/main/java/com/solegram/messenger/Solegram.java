@@ -125,6 +125,14 @@ public final class Solegram {
         // the user made for one moment; they don't stay in the app's cache for weeks
         // the glass, lens and wallpaper shaders get compiled ahead, off the UI thread
         SolegramShaderPool.warmUp();
+        // the 3D logo (settings banners, welcome screen) is parsed ahead so it shows at once
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            try {
+                org.telegram.ui.Components.Premium.GLIcon.ObjLoader.cached(org.telegram.messenger.ApplicationLoader.applicationContext, "models/solegram_logo.binobj");
+            } catch (Throwable e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+        }, 1500);
         org.telegram.messenger.Utilities.globalQueue.postRunnable(Solegram::cleanPrivateLeftovers, 5000);
         // reminders: missed ones are shown and the alarm is set again (a force stop or an update removes it)
         SolegramReminders.warmUp();

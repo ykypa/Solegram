@@ -845,11 +845,32 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     private void checkUi_layerType() {
         final boolean fade = scrollNonFitText && (textDoesNotFit || scrollingOffset != 0);
-        final boolean needHardwareLayer = fade || ellipsizeByGradient;
+        // Solegram: a glowing name draws past the view's edges; a hardware layer is cut at them, so the fades get an
+        // offscreen layer of their own in draw() that is as much larger as the glow reaches
+        final boolean needHardwareLayer = (fade || ellipsizeByGradient) && sgGlowRoom() == 0;
         final int layerType = needHardwareLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (getLayerType() != layerType) {
             setLayerType(layerType, null);
             invalidate();
+        }
+    }
+
+    private int sgGlowRoom() {
+        return sgNameEffect != null ? sgNameEffect.overflow() : 0;
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        final int glow = sgGlowRoom();
+        if (glow > 0 && getLayerType() == LAYER_TYPE_HARDWARE) {
+            checkUi_layerType(); // the effect was set after the text: drop the layer that cuts the glow
+        }
+        if (glow > 0 && (ellipsizeByGradient || scrollNonFitText)) {
+            final int count = canvas.saveLayer(-glow, -glow, getWidth() + glow, getHeight() + glow, null);
+            super.draw(canvas);
+            canvas.restoreToCount(count);
+        } else {
+            super.draw(canvas);
         }
     }
 

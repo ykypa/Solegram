@@ -13,6 +13,20 @@ public final class ObjLoader {
     public float[] textureCoordinates;
     public float[] positions;
 
+    private static final java.util.HashMap<String, ObjLoader> cache = new java.util.HashMap<>();
+
+    /** Solegram: a model parsed once and kept (read-only after that), so a screen showing it does not wait for the parse. */
+    public static ObjLoader cached(Context context, String file) {
+        synchronized (cache) {
+            ObjLoader loader = cache.get(file);
+            if (loader == null || loader.positions == null) {
+                loader = new ObjLoader(context, file, 1.0f);
+                cache.put(file, loader);
+            }
+            return loader;
+        }
+    }
+
     public ObjLoader(Context context, String file, float scale) {
         // Assets otherwise perform a native read for every scalar. Buffer the BINOBJ
         // stream and keep primitive arrays to avoid thousands of boxed Floats on startup.
