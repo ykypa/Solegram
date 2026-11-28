@@ -62,6 +62,7 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         Bitmap glassContent;
         float glassRadius;
         int glassTint;
+        android.graphics.Shader glassSheen;
         float w, h; // drawn size (px)
         boolean circle;
         float hw, hh, radius;
@@ -328,8 +329,11 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         canvas.drawColor(androidx.core.graphics.ColorUtils.setAlphaComponent(body.glassTint, 0x52));
         // a soft light from the top, as the glass catches it
         rimPaint.setStyle(Paint.Style.FILL);
-        rimPaint.setShader(new android.graphics.LinearGradient(0, glassRect.top, 0, glassRect.top + body.h * 0.6f,
-            0x26FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
+        if (body.glassSheen == null) { // made once per button (the body's size never changes)
+            body.glassSheen = new android.graphics.LinearGradient(0, glassRect.top, 0, glassRect.top + body.h * 0.6f,
+                0x26FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP);
+        }
+        rimPaint.setShader(body.glassSheen);
         canvas.drawRect(glassRect, rimPaint);
         rimPaint.setShader(null);
         canvas.restore();
@@ -348,8 +352,8 @@ public class SolegramProfileShake extends View implements SensorEventListener {
     /** Views that turn to dust when everything falls (and come back softly with the rest). */
     private final ArrayList<View> dusted = new ArrayList<>();
     private final ArrayList<Float> dustedAlpha = new ArrayList<>();
-    private org.telegram.ui.Components.ThanosEffect dustEffect;
 
+    /** The views fade away softly (shrinking a little) while everything falls; owner: the dust lagged and crashed. */
     private void crumble(ViewGroup root, @Nullable List<View> dust) {
         if (dust == null) {
             return;
@@ -360,37 +364,9 @@ public class SolegramProfileShake extends View implements SensorEventListener {
             }
             dusted.add(v);
             dustedAlpha.add(v.getAlpha());
-            final Bitmap bitmap = org.telegram.ui.Components.ThanosEffect.supports() ? picture(v) : null;
-            if (bitmap == null) {
-                // no dust on this device: it fades away instead
-                v.animate().alpha(0f).setDuration(220).start();
-                continue;
-            }
-            if (dustEffect == null) {
-                final org.telegram.ui.Components.ThanosEffect[] self = new org.telegram.ui.Components.ThanosEffect[1];
-                dustEffect = self[0] = new org.telegram.ui.Components.ThanosEffect(getContext(), () -> {
-                    final org.telegram.ui.Components.ThanosEffect e = self[0];
-                    if (e != null && e.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) e.getParent()).removeView(e);
-                    }
-                    if (dustEffect == e) {
-                        dustEffect = null;
-                    }
-                });
-                root.addView(dustEffect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            }
-            root.getLocationInWindow(rootLoc);
-            v.getLocationInWindow(loc);
-            final android.graphics.Matrix m = new android.graphics.Matrix();
-            // ThanosEffect maps the unit square: the matrix carries the picture's size on the screen
-            m.postScale(v.getWidth() * Math.abs(v.getScaleX()), v.getHeight() * Math.abs(v.getScaleY()));
-            m.postTranslate(loc[0] - rootLoc[0], loc[1] - rootLoc[1]);
-            // the view goes when its dust appears, not before (no empty frame between them)
-            dustEffect.animate(m, bitmap, () -> {
-                if (dusted.contains(v)) { // not when everything is already on its way back
-                    v.setAlpha(0f);
-                }
-            }, null);
+            v.animate().cancel();
+            v.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setStartDelay(0).setDuration(320)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
         }
     }
 
@@ -416,13 +392,6 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         }
         dusted.clear();
         dustedAlpha.clear();
-        if (dustEffect != null) {
-            dustEffect.kill();
-            if (dustEffect.getParent() instanceof ViewGroup) {
-                ((ViewGroup) dustEffect.getParent()).removeView(dustEffect);
-            }
-            dustEffect = null;
-        }
     }
     // endregion
 
