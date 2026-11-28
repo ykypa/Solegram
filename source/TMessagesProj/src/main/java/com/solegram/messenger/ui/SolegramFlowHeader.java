@@ -53,6 +53,7 @@ import java.io.InputStream;
 public class SolegramFlowHeader extends FrameLayout {
 
     private static final int HEIGHT_DP = 220;
+    private static final int SPARKS_ABOVE_DP = 160;
     private static String shaderSource;
     private static boolean shaderFailed;
 
@@ -118,7 +119,9 @@ public class SolegramFlowHeader extends FrameLayout {
         try {
             sparks = org.telegram.ui.Stars.StarsIntroActivity.makeParticlesView(context, 46, 3, iconLogo);
             sparks.setAlpha(0f);
-            addView(sparks, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 0, 0, 40));
+            // the sparks reach well above the banner (under the header bar), so none is cut off at its top edge
+            setClipChildren(false);
+            addView(sparks, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, -SPARKS_ABOVE_DP, 0, 40));
         } catch (Throwable e) {
             FileLog.e(e);
             sparks = null;
@@ -195,19 +198,6 @@ public class SolegramFlowHeader extends FrameLayout {
                 }
 
                 @Override
-                protected void onAttachedToWindow() {
-                    super.onAttachedToWindow();
-                    AndroidUtilities.cancelRunOnUIThread(glWatchdog);
-                    AndroidUtilities.runOnUIThread(glWatchdog, 2500);
-                }
-
-                @Override
-                protected void onDetachedFromWindow() {
-                    AndroidUtilities.cancelRunOnUIThread(glWatchdog);
-                    super.onDetachedFromWindow();
-                }
-
-                @Override
                 public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture surface, int width, int height) {
                     // the list re-attaches the banner now and then (its surface comes anew): wait for the first frame
                     // of every new start, not only the very first one
@@ -235,12 +225,6 @@ public class SolegramFlowHeader extends FrameLayout {
 
     private int glRetries;
 
-    /** Attached for a while and still no frame (the thread never got going): start it once more. */
-    private final Runnable glWatchdog = () -> {
-        if (glLogo != null && glLogo.isAttachedToWindow() && glLogo.getAlpha() <= 0f) {
-            glFailed();
-        }
-    };
 
     /** The first frame is there: the 3D logo takes the flat icon's place. */
     private void glShown() {
@@ -324,7 +308,6 @@ public class SolegramFlowHeader extends FrameLayout {
             invalidate();
         }
         placeGl();
-        aimSparks();
         return true;
     };
 
@@ -364,21 +347,34 @@ public class SolegramFlowHeader extends FrameLayout {
         placeGl();
     }
 
-    private final int[] locStage = new int[2], locHost = new int[2], locSparks = new int[2];
+    private final int[] locStage = new int[2], locHost = new int[2];
 
-    /** The sparks fly out of the logo's middle (the banner's centre is lower than the logo). */
+    /**
+     * The sparks fly out of the logo's middle (the sparks' area is centred lower). Set at layout, before the first frame,
+     * and the sparks already made are placed anew, so none starts from the old centre.
+     */
     private void aimSparks() {
         if (sparks == null || sparks.drawable == null || logoStage == null || sparks.getWidth() == 0) {
             return;
         }
-        logoStage.getLocationInWindow(locStage);
-        sparks.getLocationInWindow(locSparks);
-        final float dx = locStage[0] + logoStage.getWidth() / 2f - (locSparks[0] + sparks.getWidth() / 2f);
-        final float dy = locStage[1] + logoStage.getHeight() / 2f - (locSparks[1] + sparks.getHeight() / 2f);
-        if (sparks.drawable.centerOffsetX != dx || sparks.drawable.centerOffsetY != dy) {
+        float stageX = logoStage.getWidth() / 2f, stageY = logoStage.getHeight() / 2f;
+        for (View v = logoStage; v != null && v != this; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
+            stageX += v.getLeft();
+            stageY += v.getTop();
+        }
+        final float dx = stageX - (sparks.getLeft() + sparks.getWidth() / 2f);
+        final float dy = stageY - (sparks.getTop() + sparks.getHeight() / 2f);
+        if (Math.abs(sparks.drawable.centerOffsetX - dx) > 0.5f || Math.abs(sparks.drawable.centerOffsetY - dy) > 0.5f) {
             sparks.drawable.centerOffsetX = dx;
             sparks.drawable.centerOffsetY = dy;
+            sparks.drawable.resetPositions();
         }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        aimSparks();
     }
 
     /** Keeps the 3D logo over the banner's logo place as the list scrolls. */
@@ -394,10 +390,10 @@ public class SolegramFlowHeader extends FrameLayout {
         final float y = locStage[1] - locHost[1] + (logoStage.getHeight() - size) / 2f;
         if (glLogo.getTranslationX() != x) glLogo.setTranslationX(x);
         if (glLogo.getTranslationY() != y) glLogo.setTranslationY(y);
-        final boolean shown = isShown();
-        final int visibility = shown ? VISIBLE : INVISIBLE;
-        if (glLogo.getVisibility() != visibility) glLogo.setVisibility(visibility);
-        if (glLogo.isPaused() == shown) glLogo.setPaused(!shown);
+        // shown and running for as long as the banner is attached (hostGl / onDetachedFromWindow); not tied to
+        // isShown(), which is false while the page slides in and could leave the logo paused
+        if (glLogo.getVisibility() != VISIBLE) glLogo.setVisibility(VISIBLE);
+        if (glLogo.isPaused()) glLogo.setPaused(false);
     }
 
     @Override
