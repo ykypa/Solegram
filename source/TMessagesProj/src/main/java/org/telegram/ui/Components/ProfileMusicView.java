@@ -605,6 +605,9 @@ public class ProfileMusicView extends View {
     /** The pill's glass, like the action buttons'; without it the pill is filled with their color. */
     @Nullable
     private BlurredBackgroundDrawable glass;
+    /** Solegram: the pill's colour in a software picture of it (0: the glass, which draws nothing there). */
+    public int sgShotPlate;
+    private final Paint plateShotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float glassRadius;
 
     /** The pill on glass, see {@link ProfileButtonsGlass#actionsFactory}. */
@@ -764,7 +767,12 @@ public class ProfileMusicView extends View {
         canvas.save();
         canvas.scale(scale, scale, rect.centerX(), rect.centerY());
 
-        if (glass != null) {
+        if (glass != null && sgShotPlate != 0 && !canvas.isHardwareAccelerated()) {
+            // Solegram: a picture of the pill (the shake egg's dust) — glass needs the GPU, so its colour instead
+            plateShotPaint.setColor(sgShotPlate);
+            plateShotPaint.setAlpha((int) (Color.alpha(sgShotPlate) * alpha));
+            canvas.drawRoundRect(shape, shapeRadius, shapeRadius, plateShotPaint);
+        } else if (glass != null) {
             final float radius = shapeRadius;
             if (glassRadius != radius) {
                 glassRadius = radius;

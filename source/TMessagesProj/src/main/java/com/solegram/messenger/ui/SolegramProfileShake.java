@@ -12,6 +12,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -57,6 +58,10 @@ public class SolegramProfileShake extends View implements SensorEventListener {
 
     private static final class Body {
         Bitmap bitmap;
+        // a glass button: drawn as frosted glass over the header's picture (glassContent = its icon and name only)
+        Bitmap glassContent;
+        float glassRadius;
+        int glassTint;
         float w, h; // drawn size (px)
         boolean circle;
         float hw, hh, radius;
@@ -154,6 +159,17 @@ public class SolegramProfileShake extends View implements SensorEventListener {
     @Nullable
     public static SolegramProfileShake toggle(@Nullable SolegramProfileShake current, ViewGroup root, @Nullable ProfileActionsView actions,
                                               List<View> views, List<View> letters, @Nullable View round, List<View> hide, @Nullable View floorAnchor) {
+        return toggle(current, root, actions, views, letters, round, hide, floorAnchor, null, null);
+    }
+
+    /**
+     * {@code dust}: views that crumble into dust (Telegram's effect for deleted messages) and come back softly with the
+     * rest; {@code backdrop}: the header's background, so the falling buttons stay glass (they show it blurred through).
+     */
+    @Nullable
+    public static SolegramProfileShake toggle(@Nullable SolegramProfileShake current, ViewGroup root, @Nullable ProfileActionsView actions,
+                                              List<View> views, List<View> letters, @Nullable View round, List<View> hide, @Nullable View floorAnchor,
+                                              @Nullable List<View> dust, @Nullable View backdrop) {
         if (current != null && current.getParent() != null) {
             current.callBack();
             return current;
@@ -162,12 +178,14 @@ public class SolegramProfileShake extends View implements SensorEventListener {
             return null;
         }
         final SolegramProfileShake overlay = new SolegramProfileShake(root.getContext(), actions);
+        overlay.captureBackdrop(root, backdrop);
         if (!overlay.collect(root, views, letters, round, hide, floorAnchor)) {
             overlay.restoreNow();
             return null;
         }
         root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overlay.drop();
+        overlay.crumble(root, dust);
         return overlay;
     }
 
@@ -185,7 +203,13 @@ public class SolegramProfileShake extends View implements SensorEventListener {
                 if (bitmap == null) {
                     continue;
                 }
-                addBody(bitmap, loc[0] - rootLoc[0] + r.left, loc[1] - rootLoc[1] + r.top, r.width(), r.height(), null, false);
+                final Body button = addBody(bitmap, loc[0] - rootLoc[0] + r.left, loc[1] - rootLoc[1] + r.top, r.width(), r.height(), null, false);
+                if (backdrop != null) {
+                    // the button keeps being glass while it falls: its plate is drawn as glass, over the icon and name
+                    button.glassContent = actions.sgSnapshot(i, new RectF(), false);
+                    button.glassRadius = Math.min(actions.sgPlateRadius(), Math.min(button.w, button.h) / 2f);
+                    button.glassTint = actions.sgPlateColor();
+                }
                 floor = Math.max(floor, loc[1] - rootLoc[1] + r.bottom + dp(6));
             }
         }
@@ -247,6 +271,159 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         ceilingY = 0;
         return true;
     }
+
+    // region glass and dust
+
+    /** The header's picture, small and blurred, where it is in the root (the glass buttons show it through). */
+    private Bitmap backdrop;
+    private float backdropLeft, backdropTop, backdropW, backdropH;
+    private final Path glassPath = new Path();
+    private final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF glassRect = new android.graphics.RectF();
+    private final android.graphics.Rect backdropDst = new android.graphics.Rect();
+
+    private void captureBackdrop(ViewGroup root, @Nullable View view) {
+        if (view == null || view.getWidth() <= 0 || view.getHeight() <= 0) {
+            return;
+        }
+        try {
+            final float k = 0.25f;
+            final Bitmap b = Bitmap.createBitmap(Math.max(1, (int) (view.getWidth() * k)), Math.max(1, (int) (view.getHeight() * k)), Bitmap.Config.ARGB_8888);
+            final Canvas c = new Canvas(b);
+            c.scale(k, k);
+            view.draw(c);
+            org.telegram.messenger.Utilities.stackBlurBitmap(b, 7);
+            root.getLocationInWindow(rootLoc);
+            view.getLocationInWindow(loc);
+            backdrop = b;
+            backdropLeft = loc[0] - rootLoc[0];
+            backdropTop = loc[1] - rootLoc[1];
+            backdropW = view.getWidth();
+            backdropH = view.getHeight();
+        } catch (Throwable e) {
+            // a view that only draws on the GPU: the buttons fall with their own plates
+            backdrop = null;
+        }
+    }
+
+    /** Frosted glass: what is behind the button (blurred), a light tint of its colour, a thin bright rim, then its icon. */
+    private void drawGlassBody(Canvas canvas, Body body, float x, float y, float degrees) {
+        glassRect.set(-body.w / 2f, -body.h / 2f, body.w / 2f, body.h / 2f);
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(degrees);
+        glassPath.rewind();
+        glassPath.addRoundRect(glassRect, body.glassRadius, body.glassRadius, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(glassPath);
+        // the backdrop stays put on the screen: undo the body's own move to draw it where it is
+        canvas.save();
+        canvas.rotate(-degrees);
+        canvas.translate(-x, -y);
+        backdropDst.set((int) backdropLeft, (int) backdropTop, (int) (backdropLeft + backdropW), (int) (backdropTop + backdropH));
+        glassPaint.setAlpha(255);
+        canvas.drawBitmap(backdrop, null, backdropDst, glassPaint);
+        canvas.restore();
+        canvas.drawColor(androidx.core.graphics.ColorUtils.setAlphaComponent(body.glassTint, 0x52));
+        // a soft light from the top, as the glass catches it
+        rimPaint.setStyle(Paint.Style.FILL);
+        rimPaint.setShader(new android.graphics.LinearGradient(0, glassRect.top, 0, glassRect.top + body.h * 0.6f,
+            0x26FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(glassRect, rimPaint);
+        rimPaint.setShader(null);
+        canvas.restore();
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(dp(1));
+        rimPaint.setColor(0x47FFFFFF);
+        glassRect.inset(dp(0.5f), dp(0.5f));
+        canvas.drawRoundRect(glassRect, body.glassRadius, body.glassRadius, rimPaint);
+        if (body.glassContent != null) {
+            canvas.scale(body.w / body.glassContent.getWidth(), body.h / body.glassContent.getHeight());
+            canvas.drawBitmap(body.glassContent, -body.glassContent.getWidth() / 2f, -body.glassContent.getHeight() / 2f, paint);
+        }
+        canvas.restore();
+    }
+
+    /** Views that turn to dust when everything falls (and come back softly with the rest). */
+    private final ArrayList<View> dusted = new ArrayList<>();
+    private final ArrayList<Float> dustedAlpha = new ArrayList<>();
+    private org.telegram.ui.Components.ThanosEffect dustEffect;
+
+    private void crumble(ViewGroup root, @Nullable List<View> dust) {
+        if (dust == null) {
+            return;
+        }
+        for (View v : dust) {
+            if (!usable(v)) {
+                continue;
+            }
+            dusted.add(v);
+            dustedAlpha.add(v.getAlpha());
+            final Bitmap bitmap = org.telegram.ui.Components.ThanosEffect.supports() ? picture(v) : null;
+            if (bitmap == null) {
+                // no dust on this device: it fades away instead
+                v.animate().alpha(0f).setDuration(220).start();
+                continue;
+            }
+            if (dustEffect == null) {
+                final org.telegram.ui.Components.ThanosEffect[] self = new org.telegram.ui.Components.ThanosEffect[1];
+                dustEffect = self[0] = new org.telegram.ui.Components.ThanosEffect(getContext(), () -> {
+                    final org.telegram.ui.Components.ThanosEffect e = self[0];
+                    if (e != null && e.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) e.getParent()).removeView(e);
+                    }
+                    if (dustEffect == e) {
+                        dustEffect = null;
+                    }
+                });
+                root.addView(dustEffect, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            root.getLocationInWindow(rootLoc);
+            v.getLocationInWindow(loc);
+            final android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postScale(Math.abs(v.getScaleX()), Math.abs(v.getScaleY()));
+            m.postTranslate(loc[0] - rootLoc[0], loc[1] - rootLoc[1]);
+            // the view goes when its dust appears, not before (no empty frame between them)
+            dustEffect.animate(m, bitmap, () -> {
+                if (dusted.contains(v)) { // not when everything is already on its way back
+                    v.setAlpha(0f);
+                }
+            }, null);
+        }
+    }
+
+    /** The dusted views come back: a soft fade and grow into their places. */
+    private void bringDustBack(long delay) {
+        for (int i = 0; i < dusted.size(); i++) {
+            final View v = dusted.get(i);
+            v.animate().cancel();
+            v.setScaleX(0.92f);
+            v.setScaleY(0.92f);
+            v.animate().alpha(dustedAlpha.get(i)).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(420)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        }
+    }
+
+    private void restoreDustNow() {
+        for (int i = 0; i < dusted.size(); i++) {
+            final View v = dusted.get(i);
+            v.animate().cancel();
+            v.setAlpha(dustedAlpha.get(i));
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+        }
+        dusted.clear();
+        dustedAlpha.clear();
+        if (dustEffect != null) {
+            dustEffect.kill();
+            if (dustEffect.getParent() instanceof ViewGroup) {
+                ((ViewGroup) dustEffect.getParent()).removeView(dustEffect);
+            }
+            dustEffect = null;
+        }
+    }
+    // endregion
 
     @Nullable
     private static Bitmap picture(View v) {
@@ -536,6 +713,10 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         returning = true;
         held = null;
         returnStart = SystemClock.uptimeMillis();
+        // the dust comes back together while the rest flies home
+        bringDustBack(RETURN_MS / 3);
+        dusted.clear();
+        dustedAlpha.clear();
         for (Body body : bodies) {
             body.fromX = body.x;
             body.fromY = body.y;
@@ -552,6 +733,7 @@ public class SolegramProfileShake extends View implements SensorEventListener {
 
     /** At once, nothing animated (leaving the profile, scrolling it). */
     public void restoreNow() {
+        restoreDustNow();
         for (Body body : bodies) {
             if (body.view != null) {
                 body.view.setAlpha(body.viewAlpha);
@@ -560,8 +742,16 @@ public class SolegramProfileShake extends View implements SensorEventListener {
                 body.bitmap.recycle();
                 body.bitmap = null;
             }
+            if (body.glassContent != null) {
+                body.glassContent.recycle();
+                body.glassContent = null;
+            }
         }
         bodies.clear();
+        if (backdrop != null) {
+            backdrop.recycle();
+            backdrop = null;
+        }
         for (int i = 0; i < hidden.size(); i++) {
             hidden.get(i).setAlpha(hiddenAlpha.get(i));
         }
@@ -633,6 +823,10 @@ public class SolegramProfileShake extends View implements SensorEventListener {
 
     private void drawBody(Canvas canvas, Body body, float x, float y, float degrees) {
         if (body.bitmap == null) {
+            return;
+        }
+        if (body.glassContent != null && backdrop != null) {
+            drawGlassBody(canvas, body, x, y, degrees);
             return;
         }
         canvas.save();

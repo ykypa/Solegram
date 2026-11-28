@@ -2962,7 +2962,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // the gift bubbles are not hidden: they fly up and away by themselves (giftsView.sgSetAwayWhile)
         hide.add(animatedStatusView);
         hide.add(avatarsViewPagerIndicatorView);
-        sgShake = com.solegram.messenger.ui.SolegramProfileShake.toggle(sgShake, (ViewGroup) fragmentView, actionsView, views, letters, round, hide, actionsView);
+        // the song's pill turns to dust and comes back; the buttons stay glass over the header's picture while they fall
+        final java.util.ArrayList<View> dust = new java.util.ArrayList<>();
+        if (musicView != null && musicView.getVisibility() == View.VISIBLE && musicView.getAlpha() > 0.05f && musicView.getHeight() > 0) {
+            if (actionsView != null) {
+                musicView.sgShotPlate = androidx.core.graphics.ColorUtils.setAlphaComponent(actionsView.sgPlateColor(), 0xE0);
+            }
+            dust.add(musicView);
+        }
+        sgShake = com.solegram.messenger.ui.SolegramProfileShake.toggle(sgShake, (ViewGroup) fragmentView, actionsView, views, letters, round, hide, actionsView,
+            dust, topView);
         return true;
     }
 

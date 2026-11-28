@@ -1117,6 +1117,22 @@ public class ProfileActionsView extends View {
     /** A picture of a button as it is (a soft plate, its icon and its name), and where it is in this view. */
     @Nullable
     public android.graphics.Bitmap sgSnapshot(int index, RectF outRect) {
+        return sgSnapshot(index, outRect, true);
+    }
+
+    /** The plate's colour as the button draws it, and its corner radius (the falling buttons stay glass in the egg). */
+    public int sgPlateColor() {
+        final int base = color != 0 ? color : 0xFF808080;
+        return ColorUtils.blendARGB(base, isButtonColorLight() ? 0xFFFFFFFF : 0xFF000000, 0.12f);
+    }
+
+    public float sgPlateRadius() {
+        return getRoundRadius();
+    }
+
+    /** {@code plate} false: only the icon and the name (the egg draws the plate itself, as glass). */
+    @Nullable
+    public android.graphics.Bitmap sgSnapshot(int index, RectF outRect, boolean withPlate) {
         int n = 0;
         for (Action a : actions) {
             if (a.isDeleted || a.isDeleting || a.rect.width() <= 0 || a.rect.height() <= 0) {
@@ -1138,7 +1154,9 @@ public class ProfileActionsView extends View {
             final int base = color != 0 ? color : 0xFF808080;
             plate.setColor(ColorUtils.blendARGB(base, isButtonColorLight() ? 0xFFFFFFFF : 0xFF000000, 0.12f));
             plate.setAlpha(0xE6);
-            if (sgRound()) {
+            if (!withPlate) {
+                // nothing under the icon and the name
+            } else if (sgRound()) {
                 updateBounds(a);
                 solegramFill(c, a.sgCircle, a.sgCircle.width() / 2f, plate);
             } else {

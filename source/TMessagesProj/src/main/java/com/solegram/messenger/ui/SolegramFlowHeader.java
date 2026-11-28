@@ -129,6 +129,11 @@ public class SolegramFlowHeader extends FrameLayout {
         // a little above the middle: the lower part of the banner dissolves into the page
         addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 0, 28));
         create3d(context);
+        if (glLogo != null) {
+            // the flat icon is not flashed before the 3D logo: it only shows if the 3D one can't be drawn
+            flatLogo.setAlpha(0f);
+            flatLogo.setVisibility(INVISIBLE);
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             createShader();
@@ -227,7 +232,16 @@ public class SolegramFlowHeader extends FrameLayout {
 
 
     /** The first frame is there: the 3D logo takes the flat icon's place. */
+    /** No 3D frame for a while (a slow or failing GPU): the flat icon fills the place meanwhile. */
+    private final Runnable flatIfSlow = () -> {
+        if (glLogo != null && glLogo.getAlpha() <= 0f && flatLogo != null && flatLogo.getVisibility() != VISIBLE) {
+            flatLogo.setVisibility(VISIBLE);
+            flatLogo.animate().alpha(1f).setDuration(180).start();
+        }
+    };
+
     private void glShown() {
+        AndroidUtilities.cancelRunOnUIThread(flatIfSlow);
         if (glLogo == null || glLogo.getAlpha() >= 1f) return;
         // at once: the 3D logo replaces the flat icon in the same place, a short cross-fade hides the swap
         glLogo.animate().cancel();
@@ -253,9 +267,6 @@ public class SolegramFlowHeader extends FrameLayout {
             sparks.animate().cancel();
             sparks.setAlpha(0f);
         }
-        flatLogo.animate().cancel();
-        flatLogo.setVisibility(VISIBLE);
-        flatLogo.setAlpha(1f);
         if (glRetries++ >= 5) {
             fallBack();
             return;
@@ -415,6 +426,10 @@ public class SolegramFlowHeader extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (glLogo != null && glLogo.getAlpha() <= 0f) {
+            AndroidUtilities.cancelRunOnUIThread(flatIfSlow);
+            AndroidUtilities.runOnUIThread(flatIfSlow, 3000);
+        }
         hostGl();
         // so the banner may paint above itself: its cell (see UItem.setChecked at the call sites) and the list
         for (android.view.ViewParent p = getParent(); p instanceof ViewGroup; p = p.getParent()) {
