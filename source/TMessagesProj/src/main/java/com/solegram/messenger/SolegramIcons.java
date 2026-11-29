@@ -145,20 +145,38 @@ public final class SolegramIcons {
         return true;
     }
 
-    /** A tile's top and bottom colours: the row's own, or the theme's accent (one-colour tiles, rows without one). */
+    /**
+     * A tile's colour, one flat colour (top = bottom: Telegram's two-tone pairs looked like a strange gradient), made
+     * vivid: the row's own colour (the more colourful of its pair), or the theme's accent (one-colour tiles, no colour).
+     */
     public static int[] tileColors(int top, int bottom, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        int c;
         if (SolegramConfig.settingsIconStyle == STYLE_TILES_MONO || (top == 0 && bottom == 0)) {
-            final int accent = lineColor(resourcesProvider);
-            return new int[]{androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.14f),
-                androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFF000000, 0.10f)};
+            c = lineColor(resourcesProvider);
+        } else if (top == 0 || bottom == 0) {
+            c = top != 0 ? top : bottom;
+        } else {
+            c = saturation(top) >= saturation(bottom) ? top : bottom;
         }
-        if (top == 0) {
-            top = bottom;
+        c = vivid(c);
+        return new int[]{c, c};
+    }
+
+    private static float saturation(int color) {
+        final float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(color, hsv);
+        return hsv[1] * hsv[2];
+    }
+
+    /** Brighter and more colourful, so tiles are not dull (greys stay grey). */
+    public static int vivid(int color) {
+        final float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(color, hsv);
+        if (hsv[1] > 0.12f) {
+            hsv[1] = Math.min(0.92f, hsv[1] * 1.12f + 0.06f);
         }
-        if (bottom == 0) {
-            bottom = top;
-        }
-        return new int[]{top, bottom};
+        hsv[2] = Math.max(hsv[2], 0.86f);
+        return android.graphics.Color.HSVToColor(hsv);
     }
 
     /** Tile colours for rows that came without one: iOS-like tones picked by the icon (stable), red rows red. */
@@ -195,28 +213,119 @@ public final class SolegramIcons {
 
     /** One colour made into a tile's soft top-to-bottom gradient. */
     public static int[] tileColors(int color, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
-        if (color == 0 || SolegramConfig.settingsIconStyle == STYLE_TILES_MONO) {
-            return tileColors(0, 0, resourcesProvider);
-        }
-        return new int[]{androidx.core.graphics.ColorUtils.blendARGB(color, 0xFFFFFFFF, 0.12f),
-            androidx.core.graphics.ColorUtils.blendARGB(color, 0xFF000000, 0.08f)};
+        return tileColors(color, color, resourcesProvider);
     }
 
-    /** The glyph inside a tile: the same icon as the line style (the chosen pack), white and smaller, centred. */
-    public static Drawable tileGlyph(Context context, int id, int sizeDp) {
-        Drawable d = lineIcon(context, id, 0xFFFFFFFF);
-        if (d == null) {
+    /** Every tile is this size (dp), whatever cell it is in; its glyph fits this box, trimmed of empty margins. */
+    public static final int TILE_DP = 28;
+    public static final float GLYPH_DP = 18f;
+    private static final android.util.LruCache<String, android.graphics.Bitmap> glyphs = new android.util.LruCache<>(96);
+
+    /**
+     * The glyph inside a tile: the same icon as the line style (the chosen pack), white, with its empty margins cut away
+     * and scaled to one box, so every glyph looks the same size (packs draw icons with different paddings). The drawable
+     * is 24dp (the tile minus the cells' 2dp padding), the glyph centred in it.
+     */
+    public static Drawable tileGlyph(Context context, int id, int ignoredSizeDp) {
+        return trimmedGlyph(context, id, 0xFFFFFFFF);
+    }
+
+    public static Drawable tileGlyphColored(Context context, int id, int color) {
+        return trimmedGlyph(context, id, color);
+    }
+
+    private static Drawable trimmedGlyph(Context context, int id, int color) {
+        final String key = id + "|" + activePack + "|" + Integer.toHexString(color) + "|" + org.telegram.messenger.AndroidUtilities.density;
+        android.graphics.Bitmap out = glyphs.get(key);
+        if (out == null) {
+            Drawable d = lineIcon(context, id, color);
+            if (d == null) {
+                try {
+                    d = context.getResources().getDrawable(id).mutate();
+                    d.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
+                } catch (Throwable e) {
+                    return null;
+                }
+            }
             try {
-                d = context.getResources().getDrawable(id).mutate();
-                d.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+                final int render = org.telegram.messenger.AndroidUtilities.dp(40);
+                final android.graphics.Bitmap big = android.graphics.Bitmap.createBitmap(render, render, android.graphics.Bitmap.Config.ARGB_8888);
+                d.setBounds(0, 0, render, render);
+                d.draw(new android.graphics.Canvas(big));
+                // what is really drawn
+                int l = render, t = render, r = -1, btm = -1;
+                final int[] row = new int[render];
+                for (int y = 0; y < render; y++) {
+                    big.getPixels(row, 0, render, 0, y, render, 1);
+                    for (int x = 0; x < render; x++) {
+                        if ((row[x] >>> 24) > 24) {
+                            if (x < l) l = x;
+                            if (x > r) r = x;
+                            if (y < t) t = y;
+                            if (y > btm) btm = y;
+                        }
+                    }
+                }
+                final int size = org.telegram.messenger.AndroidUtilities.dp(TILE_DP - 4);
+                out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+                if (r >= l && btm >= t) {
+                    final float w = r - l + 1, h = btm - t + 1;
+                    final float box = org.telegram.messenger.AndroidUtilities.dp(GLYPH_DP);
+                    final float k = box / Math.max(w, h);
+                    final android.graphics.RectF dst = new android.graphics.RectF((size - w * k) / 2f, (size - h * k) / 2f, (size + w * k) / 2f, (size + h * k) / 2f);
+                    new android.graphics.Canvas(out).drawBitmap(big, new android.graphics.Rect(l, t, r + 1, btm + 1), dst,
+                        new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG));
+                }
+                big.recycle();
+                glyphs.put(key, out);
             } catch (Throwable e) {
                 return null;
             }
         }
-        final android.graphics.drawable.LayerDrawable sized = new android.graphics.drawable.LayerDrawable(new Drawable[]{d});
-        sized.setLayerSize(0, org.telegram.messenger.AndroidUtilities.dp(sizeDp), org.telegram.messenger.AndroidUtilities.dp(sizeDp));
-        sized.setLayerGravity(0, android.view.Gravity.CENTER);
-        return sized;
+        final android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(context.getResources(), out);
+        return bd;
+    }
+
+    /** The app icon the user picked for the launcher: its background and its logo colour (for the Solegram row's tile). */
+    private static int[] appIconColors;
+    private static String appIconKey;
+
+    public static int[] appIconColors(Context context) {
+        int bgRes = org.telegram.messenger.R.drawable.sg_icon_bg_sunset, fgRes = org.telegram.messenger.R.drawable.sg_icon_fg_sunset;
+        try {
+            for (org.telegram.ui.LauncherIconController.LauncherIcon icon : org.telegram.ui.LauncherIconController.LauncherIcon.values()) {
+                if (org.telegram.ui.LauncherIconController.isEnabled(icon)) {
+                    bgRes = icon.background;
+                    fgRes = icon.foreground;
+                    break;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        final String key = bgRes + "|" + fgRes;
+        if (key.equals(appIconKey) && appIconColors != null) {
+            return appIconColors;
+        }
+        int bg = 0xFFFF5B3A, logo = 0xFFFFF2EF;
+        try {
+            final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(108, 108, android.graphics.Bitmap.Config.ARGB_8888);
+            final android.graphics.Canvas c = new android.graphics.Canvas(b);
+            final Drawable bgD = context.getResources().getDrawable(bgRes), fgD = context.getResources().getDrawable(fgRes);
+            bgD.setBounds(0, 0, 108, 108);
+            bgD.draw(c);
+            bg = b.getPixel(6, 6) | 0xFF000000;
+            b.eraseColor(0);
+            fgD.setBounds(0, 0, 108, 108);
+            fgD.draw(c);
+            final int p = b.getPixel(54, 46);
+            if ((p >>> 24) > 200) {
+                logo = p | 0xFF000000;
+            }
+            b.recycle();
+        } catch (Throwable ignore) {
+        }
+        appIconKey = key;
+        return appIconColors = new int[]{bg, logo};
     }
 
     /** A tile behind a settings icon (the soft top light and rim of Telegram's tiles), in the style's colours. */

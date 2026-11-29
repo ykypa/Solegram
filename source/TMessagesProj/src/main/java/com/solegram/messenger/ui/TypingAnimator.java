@@ -260,7 +260,8 @@ public class TypingAnimator implements TextWatcher {
             }
             startTicking();
         }
-        if (deleted > 0 && deleted <= MAX_ANIMATED_DELETE && replacedX != null && !replacedStyled) {
+        // the field emptied at once is a sent message (or all text cleared): the text flies into the message, no erase
+        if (deleted > 0 && deleted <= MAX_ANIMATED_DELETE && replacedX != null && !replacedStyled && s.length() > 0) {
             // every erased letter on its own, the last one first
             final long step = deleted > 1 ? Math.min(STAGGER_MS, MAX_STAGGER_MS / (deleted - 1)) : 0;
             final ArrayList<Ghost> fresh = new ArrayList<>();
