@@ -2644,5 +2644,8 @@
     <string name="SG_FontPreviewName">Анна</string>
     <string name="SG_FontPreviewIn">Привет! Как тебе новый шрифт? 😊</string>
     <string name="SG_FontPreviewOut">Выглядит отлично и легко читается 👍</string>
+    <string name="SG_FontRestartTitle">Перезапустить Solegram?</string>
+    <string name="SG_FontRestartInfo">Новый шрифт появится во всём приложении — в чатах, меню, кнопках и подписях — после перезапуска.</string>
+    <string name="SG_FontRestartLater">Позже</string>
     <!-- SOLEGRAM END -->
 </resources>

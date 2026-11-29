@@ -28,6 +28,11 @@ public final class SolegramFonts {
     private SolegramFonts() {
     }
 
+    /** Android's own faces, kept before an added font takes their place (for the previews of the other choices). */
+    private static final Typeface ORIGINAL_DEFAULT = Typeface.DEFAULT;
+    private static final Typeface ORIGINAL_MEDIUM = Build.VERSION.SDK_INT >= 28
+        ? Typeface.create(Typeface.DEFAULT, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
     /** Deletes the fonts of the 3.4.1 betas 41-50 (those were removed; the files are not the user's own fonts). */
     static void deleteCustom() {
         new Thread(() -> {
@@ -79,8 +84,14 @@ public final class SolegramFonts {
             return null; // bundled Roboto
         }
         String p = assetPath.toLowerCase();
+        if ("custom".equals(mode) && p.startsWith("fonts/num")) {
+            // the rounded digits of counters and badges: in an added font too (its digits)
+            resetIfChanged();
+            final Typeface t = custom(500, false);
+            return t;
+        }
         if (!p.startsWith("fonts/r")) {
-            return null; // Instant View serif, numbers, icons stay as they are
+            return null; // Instant View serif, the TON sign, icons stay as they are
         }
         if ("system".equals(mode)) {
             return systemFont(p);
@@ -358,15 +369,15 @@ public final class SolegramFonts {
             }
         }
         if ("system".equals(mode)) {
-            return new Typeface[]{Typeface.DEFAULT, Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.DEFAULT, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL)};
+            return new Typeface[]{ORIGINAL_DEFAULT, ORIGINAL_MEDIUM};
         }
         Typeface medium;
         try {
             medium = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), "fonts/rmedium.ttf");
         } catch (Throwable t) {
-            medium = Typeface.DEFAULT_BOLD;
+            medium = ORIGINAL_MEDIUM;
         }
-        return new Typeface[]{Typeface.DEFAULT, medium};
+        return new Typeface[]{ORIGINAL_DEFAULT, medium};
     }
 
     /**
@@ -387,13 +398,66 @@ public final class SolegramFonts {
                 m.setAccessible(true);
                 m.invoke(null, t);
             } catch (Throwable first) {
-                final java.lang.reflect.Field f = Typeface.class.getDeclaredField("sDefaultTypeface");
+                setStatic("sDefaultTypeface", t);
+            }
+            // much of the app names a typeface itself: Typeface.DEFAULT / SANS_SERIF / DEFAULT_BOLD (80+ places), the
+            // defaults by style, and families by name ("sans-serif-medium" in styles, charts, chips): all of them
+            // become the added font. Each step is separate, so one Android refusing does not stop the others.
+            final Typeface medium = orSame(custom(500, false), t);
+            final Typeface bold = orSame(custom(700, false), medium);
+            final Typeface italic = orSame(custom(400, true), t);
+            final Typeface boldItalic = orSame(custom(700, true), bold);
+            setStatic("DEFAULT", t);
+            setStatic("SANS_SERIF", t);
+            setStatic("DEFAULT_BOLD", bold);
+            setStatic("sDefaults", new Typeface[]{t, bold, italic, boldItalic});
+            try {
+                final java.lang.reflect.Field f = Typeface.class.getDeclaredField("sSystemFontMap");
                 f.setAccessible(true);
-                f.set(null, t);
+                @SuppressWarnings("unchecked")
+                final java.util.Map<String, Typeface> map = (java.util.Map<String, Typeface>) f.get(null);
+                if (map != null) {
+                    final java.util.Map<String, Typeface> fonts = new java.util.HashMap<>(map);
+                    for (String family : new String[]{"sans-serif", "roboto", "arial", "helvetica", "tahoma", "verdana",
+                        "sans-serif-light", "sans-serif-thin", "sans-serif-black", "google-sans", "google-sans-text"}) {
+                        if (fonts.containsKey(family) || "sans-serif".equals(family)) {
+                            fonts.put(family, t);
+                        }
+                    }
+                    for (String family : new String[]{"sans-serif-medium", "google-sans-medium", "roboto-medium"}) {
+                        fonts.put(family, medium);
+                    }
+                    try {
+                        map.putAll(fonts);
+                    } catch (Throwable readOnly) {
+                        f.set(null, fonts);
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
             }
         } catch (Throwable e) {
             FileLog.e(e);
         }
+    }
+
+    private static Typeface orSame(Typeface t, Typeface fallback) {
+        return t != null ? t : fallback;
+    }
+
+    private static void setStatic(String name, Object value) {
+        try {
+            final java.lang.reflect.Field f = Typeface.class.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(null, value);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** An added font is in use (Telegram's "system bold" switch must not take medium text away from it). */
+    public static boolean customActive() {
+        return "custom".equals(SolegramConfig.appFont);
     }
 
     private static Typeface variation(File file, int weight, boolean italic) {

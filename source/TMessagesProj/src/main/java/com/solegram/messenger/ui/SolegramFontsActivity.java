@@ -50,6 +50,9 @@ public class SolegramFontsActivity extends UniversalFragment {
     private SolegramFontPreview preview;
     private ArrayList<SolegramFonts.Entry> fonts = new ArrayList<>();
     private boolean adding;
+    /** The font changed on this screen: leaving it offers the restart that puts the font everywhere. */
+    private boolean changed;
+    private boolean asked;
 
     @Override
     public boolean onFragmentCreate() {
@@ -108,7 +111,26 @@ public class SolegramFontsActivity extends UniversalFragment {
         }
     }
 
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (changed && !asked && getParentActivity() != null) {
+            if (invoked) {
+                asked = true;
+                final AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(getString(R.string.SG_FontRestartTitle))
+                    .setMessage(getString(R.string.SG_FontRestartInfo))
+                    .setPositiveButton(getString(R.string.SG_Restart), (d, w) -> Solegram.restartApp(getParentActivity()))
+                    .setNegativeButton(getString(R.string.SG_FontRestartLater), (d, w) -> finishFragment())
+                    .create();
+                showDialog(dialog);
+            }
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
     private void restartOffer() {
+        changed = true;
         BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.SG_FontRestart), getString(R.string.SG_Restart),
             () -> Solegram.restartApp(getParentActivity())).show();
     }
@@ -226,6 +248,7 @@ public class SolegramFontsActivity extends UniversalFragment {
                 // a new font is put in use at once: that is why it was added
                 if (SolegramFonts.select(result)) {
                     showFaces("custom", result);
+                    changed = true;
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.done, formatString(R.string.SG_FontAdded, result.name),
                         getString(R.string.SG_Restart), () -> Solegram.restartApp(getParentActivity())).show();
                 }

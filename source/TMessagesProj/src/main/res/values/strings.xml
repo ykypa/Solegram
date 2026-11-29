@@ -14060,5 +14060,8 @@
     <string name="SG_FontPreviewName">Anna</string>
     <string name="SG_FontPreviewIn">Hi! How do you like the new font? 😊</string>
     <string name="SG_FontPreviewOut">Looks great and reads easily 👍</string>
+    <string name="SG_FontRestartTitle">Restart Solegram?</string>
+    <string name="SG_FontRestartInfo">The new font appears everywhere in the app — chats, menus, buttons and captions — after a restart.</string>
+    <string name="SG_FontRestartLater">Later</string>
     <!-- SOLEGRAM END -->
 </resources>
