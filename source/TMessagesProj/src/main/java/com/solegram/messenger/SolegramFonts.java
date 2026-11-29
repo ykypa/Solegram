@@ -393,6 +393,7 @@ public final class SolegramFonts {
             if (t == null) {
                 return;
             }
+            sgRegular = t;
             try {
                 final java.lang.reflect.Method m = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
                 m.setAccessible(true);
@@ -439,6 +440,28 @@ public final class SolegramFonts {
         } catch (Throwable e) {
             FileLog.e(e);
         }
+    }
+
+    /** The added font's regular face while one is in use, else null (then {@link #adopt} does nothing). */
+    private static volatile Typeface sgRegular;
+
+    /**
+     * Called by the build (SolegramFontsInstrumentation) right after the app makes any Paint/TextPaint: a paint with
+     * no typeface would draw in Android's default, which an app can't change — it gets the added font instead.
+     */
+    public static void adopt(android.graphics.Paint paint) {
+        final Typeface t = sgRegular;
+        if (t != null && paint != null && paint.getTypeface() == null) {
+            paint.setTypeface(t);
+        }
+    }
+
+    /** Every paint.setTypeface(...) in the app comes here (the build rewrites it): "no typeface" = the added font. */
+    public static Typeface sgSetTypeface(android.graphics.Paint paint, Typeface typeface) {
+        if (typeface == null) {
+            typeface = sgRegular;
+        }
+        return paint.setTypeface(typeface);
     }
 
     private static Typeface orSame(Typeface t, Typeface fallback) {

@@ -21,6 +21,15 @@ class TelegramBuildAppPlugin : Plugin<Project> {
         androidComponents.onVariants { variant ->
             val suffix = variant.name.replaceFirstChar { it.uppercase() }
 
+            // Solegram: the user's own font for every Paint the app draws text with (see SolegramFontsInstrumentation)
+            variant.instrumentation.transformClassesWith(
+                SolegramFontsInstrumentation::class.java,
+                com.android.build.api.instrumentation.InstrumentationScope.ALL
+            ) {}
+            variant.instrumentation.setAsmFramesComputationMode(
+                com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES
+            )
+
             val task = project.tasks.register<TelegramStringsTask>(
                 "generate${suffix}TelegramStrings"
             ) {
