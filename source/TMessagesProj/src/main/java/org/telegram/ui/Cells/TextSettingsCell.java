@@ -292,9 +292,16 @@ public class TextSettingsCell extends FrameLayout {
                 params.leftMargin = AndroidUtilities.dp(58);
             }
         } else {
-            imageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(8), color));
-            imageView.setImageResource(resId);
-            imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.MULTIPLY));
+            // Solegram: the pack's glyph, white and smaller, on a tile like the other settings rows
+            final int[] tc = com.solegram.messenger.SolegramIcons.tileColors(color, resourcesProvider);
+            imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(tc[0], tc[1], resourcesProvider));
+            final android.graphics.drawable.Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), resId, 18);
+            if (glyph != null) {
+                imageView.setImageDrawable(glyph);
+            } else {
+                imageView.setImageResource(resId);
+            }
+            imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
             imageView.setVisibility(VISIBLE);
             if (LocaleController.isRTL) {
                 params.rightMargin = AndroidUtilities.dp(58);

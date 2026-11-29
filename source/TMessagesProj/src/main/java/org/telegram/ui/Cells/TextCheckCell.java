@@ -464,8 +464,15 @@ public class TextCheckCell extends FrameLayout {
             imageView.setBackground(null);
             return;
         }
-        imageView.setImageResource(resId);
+        // Solegram: the pack's glyph, white and smaller, on a tile like the other settings rows
+        final android.graphics.drawable.Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), resId, 18);
+        if (glyph != null) {
+            imageView.setImageDrawable(glyph);
+        } else {
+            imageView.setImageResource(resId);
+        }
         imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-        imageView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(9), color));
+        final int[] tc = com.solegram.messenger.SolegramIcons.tileColors(color, resourcesProvider);
+        imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(tc[0], tc[1], resourcesProvider));
     }
 }

@@ -9158,7 +9158,7 @@ public class Theme {
      * rows, the screens that colour their icons again on a theme change...), so every icon has one colour.
      */
     private static int solegramIconKey(int key) {
-        return key == key_windowBackgroundWhiteGrayIcon && com.solegram.messenger.SolegramIcons.lineStyle() ? key_windowBackgroundWhiteBlueHeader : key;
+        return key == key_windowBackgroundWhiteGrayIcon && com.solegram.messenger.SolegramIcons.accentIcons() ? key_windowBackgroundWhiteBlueHeader : key;
     }
 
     public static int getCurrentColor(int key) {

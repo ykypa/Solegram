@@ -66,7 +66,14 @@ public abstract class UniversalFragment extends BaseFragment {
             ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundGray);
         }
 
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick) {
+        // Solegram: on Solegram's own screens every icon row sits on a tile (with the tile icon styles)
+        final boolean sgTiles = getClass().getName().startsWith("com.solegram.");
+        listView = new UniversalRecyclerView(this, (items, adapter) -> {
+            fillItems(items, adapter);
+            if (sgTiles) {
+                com.solegram.messenger.SolegramIcons.tileRows(items, getResourceProvider());
+            }
+        }, this::onClick, this::onLongClick) {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
 //                applyScrolledPosition();

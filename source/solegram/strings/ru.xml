@@ -1287,8 +1287,8 @@
     <string name="SG_SettingsIcons">Иконки в настройках</string>
     <string name="SG_SettingsIconsLines">Тонкие линии</string>
     <string name="SG_SettingsIconsLinesInfo">Контурные значки в цвете темы, без плашек</string>
-    <string name="SG_SettingsIconsTiles">Цветные плашки</string>
-    <string name="SG_SettingsIconsTilesInfo">Белые значки на цветных плашках</string>
+    <string name="SG_SettingsIconsTiles">Цветные плитки</string>
+    <string name="SG_SettingsIconsTilesInfo">Белые значки на плитках, у каждого пункта свой цвет</string>
     <string name="SG_Beta">Бета-версии</string>
     <string name="SG_BetaEnterCode">Ввести код доступа</string>
     <string name="SG_BetaInfo">Ранние сборки с новыми функциями до их релиза. Доступ только по коду: сборки зашифрованы, без кода их не скачать и не установить.</string>
@@ -2393,4 +2393,6 @@
     <string name="SG_FontRestartTitle">Перезапустить Solegram?</string>
     <string name="SG_FontRestartInfo">Новый шрифт появится во всём приложении — в чатах, меню, кнопках и подписях — после перезапуска.</string>
     <string name="SG_FontRestartLater">Позже</string>
+    <string name="SG_SettingsIconsMono">Одноцветные плитки</string>
+    <string name="SG_SettingsIconsMonoInfo">Белые значки на плитках цвета темы</string>
 </resources>

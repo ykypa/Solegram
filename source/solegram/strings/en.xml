@@ -1288,7 +1288,7 @@
     <string name="SG_SettingsIconsLines">Thin lines</string>
     <string name="SG_SettingsIconsLinesInfo">Line icons in the theme colour, no tiles</string>
     <string name="SG_SettingsIconsTiles">Coloured tiles</string>
-    <string name="SG_SettingsIconsTilesInfo">White icons on colourful tiles</string>
+    <string name="SG_SettingsIconsTilesInfo">White icons on tiles, each row its own colour</string>
     <string name="SG_Beta">Beta versions</string>
     <string name="SG_BetaEnterCode">Enter access code</string>
     <string name="SG_BetaInfo">Early builds with new features before their release. Access is by code only: the builds are encrypted, and without the code they cannot be downloaded or installed.</string>
@@ -2393,4 +2393,6 @@
     <string name="SG_FontRestartTitle">Restart Solegram?</string>
     <string name="SG_FontRestartInfo">The new font appears everywhere in the app — chats, menus, buttons and captions — after a restart.</string>
     <string name="SG_FontRestartLater">Later</string>
+    <string name="SG_SettingsIconsMono">One-colour tiles</string>
+    <string name="SG_SettingsIconsMonoInfo">White icons on tiles in the theme colour</string>
 </resources>

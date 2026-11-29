@@ -1373,7 +1373,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
             valueView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
-            iconBackground.setDrawBorder(hasBackground && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()));
+            iconBackground.setDrawBorder(hasBackground);
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -1391,21 +1391,41 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             CharSequence value
         ) {
             final boolean lines = com.solegram.messenger.SolegramIcons.lineStyle();
-            hasBackground = !lines && (iconColorTop != 0 || iconColorBottom != 0);
             iconLayout.setVisibility(icon != 0 ? View.VISIBLE : View.GONE);
             titleView.setTranslationX(icon == 0 ? dp(2) : 0);
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
 
-            iconBackground.setColor(iconColorTop, iconColorBottom);
+            hasBackground = !lines && icon != 0;
+            final int[] tileColors = com.solegram.messenger.SolegramIcons.tileColors(iconColorTop, iconColorBottom, resourcesProvider);
+            iconBackground.setColor(tileColors[0], tileColors[1]);
+            iconBackground.setDrawBorder(true);
             iconBackground.setHidden(lines);
             final Drawable line = lines && icon != 0
                 ? com.solegram.messenger.SolegramIcons.lineIcon(getContext(), icon, com.solegram.messenger.SolegramIcons.lineColor(resourcesProvider)) : null;
             if (line != null) {
                 // Solegram: a line glyph in the theme's colour, no tile, a little larger than in a tile
+                iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 iconView.setImageDrawable(line);
+                // after the drawable: the view's filter (a tile's white, even none) would be handed down to it
+                iconView.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    com.solegram.messenger.SolegramIcons.lineColor(resourcesProvider), android.graphics.PorterDuff.Mode.SRC_IN));
                 iconView.setScaleX(1.14f);
                 iconView.setScaleY(1.14f);
+            } else if (!lines && icon != 0) {
+                // Solegram: the same glyph as the line style (the chosen pack), white and smaller, on the tile
+                final Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), icon, 18);
+                // CENTER: the glyph keeps its smaller size (FIT_CENTER would blow it up to the view)
+                iconView.setScaleType(ImageView.ScaleType.CENTER);
+                if (glyph != null) {
+                    iconView.setImageDrawable(glyph);
+                } else {
+                    iconView.setImageResource(icon);
+                }
+                iconView.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+                iconView.setScaleX(1f);
+                iconView.setScaleY(1f);
             } else {
+                iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 iconView.setImageResource(icon);
                 iconView.setScaleX(1f);
                 iconView.setScaleY(1f);
@@ -1447,6 +1467,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 paint.setShader(gradient);
             }
 
+            private final Paint shinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Matrix shineMatrix = new Matrix();
+            private LinearGradient shine;
+            private float shineHeight;
+
             private boolean border;
             public void setDrawBorder(boolean drawBorder) {
                 this.border = drawBorder;
@@ -1471,6 +1496,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 matrix.reset();
                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
+                // Solegram: the tile's upper part catches a soft light, like the shape bulges at the top
+                if (shine == null || shineHeight != AndroidUtilities.rectTmp.height()) {
+                    shineHeight = AndroidUtilities.rectTmp.height();
+                    shine = new LinearGradient(0, 0, 0, shineHeight, new int[]{0x38ffffff, 0x12ffffff, 0x00ffffff},
+                        new float[]{0, 0.42f, 0.62f}, Shader.TileMode.CLAMP);
+                }
+                shineMatrix.setTranslate(0, AndroidUtilities.rectTmp.top);
+                shine.setLocalMatrix(shineMatrix);
+                shinePaint.setShader(shine);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, shinePaint);
 
                 if (border) {
                     final float sw = dp(1);

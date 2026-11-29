@@ -254,6 +254,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SAVE_STORIES = 1121;
     private static final int ID_SKIP_SILENCE = 1122;
     private static final int ID_NAME_EMOJI_SHARE = 1123;
+    private static final int ID_ICONS_LINES = 4471;
+    private static final int ID_ICONS_TILES = 4472;
+    private static final int ID_ICONS_MONO = 4473;
     private static final int ID_PROFILE_LINKS = 250;
     private static final int ID_PROFILE_LINKS_EDIT = 251;
 
@@ -528,6 +531,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asCustom(iconPackPicker));
         items.add(UItem.asShadow(getString(R.string.SG_IconPackInfo)));
 
+        // the settings rows' icons: on coloured tiles, on tiles of the theme's colour, or thin lines
+        items.add(UItem.asHeader(getString(R.string.SG_SettingsIcons)));
+        items.add(UItem.asRadio2(ID_ICONS_TILES, getString(R.string.SG_SettingsIconsTiles), getString(R.string.SG_SettingsIconsTilesInfo))
+            .setChecked(SolegramConfig.settingsIconStyle == com.solegram.messenger.SolegramIcons.STYLE_TILES));
+        items.add(UItem.asRadio2(ID_ICONS_MONO, getString(R.string.SG_SettingsIconsMono), getString(R.string.SG_SettingsIconsMonoInfo))
+            .setChecked(SolegramConfig.settingsIconStyle == com.solegram.messenger.SolegramIcons.STYLE_TILES_MONO));
+        items.add(UItem.asRadio2(ID_ICONS_LINES, getString(R.string.SG_SettingsIconsLines), getString(R.string.SG_SettingsIconsLinesInfo))
+            .setChecked(SolegramConfig.settingsIconStyle == com.solegram.messenger.SolegramIcons.STYLE_LINES));
+        items.add(UItem.asShadow(null));
+
         items.add(UItem.asHeader(getString(R.string.SG_LandscapeHeader)));
         items.add(UItem.asButtonCheck(ID_LANDSCAPE_SPLIT, getString(R.string.SG_LandscapeSplit), getString(R.string.SG_LandscapeSplitInfo)).setChecked(SolegramConfig.landscapeSplit));
         items.add(UItem.asShadow(null));
@@ -587,6 +600,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         if (iconPackPicker != null) {
             iconPackPicker.setSelected(pack); // the check and the rim on the new pack, in whichever list shows it
         }
+    }
+
+    private void setSettingsIconStyle(int style) {
+        if (SolegramConfig.settingsIconStyle == style) {
+            return;
+        }
+        SolegramConfig.settingsIconStyle = style;
+        SolegramConfig.putInt("settingsIconStyle2", style);
+        refreshIcons();
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "settingsIconStyle");
     }
 
     /** Every screen draws its icons again: the icon pack or the settings icon style changed. */
@@ -1033,6 +1056,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_MAIN, 0, R.string.SG_SettingsTitle, 0},
         {PAGE_APPEARANCE, 0, R.string.SG_Appearance, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_IconPack, 18},
+        {PAGE_APPEARANCE, ID_ICONS_TILES, R.string.SG_SettingsIcons, 18},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
@@ -2249,6 +2273,15 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SAVE_STORIES:
                 toggleCheck(view, "saveStories");
+                return;
+            case ID_ICONS_TILES:
+                setSettingsIconStyle(com.solegram.messenger.SolegramIcons.STYLE_TILES);
+                return;
+            case ID_ICONS_MONO:
+                setSettingsIconStyle(com.solegram.messenger.SolegramIcons.STYLE_TILES_MONO);
+                return;
+            case ID_ICONS_LINES:
+                setSettingsIconStyle(com.solegram.messenger.SolegramIcons.STYLE_LINES);
                 return;
             case ID_SKIP_SILENCE:
                 toggleCheck(view, "voiceSkipSilence");

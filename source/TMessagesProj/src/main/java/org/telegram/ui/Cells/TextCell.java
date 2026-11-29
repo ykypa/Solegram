@@ -702,24 +702,16 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
         imageView.setPadding(dp(2), dp(2), dp(2), dp(2));
         imageView.setTranslationX(dp(LocaleController.isRTL ? 0 : -3));
-        // Solegram: every tile icon at the same 24dp (some of Telegram's icons, e.g. files_music, are drawn larger)
-        final android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(getContext(), resId);
-        if (icon != null && (icon.getIntrinsicWidth() != dp(24) || icon.getIntrinsicHeight() != dp(24))) {
-            final android.graphics.drawable.LayerDrawable sized = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{icon});
-            sized.setLayerSize(0, dp(24), dp(24));
-            sized.setLayerGravity(0, android.view.Gravity.CENTER);
-            imageView.setImageDrawable(sized);
+        // Solegram: the same glyph as the line style (the chosen pack), white and smaller, on a coloured tile
+        final android.graphics.drawable.Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), resId, 18);
+        if (glyph != null) {
+            imageView.setImageDrawable(glyph);
         } else {
             imageView.setImageResource(resId);
         }
         iconKeyColors = false;
         imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-
-        final boolean border = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-        SettingsActivity.SettingCell.Background drawable = new SettingsActivity.SettingCell.Background();
-        drawable.setColor(colorTop, colorBottom);
-        drawable.setDrawBorder(border);
-        imageView.setBackground(drawable);
+        imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(colorTop, colorBottom, resourcesProvider));
     }
 
     public void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {

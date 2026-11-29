@@ -130,15 +130,102 @@ public final class SolegramIcons {
 
     // region Settings icon style
 
+    /** Coloured tiles (each row its own colour), thin lines in the theme's colour, one-colour tiles (the accent). */
     public static final int STYLE_TILES = 0;
     public static final int STYLE_LINES = 1;
+    public static final int STYLE_TILES_MONO = 2;
+
+    /** Settings icons as thin lines in the theme's colour, without tiles (every settings screen). */
+    public static boolean lineStyle() {
+        return SolegramConfig.settingsIconStyle == STYLE_LINES;
+    }
+
+    /** Telegram's grey icons (rows, menus) take the theme's colour, whatever the settings icon style. */
+    public static boolean accentIcons() {
+        return true;
+    }
+
+    /** A tile's top and bottom colours: the row's own, or the theme's accent (one-colour tiles, rows without one). */
+    public static int[] tileColors(int top, int bottom, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        if (SolegramConfig.settingsIconStyle == STYLE_TILES_MONO || (top == 0 && bottom == 0)) {
+            final int accent = lineColor(resourcesProvider);
+            return new int[]{androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.14f),
+                androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFF000000, 0.10f)};
+        }
+        if (top == 0) {
+            top = bottom;
+        }
+        if (bottom == 0) {
+            bottom = top;
+        }
+        return new int[]{top, bottom};
+    }
+
+    /** Tile colours for rows that came without one: iOS-like tones picked by the icon (stable), red rows red. */
+    private static final int[] AUTO_TILES = {0xFF3D9BF0, 0xFF34C759, 0xFFFF9F0A, 0xFFAF52DE, 0xFFFF375F, 0xFF30B0C7,
+        0xFF5E5CE6, 0xFFFF6B3D, 0xFF32ADE6, 0xFF4CAF50};
+
+    public static int autoTileColor(int iconResId, boolean red, boolean accent, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        if (red) {
+            return 0xFFFF453A;
+        }
+        if (accent) {
+            return lineColor(resourcesProvider);
+        }
+        return AUTO_TILES[Math.abs((iconResId * 0x9E3779B1) >>> 7) % AUTO_TILES.length];
+    }
 
     /**
-     * Settings icons as thin lines in the theme's colour, without the coloured tiles (every settings screen:
-     * Telegram's and Solegram's).
+     * Every row with an icon on a Solegram screen gets a tile (rows that set no colour of their own get one here), so
+     * no icon is left bare next to tiled ones. Nothing changes with the line style.
      */
-    public static boolean lineStyle() {
-        return true; // the only style now: the coloured tiles were removed
+    public static void tileRows(java.util.ArrayList<org.telegram.ui.Components.UItem> items, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        if (lineStyle() || items == null) {
+            return;
+        }
+        for (org.telegram.ui.Components.UItem item : items) {
+            if (item == null || item.viewType != org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT
+                || item.iconResId == 0 || item.iconTileTop != 0 || item.object instanceof Drawable) {
+                continue;
+            }
+            final int c = autoTileColor(item.iconResId, item.red, item.accent, resourcesProvider);
+            item.setIconTile(androidx.core.graphics.ColorUtils.blendARGB(c, 0xFFFFFFFF, 0.14f), c);
+        }
+    }
+
+    /** One colour made into a tile's soft top-to-bottom gradient. */
+    public static int[] tileColors(int color, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        if (color == 0 || SolegramConfig.settingsIconStyle == STYLE_TILES_MONO) {
+            return tileColors(0, 0, resourcesProvider);
+        }
+        return new int[]{androidx.core.graphics.ColorUtils.blendARGB(color, 0xFFFFFFFF, 0.12f),
+            androidx.core.graphics.ColorUtils.blendARGB(color, 0xFF000000, 0.08f)};
+    }
+
+    /** The glyph inside a tile: the same icon as the line style (the chosen pack), white and smaller, centred. */
+    public static Drawable tileGlyph(Context context, int id, int sizeDp) {
+        Drawable d = lineIcon(context, id, 0xFFFFFFFF);
+        if (d == null) {
+            try {
+                d = context.getResources().getDrawable(id).mutate();
+                d.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+        final android.graphics.drawable.LayerDrawable sized = new android.graphics.drawable.LayerDrawable(new Drawable[]{d});
+        sized.setLayerSize(0, org.telegram.messenger.AndroidUtilities.dp(sizeDp), org.telegram.messenger.AndroidUtilities.dp(sizeDp));
+        sized.setLayerGravity(0, android.view.Gravity.CENTER);
+        return sized;
+    }
+
+    /** A tile behind a settings icon (the soft top light and rim of Telegram's tiles), in the style's colours. */
+    public static Drawable tile(int top, int bottom, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        final int[] c = tileColors(top, bottom, resourcesProvider);
+        final org.telegram.ui.SettingsActivity.SettingCell.Background bg = new org.telegram.ui.SettingsActivity.SettingCell.Background();
+        bg.setColor(c[0], c[1]);
+        bg.setDrawBorder(true);
+        return bg;
     }
 
     /** The colour of the line icons: the theme's accent, as its section headers have it. */
@@ -151,7 +238,7 @@ public final class SolegramIcons {
      * every settings and feature icon is in one colour (red, blue... icons of special rows keep their own).
      */
     public static int iconColor(int colorKey, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
-        if (lineStyle() && (colorKey == org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteGrayIcon || colorKey == org.telegram.ui.ActionBar.Theme.key_dialogIcon)) {
+        if (accentIcons() && (colorKey == org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteGrayIcon || colorKey == org.telegram.ui.ActionBar.Theme.key_dialogIcon)) {
             return lineColor(resourcesProvider);
         }
         return org.telegram.ui.ActionBar.Theme.getColor(colorKey, resourcesProvider);
@@ -162,7 +249,7 @@ public final class SolegramIcons {
      * a colour a menu item set for itself (red for "Delete") stays.
      */
     public static int menuIconColor(int color, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
-        if (lineStyle() && color == org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider)) {
+        if (accentIcons() && color == org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider)) {
             return lineColor(resourcesProvider);
         }
         return color;

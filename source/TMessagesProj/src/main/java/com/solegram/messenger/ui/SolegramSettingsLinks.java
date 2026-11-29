@@ -90,6 +90,11 @@ public final class SolegramSettingsLinks {
             final Link link = links.get(i);
             final TextCell cell = new TextCell(context, rp);
             cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
+            if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+                // a Solegram row on a Telegram screen: on a tile like the rest of Solegram's settings
+                final int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
+                cell.setColorfulIcon(androidx.core.graphics.ColorUtils.blendARGB(c, 0xFFFFFFFF, 0.14f), c, link.icon);
+            }
             cell.setBackground(Theme.getSelectorDrawable(false));
             cell.setOnClickListener(v -> link.open.run());
             section.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
