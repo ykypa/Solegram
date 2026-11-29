@@ -63,6 +63,8 @@ public final class Solegram {
         inited = true;
         try {
             SolegramConfig.load();
+            // an added font becomes the default one before any view draws text
+            SolegramFonts.applyDefault();
             MessageVault.init();
             // "hide in recent apps" follows every activity of the app
             SolegramSecurity.init();

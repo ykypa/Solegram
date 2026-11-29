@@ -2377,4 +2377,17 @@
     <string name="SG_LeaveChatsConfirm_two">You will leave %1$d chats. Private groups and channels can only be joined again with a new invite link</string>
     <string name="SG_LeaveChatsConfirm_few">You will leave %1$d chats. Private groups and channels can only be joined again with a new invite link</string>
     <string name="SG_LeaveChatsConfirm_many">You will leave %1$d chats. Private groups and channels can only be joined again with a new invite link</string>
+    <string name="SG_FontTitle">App font</string>
+    <string name="SG_FontSystem">System (phone font)</string>
+    <string name="SG_FontAdd">Add your own font</string>
+    <string name="SG_FontOwnInfo">Your own font is a TTF or OTF file from your phone (up to 25 MB). All text in the app changes after a restart. Hold your font to delete it.</string>
+    <string name="SG_FontRestart">Font chosen — restart Solegram to see it everywhere</string>
+    <string name="SG_FontAdded">Font «%1$s» added and chosen</string>
+    <string name="SG_FontNotFont">This is not a font file: TTF or OTF is needed</string>
+    <string name="SG_FontTooBig">The font file is too big (up to 25 MB)</string>
+    <string name="SG_FontDelete">Delete font</string>
+    <string name="SG_FontDeleteInfo">Delete the font «%1$s»?</string>
+    <string name="SG_FontPreviewName">Anna</string>
+    <string name="SG_FontPreviewIn">Hi! How do you like the new font? 😊</string>
+    <string name="SG_FontPreviewOut">Looks great and reads easily 👍</string>
 </resources>

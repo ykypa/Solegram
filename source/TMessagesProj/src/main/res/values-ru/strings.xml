@@ -2631,5 +2631,18 @@
     <string name="SG_LeaveChatsConfirm_two">%1$d трека</string>
     <string name="SG_LeaveChatsConfirm_few">Вы выйдете из %1$d чатов. Вернуться в закрытые группы и каналы можно будет только по новой ссылке-приглашению</string>
     <string name="SG_LeaveChatsConfirm_many">Вы выйдете из %1$d чатов. Вернуться в закрытые группы и каналы можно будет только по новой ссылке-приглашению</string>
+    <string name="SG_FontTitle">Шрифт приложения</string>
+    <string name="SG_FontSystem">Системный (шрифт телефона)</string>
+    <string name="SG_FontAdd">Добавить свой шрифт</string>
+    <string name="SG_FontOwnInfo">Свой шрифт — файл TTF или OTF с телефона (до 25 МБ). Весь текст приложения меняется после перезапуска. Удерживайте свой шрифт, чтобы удалить его.</string>
+    <string name="SG_FontRestart">Шрифт выбран — перезапустите Solegram, чтобы он появился везде</string>
+    <string name="SG_FontAdded">Шрифт «%1$s» добавлен и выбран</string>
+    <string name="SG_FontNotFont">Это не файл шрифта: нужен TTF или OTF</string>
+    <string name="SG_FontTooBig">Файл шрифта слишком большой (до 25 МБ)</string>
+    <string name="SG_FontDelete">Удалить шрифт</string>
+    <string name="SG_FontDeleteInfo">Удалить шрифт «%1$s»?</string>
+    <string name="SG_FontPreviewName">Анна</string>
+    <string name="SG_FontPreviewIn">Привет! Как тебе новый шрифт? 😊</string>
+    <string name="SG_FontPreviewOut">Выглядит отлично и легко читается 👍</string>
     <!-- SOLEGRAM END -->
 </resources>

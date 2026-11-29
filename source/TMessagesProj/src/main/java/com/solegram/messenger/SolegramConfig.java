@@ -469,13 +469,19 @@ public class SolegramConfig {
         avatarCorners = clamp(p.getInt("avatarCorners", 100), 0, 100);
         useSystemFont = p.getBoolean("useSystemFont", false);
         appFont = p.getString("appFont", useSystemFont && !p.contains("appFont") ? "system" : "");
-        if (!appFont.isEmpty() && !"system".equals(appFont)) {
-            // custom fonts were removed (3.4.1-beta51): back to the bundled font, the downloaded files go
+        if ("custom".equals(appFont) && !p.contains("appFontId")) {
+            // a font of the 3.4.1 betas (those were removed): back to the bundled font, its files go
             appFont = "";
             useSystemFont = false;
             p.edit().putString("appFont", "").remove("appFontName").putBoolean("useSystemFont", false)
                 .putString("appFontToken", Long.toString(System.currentTimeMillis())).apply();
             SolegramFonts.deleteCustom();
+        }
+        if ("custom".equals(appFont) && !SolegramFonts.customReady()) {
+            appFont = ""; // the added font's file is gone
+        }
+        if (!appFont.isEmpty() && !"system".equals(appFont) && !"custom".equals(appFont)) {
+            appFont = "";
         }
         appFontName = p.getString("appFontName", "");
         appFontToken = p.getString("appFontToken", "");

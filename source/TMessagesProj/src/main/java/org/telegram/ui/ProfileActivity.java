@@ -11918,13 +11918,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             AndroidUtilities.addToClipboard(query);
             BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
         });
-        if (userId == getUserConfig().getClientUserId()) {
-            // the own music: the emoji of its pattern, chosen right here
-            o.add(R.drawable.msg2_smile_status, getString(R.string.SG_NowPlayingPatternPick), () -> sgPickMusicEmoji(view));
-            if (com.solegram.messenger.SolegramConfig.profileMusicEmoji != 0) {
-                o.add(R.drawable.msg_reset, getString(R.string.SG_NowPlayingPatternReset), () -> sgSetMusicEmoji(0));
-            }
-        }
         o.add(R.drawable.msg_customize, getString(R.string.SG_ProfileMusicLook), () ->
             presentFragment(new com.solegram.messenger.ui.SolegramSettingsActivity(com.solegram.messenger.ui.SolegramSettingsActivity.PAGE_MUSIC)));
         o.show();

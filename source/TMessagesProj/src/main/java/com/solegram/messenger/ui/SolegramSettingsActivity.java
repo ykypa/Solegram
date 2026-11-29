@@ -513,7 +513,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asShadow(getString(R.string.SG_AvatarCornersInfo)));
 
         items.add(UItem.asHeader(getString(R.string.SG_Interface)));
-        items.add(UItem.asButtonCheck(ID_SYSTEM_FONT, getString(R.string.SG_SystemFont), getString(R.string.SG_SystemFontInfo)).setChecked("system".equals(SolegramConfig.appFont)));
+        items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
         if (Build.VERSION.SDK_INT >= 31) {
             items.add(UItem.asButtonCheck(ID_MONET, getString(R.string.SG_Monet), getString(R.string.SG_MonetInfo)).setChecked(SolegramConfig.monetAccent));
         }
@@ -1033,12 +1033,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_MAIN, 0, R.string.SG_SettingsTitle, 0},
         {PAGE_APPEARANCE, 0, R.string.SG_Appearance, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_IconPack, 18},
-        {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_SystemFont, -1},
+        {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
         {PAGE_PREMIUM, ID_NAME_EMOJI, R.string.SG_NameEmoji, -1},
         {PAGE_PREMIUM, ID_NAME_EFFECT, R.string.SG_NameEffect, -1},
-        {PAGE_PREMIUM, ID_NP_PATTERN, R.string.SG_NowPlayingPatternProfile, -1},
         {PAGE_MAIN_SCREEN, ID_CENTER_TITLE, R.string.SG_CenterTitle, -1},
         {PAGE_APPEARANCE, ID_SMOOTH_TRANSITIONS, R.string.SG_SmoothTransitions, -1},
         {PAGE_APPEARANCE, ID_LANDSCAPE_SPLIT, R.string.SG_LandscapeSplit, -1},
@@ -1364,8 +1363,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         final int nameEffect = com.solegram.messenger.SolegramNameEffect.own();
         items.add(tile(UItem.asButton(ID_NAME_EFFECT, R.drawable.msg2_animations, getString(R.string.SG_NameEffect),
             getString(com.solegram.messenger.SolegramNameEffect.nameOf(com.solegram.messenger.SolegramNameEffect.kindOf(nameEffect)))), TILE_PURPLE));
-        items.add(tile(UItem.asButton(ID_NP_PATTERN, R.drawable.msg_filled_data_music, getString(R.string.SG_NowPlayingPatternProfile),
-            getString(SolegramConfig.profileMusicEmoji != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone)), TILE_PINK));
         items.add(UItem.asButtonCheck(ID_NAME_EMOJI_SHARE, getString(R.string.SG_NameEmojiShare), getString(R.string.SG_NameEmojiShareInfo)).setChecked(SolegramConfig.nameEmojiShare));
         items.add(UItem.asButtonCheck(ID_CARD_SHOW_OTHERS, getString(R.string.SG_CardShowOthers), getString(R.string.SG_CardShowOthersInfo)).setChecked(SolegramConfig.profileCards));
         items.add(UItem.asButtonCheck(ID_GIFTS_ORBIT, getString(R.string.SG_GiftsOrbit), getString(R.string.SG_GiftsOrbitInfo)).setChecked(SolegramConfig.profileGiftsOrbit));
@@ -2722,10 +2719,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 });
                 return;
             case ID_SYSTEM_FONT:
-                // the phone's own font or the bundled one (custom fonts were removed)
-                SolegramConfig.setAppFont("system".equals(SolegramConfig.appFont) ? "" : "system", "");
-                listView.adapter.update(true);
-                restartBulletin();
+                // the bundled font, the phone's, or one the user added (with a preview)
+                presentFragment(new SolegramFontsActivity());
                 return;
             case ID_CENTER_TITLE:
                 toggleCheck(view, "centerTitle");
@@ -3168,6 +3163,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     private org.telegram.ui.ActionBar.BaseFragment bulletinHost() {
         return embeddedHost != null ? embeddedHost : this;
+    }
+
+    private static String fontValue() {
+        if ("system".equals(SolegramConfig.appFont)) {
+            return getString(R.string.SG_FontSystem);
+        }
+        if ("custom".equals(SolegramConfig.appFont) && !TextUtils.isEmpty(SolegramConfig.appFontName)) {
+            return SolegramConfig.appFontName;
+        }
+        return "Roboto";
     }
 
     private void restartBulletin() {

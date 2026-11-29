@@ -33,14 +33,19 @@ import org.telegram.ui.Components.EditTextBoldCursor;
 import java.util.ArrayList;
 
 /**
- * Smooth typing: letters that appear fade in, letters that are erased fade out where they stood.
- * Only what really changed is animated, so keyboards that rewrite the whole word on every key press
- * (suggestions, autocorrect) do not make the word blink.
+ * Smooth typing. A new letter rises into its place from a little below with a soft spring, fading in from the
+ * accent colour to the text's; several letters at once (a paste, a suggestion) come in a quick wave. An erased
+ * letter comes loose on its own: it drops with gravity, tumbles a little, shrinks and melts away; several erased at
+ * once go one after another from the last. Only what really changed is animated, so keyboards that rewrite the
+ * whole word on every key press (suggestions, autocorrect) do not make the word blink.
  */
 public class TypingAnimator implements TextWatcher {
 
-    private static final long FADE_IN_MS = 190;
-    private static final long FADE_OUT_MS = 210;
+    private static final long FADE_IN_MS = 300;
+    private static final long FADE_OUT_MS = 380;
+    /** the wave between letters that come or go together, and its longest total delay */
+    private static final long STAGGER_MS = 22;
+    private static final long MAX_STAGGER_MS = 180;
     private static final int MAX_ANIMATED_INSERT = 64;
     private static final int MAX_ANIMATED_DELETE = 32;
 
@@ -48,30 +53,61 @@ public class TypingAnimator implements TextWatcher {
         return SolegramConfig.typingAnimation;
     }
 
-    /** A fading-in run of new letters; the span is re-set every frame so the text redraws with the new alpha. */
+    /**
+     * A new letter (or a run of them) coming in; the span is re-set every frame so the text redraws. It is drawn
+     * lower (baselineShift, which moves only the drawing, not the layout), fainter and tinted, and settles.
+     */
     private static final class FadeSpan extends CharacterStyle implements UpdateAppearance {
-        final long startTime = SystemClock.uptimeMillis();
+        final long startTime;
         float alpha;
+        /** how far below its place, in text sizes */
+        float drop;
+        /** how much of the accent colour is left */
+        float tint;
+        int accent;
+
+        FadeSpan(long delay, int accent) {
+            this.startTime = SystemClock.uptimeMillis() + delay;
+            this.accent = accent;
+        }
 
         @Override
         public void updateDrawState(TextPaint tp) {
-            tp.setAlpha((int) (tp.getAlpha() * alpha));
+            final int a = tp.getAlpha();
+            if (tint > 0) {
+                tp.setColor(androidx.core.graphics.ColorUtils.blendARGB(tp.getColor(), accent, tint));
+            }
+            tp.setAlpha((int) (a * alpha));
+            tp.baselineShift += (int) (tp.getTextSize() * drop);
         }
     }
 
-    /** Erased letters, drawn over the field while they fade out and shrink a little. */
+    /** An erased letter, drawn over the field while it drops, tumbles and melts. */
     private static final class Ghost {
         final String text;
+        /** its left edge and baseline where it stood */
         final float x, baseline;
-        /** x is the right edge of the text (right-to-left line), otherwise its left edge */
-        final boolean alignRight;
-        final long startTime = SystemClock.uptimeMillis();
+        final long startTime;
+        /** sideways drift (px over the whole fall) and turn (degrees), a little different for every letter */
+        final float drift, turn;
 
-        Ghost(String text, float x, float baseline, boolean alignRight) {
+        Ghost(String text, float x, float baseline, long delay, float drift, float turn) {
             this.text = text;
             this.x = x;
             this.baseline = baseline;
-            this.alignRight = alignRight;
+            this.startTime = SystemClock.uptimeMillis() + delay;
+            this.drift = drift;
+            this.turn = turn;
+        }
+    }
+
+    private final java.util.Random random = new java.util.Random();
+
+    private int accent() {
+        try {
+            return org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton);
+        } catch (Throwable e) {
+            return view.getCurrentTextColor();
         }
     }
 
@@ -199,25 +235,60 @@ public class TypingAnimator implements TextWatcher {
         carriedRanges.clear();
 
         if (inserted > 0 && inserted <= MAX_ANIMATED_INSERT) {
-            final FadeSpan span = new FadeSpan();
-            spannable.setSpan(span, start + prefix, start + prefix + inserted, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            spans.add(span);
+            final int accent = accent();
+            final int from = start + prefix, to = from + inserted;
+            if (inserted == 1) {
+                final FadeSpan span = new FadeSpan(0, accent);
+                span.drop = 0.3f;
+                span.tint = 0.7f;
+                spannable.setSpan(span, from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spans.add(span);
+            } else {
+                // a wave: each letter (a surrogate pair stays whole) a moment after the one before
+                final long step = Math.min(STAGGER_MS, MAX_STAGGER_MS / Math.max(1, inserted - 1));
+                int i = from, n = 0;
+                while (i < to) {
+                    final int next = Math.min(to, i + Character.charCount(Character.codePointAt(s, i)));
+                    final FadeSpan span = new FadeSpan(step * n, accent);
+                    span.drop = 0.3f;
+                    span.tint = 0.7f;
+                    spannable.setSpan(span, i, next, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    spans.add(span);
+                    i = next;
+                    n++;
+                }
+            }
             startTicking();
         }
-        if (deleted > 0 && deleted <= MAX_ANIMATED_DELETE && replacedX != null && !replacedStyled
-                && replacedLine[prefix] == replacedLine[prefix + deleted - 1]) {
-            final String text = old.substring(prefix, prefix + deleted);
-            if (text.trim().length() > 0 && text.indexOf('\n') < 0) {
-                final int line = replacedLine[prefix];
-                final boolean rtl = lineRtl != null && line < lineRtl.length && lineRtl[line];
-                final Ghost ghost;
-                if (replacedLine[prefix + deleted] != line) {
-                    // the text after the deleted letters starts on the next (wrapped) line: anchor on the first letter
-                    ghost = new Ghost(text, replacedX[prefix], lineBaselines[line], rtl);
-                } else {
-                    ghost = new Ghost(text, Math.min(replacedX[prefix], replacedX[prefix + deleted]), lineBaselines[line], false);
+        if (deleted > 0 && deleted <= MAX_ANIMATED_DELETE && replacedX != null && !replacedStyled) {
+            // every erased letter on its own, the last one first
+            final long step = deleted > 1 ? Math.min(STAGGER_MS, MAX_STAGGER_MS / (deleted - 1)) : 0;
+            final ArrayList<Ghost> fresh = new ArrayList<>();
+            ghostPaint.set(view.getPaint());
+            int i = prefix;
+            while (i < prefix + deleted) {
+                final int len = Math.min(prefix + deleted - i, Character.charCount(old.codePointAt(i)));
+                final String letter = old.substring(i, i + len);
+                final int line = replacedLine[i];
+                if (!letter.trim().isEmpty() && line < lineBaselines.length) {
+                    float x = replacedX[i];
+                    if (replacedLine[i + len] == line) {
+                        x = Math.min(x, replacedX[i + len]);
+                    } else if (lineRtl != null && lineRtl[line]) {
+                        // the next letter is on the next (wrapped) line: a right-to-left letter ends at x
+                        x -= ghostPaint.measureText(letter);
+                    }
+                    fresh.add(new Ghost(letter, x, lineBaselines[line], 0, 0, 0));
                 }
-                ghosts.add(ghost);
+                i += len;
+            }
+            for (int k = 0; k < fresh.size(); k++) {
+                final Ghost g = fresh.get(k);
+                final float side = (random.nextFloat() - 0.5f);
+                ghosts.add(new Ghost(g.text, g.x, g.baseline, step * (fresh.size() - 1 - k),
+                    dp(10) * side, 28f * side + (random.nextBoolean() ? 6f : -6f)));
+            }
+            if (!fresh.isEmpty()) {
                 startTicking();
             }
         }
@@ -240,7 +311,7 @@ public class TypingAnimator implements TextWatcher {
         final CharSequence text = view.getText();
         for (int i = spans.size() - 1; i >= 0; i--) {
             final FadeSpan span = spans.get(i);
-            final float t = Math.min(1f, (now - span.startTime) / (float) FADE_IN_MS);
+            final float t = Math.max(0f, Math.min(1f, (now - span.startTime) / (float) FADE_IN_MS));
             if (!(text instanceof Spannable)) {
                 spans.remove(i);
                 continue;
@@ -254,7 +325,10 @@ public class TypingAnimator implements TextWatcher {
                 spans.remove(i);
                 continue;
             }
-            span.alpha = CubicBezierInterpolator.EASE_OUT.getInterpolation(t);
+            span.alpha = CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.min(1f, t * 1.6f));
+            // rises from below and settles with a small spring past its place
+            span.drop = 0.3f * (1f - CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(t));
+            span.tint = 0.7f * (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(t));
             if (!canInvalidateText()) {
                 // setting the span again makes the text view redraw this part of the text
                 spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -288,19 +362,31 @@ public class TypingAnimator implements TextWatcher {
         final long now = SystemClock.uptimeMillis();
         ghostPaint.set(view.getPaint());
         final int color = view.getCurrentTextColor();
+        final int accent = accent();
+        final float size = ghostPaint.getTextSize();
         for (int i = 0; i < ghosts.size(); i++) {
             final Ghost ghost = ghosts.get(i);
-            final float t = Math.min(1f, (now - ghost.startTime) / (float) FADE_OUT_MS);
-            final float e = CubicBezierInterpolator.EASE_OUT.getInterpolation(t);
-            ghostPaint.setColor(color);
-            ghostPaint.setAlpha((int) (((color >>> 24) & 0xFF) * (1f - e)));
+            final float t = (now - ghost.startTime) / (float) FADE_OUT_MS;
+            if (t < 0f) {
+                // still waiting its turn: it stands where it was
+                ghostPaint.setColor(color);
+                canvas.drawText(ghost.text, ghost.x, ghost.baseline, ghostPaint);
+                continue;
+            }
+            final float e = Math.min(1f, t);
+            // a tiny lift as it comes loose, then gravity
+            final float fall = size * (0.7f * e * e - 0.12f * (float) Math.sin(Math.PI * Math.min(1f, e * 2.2f)));
+            final float fade = 1f - CubicBezierInterpolator.EASE_IN.getInterpolation(e);
+            final float scale = 1f - 0.3f * CubicBezierInterpolator.EASE_OUT.getInterpolation(e);
+            ghostPaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(color, accent, Math.min(1f, e * 1.8f) * 0.55f));
+            ghostPaint.setAlpha((int) (((color >>> 24) & 0xFF) * fade));
             final float width = ghostPaint.measureText(ghost.text);
-            final float left = ghost.alignRight ? ghost.x - width : ghost.x;
-            final float scale = 1f - 0.18f * e;
+            final float cx = ghost.x + width / 2f, cy = ghost.baseline - size / 3f;
             canvas.save();
-            canvas.translate(0, -dp(3) * e);
-            canvas.scale(scale, scale, left + width / 2f, ghost.baseline - ghostPaint.getTextSize() / 3f);
-            canvas.drawText(ghost.text, left, ghost.baseline, ghostPaint);
+            canvas.translate(ghost.drift * CubicBezierInterpolator.EASE_OUT.getInterpolation(e), fall);
+            canvas.rotate(ghost.turn * e, cx, cy);
+            canvas.scale(scale, scale, cx, cy);
+            canvas.drawText(ghost.text, ghost.x, ghost.baseline, ghostPaint);
             canvas.restore();
         }
     }
