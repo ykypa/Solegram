@@ -73,42 +73,72 @@ public final class SolegramSettingsLinks {
         return l;
     }
 
-    /** The block: a "Solegram" header, a row per page, and the section's shadow under it. */
+    /**
+     * The block: a "Solegram" header, a row per page, and the section's shadow under it. It repaints itself on a theme
+     * switch (Theme.Colorable): its colours were read once, so after day/night it kept a white panel and the old icons.
+     */
     public static View block(BaseFragment f, Context context, int where, Theme.ResourcesProvider rp) {
-        final LinearLayout column = new LinearLayout(context);
-        column.setOrientation(LinearLayout.VERTICAL);
+        final ArrayList<Link> links = links(f, where);
+        final ArrayList<TextCell> cells = new ArrayList<>();
         final LinearLayout section = new LinearLayout(context);
+        final HeaderCell header = new HeaderCell(context, rp);
+        final Runnable paint = () -> {
+            section.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, rp));
+            int prevTile = 0;
+            for (int i = 0; i < cells.size(); i++) {
+                final Link link = links.get(i);
+                final TextCell cell = cells.get(i);
+                cell.clearColorfulIcon();
+                cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
+                cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
+                if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+                    // a Solegram row on a Telegram screen: on a tile like the rest of Solegram's settings
+                    int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
+                    if (prevTile != 0 && com.solegram.messenger.SolegramIcons.sameTile(c, prevTile)) {
+                        c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 7 + 1, false, false, rp);
+                        if (com.solegram.messenger.SolegramIcons.sameTile(c, prevTile)) {
+                            c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 13 + 3, false, false, rp);
+                        }
+                    }
+                    prevTile = c;
+                    cell.setColorfulIcon(c, c, link.icon);
+                }
+                cell.setBackground(Theme.getSelectorDrawable(false));
+            }
+        };
+        final LinearLayout column = new ColorableColumn(context, paint);
+        column.setOrientation(LinearLayout.VERTICAL);
         section.setOrientation(LinearLayout.VERTICAL);
         // the rows are clickable on their own: the list must not take their presses (it would cancel the click)
         section.setClickable(true);
-        section.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, rp));
-        final HeaderCell header = new HeaderCell(context, rp);
         header.setText("Solegram");
         section.addView(header);
-        final ArrayList<Link> links = links(f, where);
-        int sgPrevTile = 0;
         for (int i = 0; i < links.size(); i++) {
             final Link link = links.get(i);
             final TextCell cell = new TextCell(context, rp);
-            cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
-            if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
-                // a Solegram row on a Telegram screen: on a tile like the rest of Solegram's settings
-                int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
-                if (sgPrevTile != 0 && com.solegram.messenger.SolegramIcons.sameTile(c, sgPrevTile)) {
-                    c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 7 + 1, false, false, rp);
-                    if (com.solegram.messenger.SolegramIcons.sameTile(c, sgPrevTile)) {
-                        c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 13 + 3, false, false, rp);
-                    }
-                }
-                sgPrevTile = c;
-                cell.setColorfulIcon(c, c, link.icon);
-            }
-            cell.setBackground(Theme.getSelectorDrawable(false));
             cell.setOnClickListener(v -> link.open.run());
+            cells.add(cell);
             section.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
+        paint.run();
         column.addView(section);
         column.addView(new ShadowSectionCell(context, rp), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         return column;
+    }
+
+    /** Repaints the block when the theme changes (ThemeBind.updateAll calls every Colorable view). */
+    private static final class ColorableColumn extends LinearLayout implements Theme.Colorable {
+        private final Runnable paint;
+
+        ColorableColumn(Context context, Runnable paint) {
+            super(context);
+            this.paint = paint;
+        }
+
+        @Override
+        public void updateColors() {
+            paint.run();
+            invalidate();
+        }
     }
 }

@@ -18246,6 +18246,17 @@ public class ChatActivity extends BaseFragment implements
             if (chatListView.hasActiveEdgeEffects() && chatListView.getOverScrollMode() != View.OVER_SCROLL_NEVER) {
                 chatListView.capture(blurCanvas, position);
             } else {
+                // Solegram: pulled past the end the list draws its messages shifted (pullingDownOffset, the
+                // overscroll is NEVER then); the glass's picture must be shifted the same way, or it stood still
+                final int sgPullSave = blurCanvas.save();
+                if (pullingDownOffset != 0) {
+                    float transitionOffset = 0;
+                    if (pullingDownAnimateProgress != 0) {
+                        transitionOffset = (chatListView.getMeasuredHeight() - pullingDownOffset) * pullingDownAnimateProgress;
+                    }
+                    blurCanvas.translate(0, -pullingDownOffset - transitionOffset);
+                    position.offset(0, pullingDownOffset + transitionOffset);
+                }
                 chatListView.drawChatBackgroundElements(blurCanvas, position);
                 for (int i = 0; i < chatListView.getChildCount(); i++) {
                     final View child = chatListView.getChildAt(i);
@@ -18283,6 +18294,14 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 chatListView.drawChatForegroundElements(blurCanvas, position);
+                blurCanvas.restoreToCount(sgPullSave);
+                if (pullingDownOffset != 0) {
+                    float transitionOffset = 0;
+                    if (pullingDownAnimateProgress != 0) {
+                        transitionOffset = (chatListView.getMeasuredHeight() - pullingDownOffset) * pullingDownAnimateProgress;
+                    }
+                    position.offset(0, -(pullingDownOffset + transitionOffset));
+                }
             }
         }
 

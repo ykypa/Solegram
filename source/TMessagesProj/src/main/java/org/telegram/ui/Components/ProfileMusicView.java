@@ -462,6 +462,7 @@ public class ProfileMusicView extends View {
     @Nullable
     private State state;
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sgFeather = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float pillCenterY;
     private long barsStart;
@@ -826,7 +827,15 @@ public class ProfileMusicView extends View {
         if (progress >= 0f && pillAlpha > 0) {
             progressPaint.setColor(textColor == Color.BLACK ? 0x14000000 : 0x2EFFFFFF);
             progressPaint.setAlpha((int) (progressPaint.getAlpha() * pillAlpha));
-            canvas.drawRect(rect.left, rect.top, rect.left + rect.width() * Utilities.clamp01(progress), rect.bottom, progressPaint);
+            // Solegram: over the WHOLE current shape (while the card closes the shape is bigger than the pill: a fill
+            // in the pill's rect showed hard edges inside the glass), and its head fades out softly
+            final float head = shape.left + shape.width() * Utilities.clamp01(progress);
+            final float feather = Math.min(dp(10), Math.max(1, head - shape.left));
+            canvas.drawRect(shape.left, shape.top, head - feather, shape.bottom, progressPaint);
+            final int fillColor = progressPaint.getColor();
+            sgFeather.setShader(new android.graphics.LinearGradient(head - feather, 0, head, 0,
+                fillColor, fillColor & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRect(head - feather, shape.top, head, shape.bottom, sgFeather);
         }
         if (pillAlpha > 0) {
             canvas.save();
