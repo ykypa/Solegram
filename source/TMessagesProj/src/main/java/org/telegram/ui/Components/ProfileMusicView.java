@@ -808,7 +808,14 @@ public class ProfileMusicView extends View {
         }
 
         clipPath.rewind();
-        clipPath.addRoundRect(shape, shapeRadius, shapeRadius, Path.Direction.CW);
+        final Path sgGlassPath = glass != null ? glass.getPath() : null;
+        if (sgGlassPath != null && !sgGlassPath.isEmpty()) {
+            // Solegram: inside the glass's OWN outline (its smooth pill ends are narrower than a round rect's: the
+            // played part's fill showed square corners past them, mostly while the pill opened or closed)
+            clipPath.set(sgGlassPath);
+        } else {
+            clipPath.addRoundRect(shape, shapeRadius, shapeRadius, Path.Direction.CW);
+        }
 
         canvas.save();
         canvas.clipPath(clipPath);
