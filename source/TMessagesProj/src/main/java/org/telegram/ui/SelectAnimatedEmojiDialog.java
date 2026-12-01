@@ -549,6 +549,27 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         contentView = new FrameLayout(context) {
             private final Path pathApi20 = new Path();
             private final Paint paintApi20 = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path sgGlassClip = new Path();
+
+            @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                // Solegram: over the glass panel everything (the packs' strip, the grid) stays inside the glass's own
+                // shape: its corners are smoother than the outline's round rect, icons showed past them
+                if (child != backgroundView && solegramGlassBands && solegramGlass != null && solegramGlass.isLive()
+                        && backgroundView.getWidth() > 0) {
+                    final Path path = solegramGlass.drawable.getPath();
+                    if (path != null && !path.isEmpty()) {
+                        sgGlassClip.set(path);
+                        sgGlassClip.offset(backgroundView.getLeft(), backgroundView.getTop());
+                        canvas.save();
+                        canvas.clipPath(sgGlassClip);
+                        final boolean r = super.drawChild(canvas, child, drawingTime);
+                        canvas.restore();
+                        return r;
+                    }
+                }
+                return super.drawChild(canvas, child, drawingTime);
+            }
 
             @Override
             protected void dispatchDraw(Canvas canvas) {

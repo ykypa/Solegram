@@ -211,6 +211,97 @@ public final class SolegramIcons {
         }
     }
 
+    /** Two tile colours a person sees as the same (hue within 22°, or both grey and close in lightness). */
+    public static boolean sameTile(int a, int b) {
+        final float[] x = new float[3], y = new float[3];
+        android.graphics.Color.colorToHSV(a, x);
+        android.graphics.Color.colorToHSV(b, y);
+        final boolean greyA = x[1] < 0.18f, greyB = y[1] < 0.18f;
+        if (greyA || greyB) {
+            return greyA && greyB && Math.abs(x[2] - y[2]) < 0.2f;
+        }
+        float d = Math.abs(x[0] - y[0]);
+        d = Math.min(d, 360 - d);
+        return d < 22f;
+    }
+
+    /** A tile colour unlike both neighbours (0 = none), starting from a place picked by the row. */
+    private static int unlike(int before, int after, int seed) {
+        for (int k = 0; k < AUTO_TILES.length; k++) {
+            final int c = AUTO_TILES[Math.abs(seed + k) % AUTO_TILES.length];
+            if ((before == 0 || !sameTile(c, vivid(before))) && (after == 0 || !sameTile(c, vivid(after)))) {
+                return c;
+            }
+        }
+        return AUTO_TILES[Math.abs(seed) % AUTO_TILES.length];
+    }
+
+    /**
+     * Coloured tiles: no two tiles one after another have the same colour (Telegram's and Solegram's lists both gave
+     * neighbours one colour in places). Rows are taken in order (non-tile rows between them do not separate them); a
+     * clashing row takes another colour unlike both neighbours. The Solegram row (the app icon's colours) never changes.
+     * Called after every list is filled (UniversalAdapter), so it holds for every settings screen built that way.
+     */
+    public static void separateTiles(java.util.ArrayList<org.telegram.ui.Components.UItem> items) {
+        if (items == null || SolegramConfig.settingsIconStyle != STYLE_TILES || items.size() < 2) {
+            return;
+        }
+        int settingType = -1;
+        try {
+            settingType = org.telegram.ui.Components.UItem.getFactory(org.telegram.ui.SettingsActivity.SettingCell.Factory.class).viewType;
+        } catch (Throwable ignore) {
+        }
+        final java.util.ArrayList<org.telegram.ui.Components.UItem> rows = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> colors = new java.util.ArrayList<>();
+        for (org.telegram.ui.Components.UItem item : items) {
+            if (item == null || item.iconResId == 0) {
+                continue;
+            }
+            int c = 0;
+            if (item.viewType == settingType) {
+                final int top = (int) item.longValue, bottom = (int) (item.longValue >>> 32);
+                c = top != 0 || bottom != 0 ? tileColors(top, bottom, null)[0] : 0;
+                if (item.iconResId == org.telegram.messenger.R.drawable.sg_settings_mark) {
+                    c = 0x01000000; // fixed (the app icon's colour, read when drawn)
+                }
+            } else if (item.viewType == org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT && item.iconTileTop != 0
+                    && !(item.object instanceof Drawable)) {
+                c = tileColors(item.iconTileTop, item.iconTileBottom != 0 ? item.iconTileBottom : item.iconTileTop, null)[0];
+            }
+            if (c != 0) {
+                rows.add(item);
+                colors.add(c);
+            }
+        }
+        android.content.Context ctx = org.telegram.messenger.ApplicationLoader.applicationContext;
+        for (int i = 0; i < colors.size(); i++) {
+            if (colors.get(i) == 0x01000000) {
+                colors.set(i, ctx != null ? appIconColors(ctx)[0] : 0xFFFF5B3A);
+            }
+        }
+        for (int i = 1; i < rows.size(); i++) {
+            if (!sameTile(colors.get(i), colors.get(i - 1))) {
+                continue;
+            }
+            final boolean fixedHere = rows.get(i).iconResId == org.telegram.messenger.R.drawable.sg_settings_mark;
+            final int target = fixedHere ? i - 1 : i;
+            if (target == i - 1 && rows.get(target).iconResId == org.telegram.messenger.R.drawable.sg_settings_mark) {
+                continue;
+            }
+            final int before = target > 0 ? colors.get(target - 1) : 0;
+            final int after = target + 1 < colors.size() ? colors.get(target + 1) : 0;
+            final int c = unlike(before, after, rows.get(target).iconResId * 31 + target);
+            colors.set(target, c);
+            final org.telegram.ui.Components.UItem item = rows.get(target);
+            if (item.viewType == settingType) {
+                item.longValue = ((long) c << 32) | (c & 0xFFFFFFFFL);
+            } else {
+                item.iconTileTop = c;
+                item.iconTileBottom = c;
+            }
+        }
+    }
+
     /** One colour made into a tile's soft top-to-bottom gradient. */
     public static int[] tileColors(int color, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
         return tileColors(color, color, resourcesProvider);

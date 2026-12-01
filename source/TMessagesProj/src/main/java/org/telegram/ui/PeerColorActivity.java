@@ -569,13 +569,13 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             } else if (position == sgStreakRow && sgSection != null) {
                                 textCell.setTextAndValue(getString(R.string.SG_TileStreak), sgSection.streakValue(), true);
                             } else if (position == sgLinksRow) {
-                                textCell.setTextAndValue(getString(R.string.SG_ProfileLinksMine), "", false);
+                                textCell.setTextAndValue(getString(R.string.SG_ProfileLinksMine), "", true);
                             } else if (position == sgMusicEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NowPlayingPatternProfile),
                                     getString(com.solegram.messenger.SolegramConfig.profileMusicEmoji != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgNameEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NameEmoji),
-                                    getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), true);
+                                    getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgNameEffectRow) {
                                 final int effect = com.solegram.messenger.SolegramNameEffect.own();
                                 textCell.setTextAndValue(getString(R.string.SG_NameEffect),
@@ -1360,10 +1360,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 sgPostsRow = rowCount++;
                 sgStreakRow = rowCount++;
                 sgLinksRow = rowCount++;
+                // the emoji next to the name lives here, with the rest of the profile's look (owner's request)
+                sgNameEmojiRow = rowCount++;
                 sgInfoRow = rowCount++;
             }
             if (type == PAGE_NAME && !isChannel) {
-                sgNameEmojiRow = rowCount++;
                 sgNameEffectRow = rowCount++;
                 sgNameShadowRow = rowCount++;
             }
@@ -2195,6 +2196,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         });
         actionBarContainer.addView(dayNightItem, LayoutHelper.createFrame(54, 54, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
         dayNightItem.setImageDrawable(sunDrawable);
+        // Solegram: no light/dark switch on this screen (owner's request)
+        dayNightItem.setVisibility(View.GONE);
+        dayNightItem.setEnabled(false);
 
         colorBar.updateColors();
 

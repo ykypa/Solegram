@@ -86,14 +86,22 @@ public final class SolegramSettingsLinks {
         header.setText("Solegram");
         section.addView(header);
         final ArrayList<Link> links = links(f, where);
+        int sgPrevTile = 0;
         for (int i = 0; i < links.size(); i++) {
             final Link link = links.get(i);
             final TextCell cell = new TextCell(context, rp);
             cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
             if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
                 // a Solegram row on a Telegram screen: on a tile like the rest of Solegram's settings
-                final int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
-                cell.setColorfulIcon(androidx.core.graphics.ColorUtils.blendARGB(c, 0xFFFFFFFF, 0.14f), c, link.icon);
+                int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
+                if (sgPrevTile != 0 && com.solegram.messenger.SolegramIcons.sameTile(c, sgPrevTile)) {
+                    c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 7 + 1, false, false, rp);
+                    if (com.solegram.messenger.SolegramIcons.sameTile(c, sgPrevTile)) {
+                        c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 13 + 3, false, false, rp);
+                    }
+                }
+                sgPrevTile = c;
+                cell.setColorfulIcon(c, c, link.icon);
             }
             cell.setBackground(Theme.getSelectorDrawable(false));
             cell.setOnClickListener(v -> link.open.run());

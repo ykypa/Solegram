@@ -855,6 +855,18 @@ public class SimpleTextView extends View implements Drawable.Callback {
         }
     }
 
+    private Paint sgSolidOut;
+
+    /** Solegram: erases (DST_OUT) the glow past a fade. */
+    private Paint sgSolidOut() {
+        if (sgSolidOut == null) {
+            sgSolidOut = new Paint();
+            sgSolidOut.setColor(0xFFFFFFFF);
+            sgSolidOut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        }
+        return sgSolidOut;
+    }
+
     private int sgGlowRoom() {
         return sgNameEffect != null ? sgNameEffect.overflow() : 0;
     }
@@ -1156,10 +1168,21 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 } else {
                     fadePaint.setAlpha(255);
                 }
-                canvas.drawRect(textOffsetX, 0, textOffsetX + dp(6), getMeasuredHeight(), fadePaint);
+                // Solegram: with a glow the fades cover its whole height (above and below the letters too), and
+                // nothing of it is left past them: otherwise the halo shows cut bands at the fades
+                final float fTop = -sgGlow, fBottom = getMeasuredHeight() + sgGlow;
+                canvas.drawRect(textOffsetX, fTop, textOffsetX + dp(6), fBottom, fadePaint);
+                if (sgGlow > 0) {
+                    sgSolidOut().setAlpha(fadePaint.getAlpha());
+                    canvas.drawRect(textOffsetX - sgGlow, fTop, textOffsetX, fBottom, sgSolidOut());
+                }
                 canvas.save();
                 canvas.translate(getMaxTextWidth() - paddingRight - dp(6), 0);
-                canvas.drawRect(0, 0, 0 + dp(6), getMeasuredHeight(), fadePaintBack);
+                canvas.drawRect(0, fTop, 0 + dp(6), fBottom, fadePaintBack);
+                if (sgGlow > 0) {
+                    sgSolidOut().setAlpha(255);
+                    canvas.drawRect(dp(6), fTop, dp(6) + sgGlow, fBottom, sgSolidOut());
+                }
                 canvas.restore();
             } else if (ellipsizeByGradient && textDoesNotFit && fadeEllpsizePaint != null) {
                 canvas.save();
@@ -1167,7 +1190,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 if (!ellipsizeByGradientLeft) {
                     canvas.translate(getMaxTextWidth() - paddingRight - fadeEllpsizePaintWidth - dp(rightDrawable != null && !(rightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) && rightDrawableOutside ? +2 : 0), 0);
                 }
-                canvas.drawRect(textOffsetX, 0, fadeEllpsizePaintWidth, getMeasuredHeight(), fadeEllpsizePaint);
+                canvas.drawRect(textOffsetX, -sgGlow, fadeEllpsizePaintWidth, getMeasuredHeight() + sgGlow, fadeEllpsizePaint);
                 canvas.restore();
             }
             updateScrollAnimation();

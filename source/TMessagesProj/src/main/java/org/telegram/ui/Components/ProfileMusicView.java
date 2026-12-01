@@ -763,7 +763,9 @@ public class ProfileMusicView extends View {
             rect.top,
             AndroidUtilities.lerp(rect.right, cardRect.right, e),
             AndroidUtilities.lerp(rect.bottom, cardRect.bottom, e));
-        final float shapeRadius = AndroidUtilities.lerp(rect.height() / 2f, dp(24), e);
+        // Solegram: from the shape's OWN half height, never more: while it closes it is a true pill again at once (a
+        // radius a bit under the half height drew squircle corners, the ends looked square for a moment)
+        final float shapeRadius = Math.min(shape.height() / 2f, AndroidUtilities.lerp(shape.height() / 2f, dp(24), e));
         canvas.save();
         canvas.scale(scale, scale, rect.centerX(), rect.centerY());
 

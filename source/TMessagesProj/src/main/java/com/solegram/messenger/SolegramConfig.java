@@ -516,6 +516,10 @@ public class SolegramConfig {
         // Solar by default; Telegram's own icons stay one of the choices
         iconPack = clamp(p.getInt("iconPack", SolegramIcons.PACK_SOLAR), 0, SolegramIcons.PACK_COUNT - 1);
         // settings icons: coloured tiles (default again since 3.5.4-beta4), thin lines, or one-colour tiles
+        // coloured tiles are the main look: once (3.5.4-beta6) everyone is put on them; the other styles stay a choice
+        if (!p.getBoolean("settingsTilesMain", false)) {
+            p.edit().putBoolean("settingsTilesMain", true).putInt("settingsIconStyle2", SolegramIcons.STYLE_TILES).apply();
+        }
         settingsIconStyle = clamp(p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES), 0, 2);
         SolegramIcons.setPack(iconPack);
 

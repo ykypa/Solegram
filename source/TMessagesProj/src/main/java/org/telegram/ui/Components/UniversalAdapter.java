@@ -313,6 +313,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         reorderSections.clear();
         if (fillItems != null) {
             fillItems.run(items, this);
+            com.solegram.messenger.SolegramIcons.separateTiles(items);
             updateReorderSections();
             if (animated) {
                 setItems(oldItems, items);
@@ -330,6 +331,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         reorderSections.clear();
         if (fillItems != null) {
             fillItems.run(items, this);
+            com.solegram.messenger.SolegramIcons.separateTiles(items);
         }
         updateReorderSections();
     }
