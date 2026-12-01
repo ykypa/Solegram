@@ -34458,6 +34458,10 @@ public class ChatActivity extends BaseFragment implements
         }
         popupLayout.measure(spec, spec);
         final int full = popupLayout.getMeasuredHeight();
+        // with a reactions list (swipe-back) the background follows the main rows: they count in full, the hidden
+        // part comes off once (it came off twice and the glass ended halfway down the menu)
+        final org.telegram.ui.Components.PopupSwipeBackLayout sgSwipe = popupLayout.getSwipeBack();
+        final int fullRows = sgSwipe != null && sgSwipe.getChildCount() > 0 ? sgSwipe.getChildAt(0).getMeasuredHeight() : 0;
         // the widest row (the hidden ones counted in): More keeps the panel that wide, so opening it never widens the
         // window (its width is fixed when it has the icons' pill)
         int widest = 0;
@@ -34484,12 +34488,16 @@ public class ChatActivity extends BaseFragment implements
             // placed for its full size; the panel (and the glass, which follows it) shows the compact part
             popupLayout.setMinimumHeight(full);
             popupLayout.subtractBackgroundHeight = grow;
+            popupLayout.solegramMainFullHeight = fullRows;
+            if (sgSwipe != null) {
+                sgSwipe.invalidateTransforms();
+            }
             solegramMenuGrow = grow;
             solegramMenuPanel = popupLayout;
             // a tap in the room kept below the panel closes the menu, as a tap outside it would
             popupLayout.setOnTouchListener((v, e) -> {
                 if (e.getAction() == MotionEvent.ACTION_DOWN && popupLayout.subtractBackgroundHeight > 0
-                        && e.getY() > v.getHeight() - popupLayout.subtractBackgroundHeight) {
+                        && e.getY() > Math.min(v.getHeight(), full) - popupLayout.subtractBackgroundHeight) {
                     closeMenu();
                     return true;
                 }
@@ -34545,9 +34553,23 @@ public class ChatActivity extends BaseFragment implements
             for (int i = 0; i < hidden.size(); i++) {
                 hidden.get(i).animate().alpha(1f).setDuration(200).start();
             }
+            final org.telegram.ui.Components.PopupSwipeBackLayout swipe = popupLayout.getSwipeBack();
+            if (swipe != null) {
+                // the background follows the main rows through the swipe-back layout: re-read them once laid out
+                swipe.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                    @Override
+                    public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                        v.removeOnLayoutChangeListener(this);
+                        swipe.invalidateTransforms();
+                        popupLayout.invalidate();
+                    }
+                });
+                swipe.requestLayout();
+            }
             return;
         }
-        final int full = Math.max(popupLayout.getMeasuredHeight(), popupLayout.getMinimumHeight());
+        // the menu's own full height (a reactions list may make the window taller than the menu)
+        final int full = popupLayout.getMinimumHeight() > 0 ? popupLayout.getMinimumHeight() : popupLayout.getMeasuredHeight();
         final android.graphics.Rect clip = new android.graphics.Rect(-AndroidUtilities.dp(40), -AndroidUtilities.dp(40), AndroidUtilities.dp(2000), full - grow);
         popupLayout.setClipBounds(clip);
         final float fromTranslation = content.getTranslationY();
@@ -34993,6 +35015,10 @@ public class ChatActivity extends BaseFragment implements
                 }
                 popupLayout.setMinimumHeight(0);
                 popupLayout.subtractBackgroundHeight = 0;
+                popupLayout.solegramMainFullHeight = 0;
+                if (popupLayout.getSwipeBack() != null) {
+                    popupLayout.getSwipeBack().invalidateTransforms();
+                }
                 solegramMenuGrow = 0;
                 container.measure(spec, spec);
                 container.layout(0, 0, container.getMeasuredWidth(), container.getMeasuredHeight());

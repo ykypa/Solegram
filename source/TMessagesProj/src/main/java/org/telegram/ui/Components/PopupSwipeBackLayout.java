@@ -221,6 +221,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
         invalidateVisibility();
 
         float fW = backgroundView.getMeasuredWidth(), fH = backgroundView.getMeasuredHeight();
+        if (getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
+            // Solegram: the compact menu's hidden rows are taken off the background by subtractBackgroundHeight
+            fH = Math.max(fH, ((ActionBarPopupWindow.ActionBarPopupWindowLayout) getParent()).solegramMainFullHeight);
+        }
         float tW = 0;
         float tH = 0;
         if (foregroundView != null) {

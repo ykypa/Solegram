@@ -139,6 +139,23 @@ public class ActionBarPopupWindow extends PopupWindow implements com.solegram.me
         protected ActionBarPopupWindow window;
 
         public int subtractBackgroundHeight;
+        /**
+         * Solegram: the height of the main menu with all its rows shown (the compact menu hides some behind More). With a
+         * swipe-back layout (a reactions list) the background already follows the main rows' height through backScaleY,
+         * so the swipe-back layout measures them in full and subtractBackgroundHeight takes the hidden part off once.
+         */
+        public int solegramMainFullHeight;
+
+        /** Solegram: the part kept off the background, gone while a swipe-back page (e.g. the reactions list) is open. */
+        private int solegramSubtract() {
+            if (subtractBackgroundHeight <= 0) {
+                return 0;
+            }
+            if (swipeBackLayout != null) {
+                return Math.round(subtractBackgroundHeight * Math.max(0f, 1f - swipeBackLayout.transitionProgress));
+            }
+            return subtractBackgroundHeight;
+        }
         Rect rect;
 
         public Rect getPadding() {
@@ -531,12 +548,12 @@ public class ActionBarPopupWindow extends PopupWindow implements com.solegram.me
                 l = w - w * backScaleX;
                 t = 0;
                 r = w;
-                b = h * backScaleY - subtractBackgroundHeight;
+                b = h * backScaleY - solegramSubtract();
             } else {
                 l = 0;
                 t = 0;
                 r = w * backScaleX;
-                b = h * backScaleY - subtractBackgroundHeight;
+                b = h * backScaleY - solegramSubtract();
             }
             out.set(l + bgPaddings.left, t + bgPaddings.top, r - bgPaddings.right, b - bgPaddings.bottom);
         }
@@ -1070,9 +1087,9 @@ public class ActionBarPopupWindow extends PopupWindow implements com.solegram.me
                             int h = (int) (getMeasuredHeight() * backScaleY);
                             if (a == 0) {
                                 if (swipeBackLayout != null && swipeBackLayout.stickToRight) {
-                                    AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), getMeasuredWidth(), (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - subtractBackgroundHeight);
+                                    AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), getMeasuredWidth(), (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - solegramSubtract());
                                 } else {
-                                    AndroidUtilities.rectTmp2.set(0, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), (int) (getMeasuredWidth() * backScaleX), (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - subtractBackgroundHeight);
+                                    AndroidUtilities.rectTmp2.set(0, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), (int) (getMeasuredWidth() * backScaleX), (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - solegramSubtract());
                                 }
                             } else {
                                 if (h < end) {
@@ -1082,16 +1099,16 @@ public class ActionBarPopupWindow extends PopupWindow implements com.solegram.me
                                     continue;
                                 }
                                 if (swipeBackLayout != null && swipeBackLayout.stickToRight) {
-                                    AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), end, getMeasuredWidth(), h - subtractBackgroundHeight);
+                                    AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), end, getMeasuredWidth(), h - solegramSubtract());
                                 } else {
-                                    AndroidUtilities.rectTmp2.set(0, end, (int) (getMeasuredWidth() * backScaleX), h - subtractBackgroundHeight);
+                                    AndroidUtilities.rectTmp2.set(0, end, (int) (getMeasuredWidth() * backScaleX), h - solegramSubtract());
                                 }
                             }
                         } else {
                             if (swipeBackLayout != null && swipeBackLayout.stickToRight) {
-                                AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), (gapStartY < 0 ? 0 : -dp(16)), getMeasuredWidth(), (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
+                                AndroidUtilities.rectTmp2.set(getMeasuredWidth() - (int) (getMeasuredWidth() * backScaleX), (gapStartY < 0 ? 0 : -dp(16)), getMeasuredWidth(), (int) (getMeasuredHeight() * backScaleY) - solegramSubtract());
                             } else {
-                                AndroidUtilities.rectTmp2.set(0, (gapStartY < 0 ? 0 : -dp(16)), (int) (getMeasuredWidth() * backScaleX), (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
+                                AndroidUtilities.rectTmp2.set(0, (gapStartY < 0 ? 0 : -dp(16)), (int) (getMeasuredWidth() * backScaleX), (int) (getMeasuredHeight() * backScaleY) - solegramSubtract());
                             }
                         }
                     }
