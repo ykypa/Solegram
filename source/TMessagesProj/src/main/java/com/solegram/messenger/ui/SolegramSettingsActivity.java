@@ -256,6 +256,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_NAME_EMOJI_SHARE = 1123;
     private static final int ID_ICONS_LINES = 4471;
     private static final int ID_ICONS_TILES = 4472;
+    private static final int ID_MONO_AVATARS_OFF = 4474;
+    private static final int ID_MONO_AVATARS_LETTERS = 4475;
+    private static final int ID_MONO_AVATARS_ALL = 4476;
     private static final int ID_ICONS_MONO = 4473;
     private static final int ID_PROFILE_LINKS = 250;
     private static final int ID_PROFILE_LINKS_EDIT = 251;
@@ -541,6 +544,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             .setChecked(SolegramConfig.settingsIconStyle == com.solegram.messenger.SolegramIcons.STYLE_LINES));
         items.add(UItem.asShadow(null));
 
+        // avatars in the theme's colours (a one-colour look)
+        items.add(UItem.asHeader(getString(R.string.SG_MonoAvatars)));
+        items.add(UItem.asRadio(ID_MONO_AVATARS_OFF, getString(R.string.SG_MonoAvatarsOff))
+            .setChecked(SolegramConfig.monoAvatars == com.solegram.messenger.SolegramMonoAvatars.OFF));
+        items.add(UItem.asRadio2(ID_MONO_AVATARS_LETTERS, getString(R.string.SG_MonoAvatarsLetters), getString(R.string.SG_MonoAvatarsLettersInfo))
+            .setChecked(SolegramConfig.monoAvatars == com.solegram.messenger.SolegramMonoAvatars.LETTERS));
+        items.add(UItem.asRadio2(ID_MONO_AVATARS_ALL, getString(R.string.SG_MonoAvatarsAll), getString(R.string.SG_MonoAvatarsAllInfo))
+            .setChecked(SolegramConfig.monoAvatars == com.solegram.messenger.SolegramMonoAvatars.ALL));
+        items.add(UItem.asShadow(getString(R.string.SG_MonoAvatarsInfo)));
+
         items.add(UItem.asHeader(getString(R.string.SG_LandscapeHeader)));
         items.add(UItem.asButtonCheck(ID_LANDSCAPE_SPLIT, getString(R.string.SG_LandscapeSplit), getString(R.string.SG_LandscapeSplitInfo)).setChecked(SolegramConfig.landscapeSplit));
         items.add(UItem.asShadow(null));
@@ -600,6 +613,21 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         if (iconPackPicker != null) {
             iconPackPicker.setSelected(pack); // the check and the rim on the new pack, in whichever list shows it
         }
+    }
+
+    private void setMonoAvatars(int mode) {
+        if (SolegramConfig.monoAvatars == mode) {
+            return;
+        }
+        SolegramConfig.monoAvatars = mode;
+        SolegramConfig.putInt("monoAvatars", mode);
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+        if (getParentActivity() instanceof LaunchActivity) {
+            ((LaunchActivity) getParentActivity()).rebuildAllFragments(false);
+        }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "monoAvatars");
     }
 
     private void setSettingsIconStyle(int style) {
@@ -1057,6 +1085,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, 0, R.string.SG_Appearance, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_IconPack, 18},
         {PAGE_APPEARANCE, ID_ICONS_TILES, R.string.SG_SettingsIcons, 18},
+        {PAGE_APPEARANCE, ID_MONO_AVATARS_LETTERS, R.string.SG_MonoAvatars, -1},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
@@ -2279,6 +2308,15 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_ICONS_LINES:
                 setSettingsIconStyle(com.solegram.messenger.SolegramIcons.STYLE_LINES);
+                return;
+            case ID_MONO_AVATARS_OFF:
+                setMonoAvatars(com.solegram.messenger.SolegramMonoAvatars.OFF);
+                return;
+            case ID_MONO_AVATARS_LETTERS:
+                setMonoAvatars(com.solegram.messenger.SolegramMonoAvatars.LETTERS);
+                return;
+            case ID_MONO_AVATARS_ALL:
+                setMonoAvatars(com.solegram.messenger.SolegramMonoAvatars.ALL);
                 return;
             case ID_SKIP_SILENCE:
                 toggleCheck(view, "voiceSkipSilence");

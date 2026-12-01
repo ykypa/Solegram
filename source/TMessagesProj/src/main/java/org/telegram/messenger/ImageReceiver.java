@@ -1315,6 +1315,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             colorFilter = this.colorFilter;
             roundRadius = this.roundRadius;
         }
+        if (colorFilter == null && solegramAvatar && com.solegram.messenger.SolegramMonoAvatars.photos()) {
+            // Solegram: «avatars in the theme's colours», photos too
+            colorFilter = com.solegram.messenger.SolegramMonoAvatars.photoFilter();
+        }
         if (!useRoundRadius) roundRadius = emptyRoundRadius;
         roundRadius = solegramAdjustRadius(roundRadius);
         if (drawable instanceof BitmapDrawable) {

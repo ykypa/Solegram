@@ -626,7 +626,16 @@ public class AvatarDrawable extends Drawable {
         }
         namePaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_text), alpha));
         Paint backgroundPaint = Theme.avatar_backgroundPaint;
-        if (hasAdvancedGradient && advancedGradient != null) {
+        if (avatarType == AVATAR_TYPE_NORMAL && com.solegram.messenger.SolegramMonoAvatars.letters()) {
+            // Solegram: «avatars in the theme's colours» — every letter avatar takes the accent
+            int color = ColorUtils.setAlphaComponent(com.solegram.messenger.SolegramMonoAvatars.top(), alpha);
+            int color2 = ColorUtils.setAlphaComponent(com.solegram.messenger.SolegramMonoAvatars.bottom(), alpha);
+            if (gradient == null || gradientBottom != bounds.height() || gradientColor1 != color || gradientColor2 != color2) {
+                gradient = new LinearGradient(0, 0, 0, gradientBottom = bounds.height(), gradientColor1 = color, gradientColor2 = color2, Shader.TileMode.CLAMP);
+            }
+            backgroundPaint.setShader(gradient);
+            backgroundPaint.setAlpha(alpha);
+        } else if (hasAdvancedGradient && advancedGradient != null) {
             advancedGradient.setBounds(bounds.left, bounds.top, bounds.left + size, bounds.top + size);
             backgroundPaint = advancedGradient.paint;
         } else if (hasGradient) {

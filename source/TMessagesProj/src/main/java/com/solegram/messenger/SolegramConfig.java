@@ -60,6 +60,8 @@ public class SolegramConfig {
     public static int iconPack;
     /** Settings icons: SolegramIcons.STYLE_* (thin lines in the theme's colour, or coloured tiles). */
     public static int settingsIconStyle = 1;
+    /** {@link SolegramMonoAvatars}: 0 off, 1 letter avatars in the theme's colour, 2 photos too. */
+    public static int monoAvatars;
     // endregion
 
     // region Glass (100 = Telegram's value unless noted; the defaults are Solegram's tuned look, see writeGlassDefaults())
@@ -521,6 +523,7 @@ public class SolegramConfig {
             p.edit().putBoolean("settingsTilesMain", true).putInt("settingsIconStyle2", SolegramIcons.STYLE_TILES).apply();
         }
         settingsIconStyle = clamp(p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES), 0, 2);
+        monoAvatars = clamp(p.getInt("monoAvatars", 0), 0, 2);
         SolegramIcons.setPack(iconPack);
 
         glassThickness = clamp(p.getInt("glassThickness", 75), 25, 300);

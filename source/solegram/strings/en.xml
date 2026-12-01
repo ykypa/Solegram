@@ -2395,4 +2395,11 @@
     <string name="SG_FontRestartLater">Later</string>
     <string name="SG_SettingsIconsMono">One-colour tiles</string>
     <string name="SG_SettingsIconsMonoInfo">White icons on tiles in the theme colour</string>
+    <string name="SG_MonoAvatars">Avatars in theme colours</string>
+    <string name="SG_MonoAvatarsOff">Off</string>
+    <string name="SG_MonoAvatarsLetters">Only without a photo</string>
+    <string name="SG_MonoAvatarsLettersInfo">Letter avatars take the theme colour, photos stay as they are</string>
+    <string name="SG_MonoAvatarsAll">All, photos too</string>
+    <string name="SG_MonoAvatarsAllInfo">Photos are recoloured into two tones of the theme colour</string>
+    <string name="SG_MonoAvatarsInfo">A one-colour look: avatars across the app take the theme colour and change with it.</string>
 </resources>

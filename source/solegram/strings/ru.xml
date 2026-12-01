@@ -2395,4 +2395,11 @@
     <string name="SG_FontRestartLater">Позже</string>
     <string name="SG_SettingsIconsMono">Одноцветные плитки</string>
     <string name="SG_SettingsIconsMonoInfo">Белые значки на плитках цвета темы</string>
+    <string name="SG_MonoAvatars">Аватарки в цветах темы</string>
+    <string name="SG_MonoAvatarsOff">Выключено</string>
+    <string name="SG_MonoAvatarsLetters">Только без фото</string>
+    <string name="SG_MonoAvatarsLettersInfo">Аватарки с буквами — в цвет темы, фото как есть</string>
+    <string name="SG_MonoAvatarsAll">Все, и фото тоже</string>
+    <string name="SG_MonoAvatarsAllInfo">Фото перекрашиваются в два тона цвета темы</string>
+    <string name="SG_MonoAvatarsInfo">Одноцветный вид: аватарки по всему приложению берут цвет темы и меняются вместе с ней.</string>
 </resources>

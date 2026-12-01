@@ -6827,6 +6827,9 @@ public class ChatActivity extends BaseFragment implements
                         solegramPullChanged();
                     } else {
                         dy = 0;
+                        // the chat goes back up with the finger: the glass must follow it too
+                        chatListView.invalidate();
+                        solegramPullChanged();
                     }
                 }
 
