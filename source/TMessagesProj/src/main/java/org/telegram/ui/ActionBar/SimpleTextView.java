@@ -388,6 +388,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     protected boolean createLayout(int width) {
+        com.solegram.messenger.SolegramFonts.adopt(textPaint); // Solegram: the added font, also on paints made before it
         CharSequence text = this.text;
         replacingDrawableTextIndex = -1;
         rightDrawableHidden = false;

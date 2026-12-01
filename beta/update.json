@@ -1,19 +1,19 @@
 {
-  "salt": "4ccbe70766aa845de4dbc2651d7ee6b1",
+  "salt": "e0c8024f3c072672750b4ba3de910a7e",
   "iter": 120000,
-  "check": "4a5c664fb394e2c561b51238b7c1fb1df7e54e9b5b8fa7cb2c121735ed3b7c03",
-  "version": "3.5.4-beta10",
-  "build": 322,
-  "apk": "beta/Solegram-3.5.4-beta10-b322.sealed",
-  "size": 73121676,
-  "sha256": "c36cd3133d3b465eeca5b84cd4e73f789d9fb7a370a492ec67084b30a2f85272",
-  "sealedSize": 73121676,
-  "sealedSha256": "aa9b277db472aa4cefa780a9fcd08807cf58cd402869af3b3f09fbba19567baa",
-  "iv": "1698266aa290e24c19b3e527c19c346b",
-  "mac": "0a4a45391fb5d928a05da9c0b08d6366a285c191d2d63d7e3d15792765ed85d0",
+  "check": "230f3b33e375deb85b8ac4f378b20fc76d922495f39b91c7f2230b84dbbf97e2",
+  "version": "3.5.4-beta11",
+  "build": 323,
+  "apk": "beta/Solegram-3.5.4-beta11-b323.sealed",
+  "size": 73124149,
+  "sha256": "4bf4d3984a06b6a04a5e13e3ec7dafa436a5129a3f7b934cf85c77f8f70b9333",
+  "sealedSize": 73124149,
+  "sealedSha256": "a6f6a927b5cec2acc02c5cb55caf3430b2796957b65413f541a6feda859953ec",
+  "iv": "67064085a17f88282eafbd2ec88996c4",
+  "mac": "c4840e726a95ddd2673c597195e5858da74ec20f2a41bde79cdd994ebc6a69e1",
   "changelog": {
-    "iv": "9915ad2974ef9d43527ef679db55df99",
-    "data": "DUsA97+VkUwlcJ095ykR5gSWphypQSniPM7HnbRPMi4rRYtkVa6q+FpO6oljSuPMHUuK/I4YhFCj0A3jojDPvqHHfkU+rZ92yOvoDjBoFwujKrNF1CkkYwSse0/twVxVDXEoyXCHeGnPjnQyCHBF5gZIKsLgSUSjnEg+pcXybyd9jG3UfhdQdF1bktTBdkksdgvxHwoG18QkNh42Sreuir5ecU9mTxpvJpZlWWQz1nuP2U+gdDxIJrzoOZw=",
-    "mac": "3c645abfcace6bab052826ba39d1aafd4289499b08c0d98bb67dd28704e84611"
+    "iv": "0c221d14c02deea1a22c900146c4eddd",
+    "data": "/eTdZXDCh0TyLCV1txdlkI31Ddi7+xIAhbaajxu9bhjNIMAqyaNDEzb4ray4tKhtu1wiEJcdGcTKCEdjB1Z9tp4hVa8jgS3yc4Uyc/fTNkHdSFMLNsmEYJBbnDw59vKloc8iH2nljqpRs7h5n5bzeR+H5RN126dG0wHoxSBjkHP20pfm7DJWZOn1FmenYD1w+e5PC0b1hPQoNVCqJ2qqY0nW5SGahhbGS5AvO5PBWdK9D6vJ/cPiz7Yxinn9zV9UW0cub+10J7Dqq2uLHCwoaH4MWnWrtpkLM6uD9RkOnVyKvwbJpzJE/NkbxJ94JkfIwGbjl7WGxPIEFUxM7YcvbcCm3zwC7JvAPvXKo4zf4NMeTmj9",
+    "mac": "e66db334877d4cf4a3a23328d424b74c561a607b8492180167d3259cd2a585c4"
   }
 }

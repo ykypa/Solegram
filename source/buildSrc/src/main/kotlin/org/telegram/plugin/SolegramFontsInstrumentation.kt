@@ -35,6 +35,8 @@ abstract class SolegramFontsInstrumentation : AsmClassVisitorFactory<Instrumenta
         val n = classData.className
         return (n.startsWith("org.telegram.") || n.startsWith("com.solegram."))
             && !n.startsWith("com.solegram.messenger.SolegramFonts")
+            // the font screen's previews draw Roboto / the phone's font on purpose
+            && !n.startsWith("com.solegram.messenger.ui.SolegramFont")
     }
 }
 

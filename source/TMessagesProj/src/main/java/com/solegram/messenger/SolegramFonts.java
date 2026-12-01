@@ -32,6 +32,26 @@ public final class SolegramFonts {
     private static final Typeface ORIGINAL_DEFAULT = Typeface.DEFAULT;
     private static final Typeface ORIGINAL_MEDIUM = Build.VERSION.SDK_INT >= 28
         ? Typeface.create(Typeface.DEFAULT, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final Typeface ORIGINAL_SANS = Typeface.SANS_SERIF;
+    private static final Typeface ORIGINAL_BOLD = Typeface.DEFAULT_BOLD;
+    /**
+     * What a brand-new Paint carries on this phone. On some Androids / firmwares it is not null but the system face, so
+     * "a paint without a typeface" can't be told by null alone (rows like «Change Chat Wallpaper» kept the old font).
+     */
+    private static final Typeface PAINT_DEFAULT = paintDefault();
+
+    private static Typeface paintDefault() {
+        try {
+            return new android.graphics.Paint().getTypeface();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /** Android's plain regular face (by any of its names) or none: what the added font stands in for. */
+    private static boolean plainDefault(Typeface t) {
+        return t == null || t == ORIGINAL_DEFAULT || t == ORIGINAL_SANS || (PAINT_DEFAULT != null && t == PAINT_DEFAULT);
+    }
 
     /** Deletes the fonts of the 3.4.1 betas 41-50 (those were removed; the files are not the user's own fonts). */
     static void deleteCustom() {
@@ -394,6 +414,7 @@ public final class SolegramFonts {
                 return;
             }
             sgRegular = t;
+            sgBold = orSame(custom(700, false), orSame(custom(500, false), t));
             try {
                 final java.lang.reflect.Method m = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
                 m.setAccessible(true);
@@ -444,6 +465,8 @@ public final class SolegramFonts {
 
     /** The added font's regular face while one is in use, else null (then {@link #adopt} does nothing). */
     private static volatile Typeface sgRegular;
+    /** Its bold face (for code that kept Android's DEFAULT_BOLD from before the swap). */
+    private static volatile Typeface sgBold;
 
     /**
      * Called by the build (SolegramFontsInstrumentation) right after the app makes any Paint/TextPaint: a paint with
@@ -451,15 +474,20 @@ public final class SolegramFonts {
      */
     public static void adopt(android.graphics.Paint paint) {
         final Typeface t = sgRegular;
-        if (t != null && paint != null && paint.getTypeface() == null) {
+        if (t != null && paint != null && paint.getTypeface() != t && plainDefault(paint.getTypeface())) {
             paint.setTypeface(t);
         }
     }
 
     /** Every paint.setTypeface(...) in the app comes here (the build rewrites it): "no typeface" = the added font. */
     public static Typeface sgSetTypeface(android.graphics.Paint paint, Typeface typeface) {
-        if (typeface == null) {
-            typeface = sgRegular;
+        final Typeface regular = sgRegular;
+        if (regular != null) {
+            if (plainDefault(typeface)) {
+                typeface = regular;
+            } else if (typeface == ORIGINAL_BOLD && sgBold != null) {
+                typeface = sgBold;
+            }
         }
         return paint.setTypeface(typeface);
     }
