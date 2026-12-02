@@ -1159,6 +1159,43 @@ public class SolegramConfig {
         }
     }
 
+    /** Glass presets: «Реалистик» = Solegram's look (the defaults), «Фростед» = more blur, little refraction, «Симпл» = nearly plain panels. */
+    public static final int GLASS_REALISTIC = 0, GLASS_FROSTED = 1, GLASS_SIMPLE = 2;
+    // thickness, refraction, index, dispersion, rim, opacity, blur, highlight
+    private static final int[][] GLASS_PRESETS = {
+        {75, 35, 130, 40, 35, 35, 40, 0},
+        {55, 8, 115, 0, 25, 55, 150, 0},
+        {25, 0, 100, 0, 0, 92, 12, 0},
+    };
+    private static final String[] GLASS_PRESET_KEYS = {"glassThickness", "glassRefraction", "glassIndex", "glassDispersion",
+        "glassRim", "glassOpacity", "glassBlur", "glassHighlight"};
+
+    public static void applyGlassPreset(int preset) {
+        if (preset < 0 || preset >= GLASS_PRESETS.length) {
+            return;
+        }
+        final SharedPreferences.Editor editor = prefs().edit();
+        for (int i = 0; i < GLASS_PRESET_KEYS.length; i++) {
+            editor.putInt(GLASS_PRESET_KEYS[i], GLASS_PRESETS[preset][i]);
+        }
+        editor.putBoolean("glassOn", true)
+            .putBoolean("glassPreviewLook", preset != GLASS_SIMPLE)
+            .putBoolean("glassVibrancy", false);
+        editor.commit();
+        reload();
+    }
+
+    /** The preset the glass sliders match now, or -1 (the user's own mix). */
+    public static int glassPresetNow() {
+        final int[] now = {glassThickness, glassRefraction, glassIndex, glassDispersion, glassRim, glassOpacity, glassBlur, glassHighlight};
+        for (int p = 0; p < GLASS_PRESETS.length; p++) {
+            if (java.util.Arrays.equals(now, GLASS_PRESETS[p])) {
+                return p;
+            }
+        }
+        return -1;
+    }
+
     /** The Glass page's reset: Solegram's look again, textured glass included. */
     public static void resetGlass() {
         final SharedPreferences.Editor editor = prefs().edit();

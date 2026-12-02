@@ -2408,4 +2408,13 @@
     <string name="SG_CrashInfo">Скопируйте отчёт и отправьте его разработчику — так ошибку будет проще найти и исправить. В отчёте только технические сведения, без ваших чатов.</string>
     <string name="SG_CrashCopy">Скопировать отчёт</string>
     <string name="SG_CrashCopied">Отчёт скопирован</string>
+    <string name="SG_GlassPresets">Стиль стекла</string>
+    <string name="SG_GlassPresetReal">Реалистик</string>
+    <string name="SG_GlassPresetRealInfo">Живое стекло с преломлением и бликами — как сейчас</string>
+    <string name="SG_GlassPresetFrost">Фростед</string>
+    <string name="SG_GlassPresetFrostInfo">Сильнее размыто: мягкое матовое стекло почти без преломления</string>
+    <string name="SG_GlassPresetSimple">Симпл</string>
+    <string name="SG_GlassPresetSimpleInfo">Почти без стекла: плотные спокойные панели, лишь лёгкое размытие</string>
+    <string name="SG_GlassPresetsInfo">Стиль задаёт ползунки ниже — их можно подправить под себя.</string>
+    <string name="SG_GlassPresetOwn">Сейчас стоят ваши настройки: выберите стиль, чтобы вернуть готовый вид.</string>
 </resources>

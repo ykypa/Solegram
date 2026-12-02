@@ -258,6 +258,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_ICONS_TILES = 4472;
     private static final int ID_MONO_AVATARS_OFF = 4474;
     private static final int ID_MAX_REFRESH = 4477;
+    private static final int ID_GLASS_PRESET_REAL = 4478;
+    private static final int ID_GLASS_PRESET_FROST = 4479;
+    private static final int ID_GLASS_PRESET_SIMPLE = 4480;
     private static final int ID_MONO_AVATARS_LETTERS = 4475;
     private static final int ID_MONO_AVATARS_ALL = 4476;
     private static final int ID_ICONS_MONO = 4473;
@@ -682,6 +685,17 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asShadow(getString(R.string.SG_GlassInfo)));
 
         if (SolegramConfig.glassOn) {
+            // ready-made looks; the sliders below fine-tune whichever is picked
+            final int preset = SolegramConfig.glassPresetNow();
+            items.add(UItem.asHeader(getString(R.string.SG_GlassPresets)));
+            items.add(UItem.asRadio2(ID_GLASS_PRESET_REAL, getString(R.string.SG_GlassPresetReal), getString(R.string.SG_GlassPresetRealInfo))
+                .setChecked(preset == SolegramConfig.GLASS_REALISTIC));
+            items.add(UItem.asRadio2(ID_GLASS_PRESET_FROST, getString(R.string.SG_GlassPresetFrost), getString(R.string.SG_GlassPresetFrostInfo))
+                .setChecked(preset == SolegramConfig.GLASS_FROSTED));
+            items.add(UItem.asRadio2(ID_GLASS_PRESET_SIMPLE, getString(R.string.SG_GlassPresetSimple), getString(R.string.SG_GlassPresetSimpleInfo))
+                .setChecked(preset == SolegramConfig.GLASS_SIMPLE));
+            items.add(UItem.asShadow(getString(preset < 0 ? R.string.SG_GlassPresetOwn : R.string.SG_GlassPresetsInfo)));
+
             if (liquid) {
                 glassSlider(items, R.string.SG_GlassThickness, "glassThickness", 25, 300, SolegramConfig.glassThickness, v -> v + "%");
                 glassSlider(items, R.string.SG_GlassRefraction, "glassRefraction", 0, 300, SolegramConfig.glassRefraction, v -> v == 0 ? getString(R.string.SG_Off) : v + "%");
@@ -2784,6 +2798,22 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_GLASS_RESTART:
                 Solegram.restartApp(getParentActivity());
                 return;
+            case ID_GLASS_PRESET_REAL:
+            case ID_GLASS_PRESET_FROST:
+            case ID_GLASS_PRESET_SIMPLE: {
+                final int preset = item.id == ID_GLASS_PRESET_REAL ? SolegramConfig.GLASS_REALISTIC
+                    : item.id == ID_GLASS_PRESET_FROST ? SolegramConfig.GLASS_FROSTED : SolegramConfig.GLASS_SIMPLE;
+                if (SolegramConfig.glassPresetNow() != preset) {
+                    SolegramConfig.applyGlassPreset(preset);
+                    if (glassPreview != null) {
+                        glassPreview.refresh();
+                    }
+                    listView.adapter.update(true);
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "glassPreset");
+                    restartBulletin();
+                }
+                return;
+            }
             case ID_GLASS_RESET:
                 confirm(getString(R.string.SG_GlassResetDefaults), getString(R.string.SG_GlassResetConfirm), getString(R.string.SG_Reset), () -> {
                     // Solegram's look again, textured glass included (where the device can draw it)

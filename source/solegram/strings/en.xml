@@ -2408,4 +2408,13 @@
     <string name="SG_CrashInfo">Copy the report and send it to the developer — it makes the error easier to find and fix. The report has only technical details, none of your chats.</string>
     <string name="SG_CrashCopy">Copy report</string>
     <string name="SG_CrashCopied">Report copied</string>
+    <string name="SG_GlassPresets">Glass style</string>
+    <string name="SG_GlassPresetReal">Realistic</string>
+    <string name="SG_GlassPresetRealInfo">Living glass with refraction and highlights — as now</string>
+    <string name="SG_GlassPresetFrost">Frosted</string>
+    <string name="SG_GlassPresetFrostInfo">More blur: soft matte glass with almost no refraction</string>
+    <string name="SG_GlassPresetSimple">Simple</string>
+    <string name="SG_GlassPresetSimpleInfo">Almost no glass: calm solid panels with only a light blur</string>
+    <string name="SG_GlassPresetsInfo">A style sets the sliders below — you can still fine-tune them.</string>
+    <string name="SG_GlassPresetOwn">Your own settings are on now: pick a style to get a ready-made look back.</string>
 </resources>
