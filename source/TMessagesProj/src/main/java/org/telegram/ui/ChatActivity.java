@@ -32740,8 +32740,10 @@ public class ChatActivity extends BaseFragment implements
 
                     FrameLayout backContainer = new FrameLayout(contentView.getContext());
 
-                    LinearLayout linearLayout = new LinearLayout(contentView.getContext());
-                    // Solegram: no solid fill — the menu's own (glass) background shows under this page, as under the reactions page
+                    // Solegram: no solid fill — the menu's own (glass) background shows under this page, as under the reactions
+                    // page — and the same width as that page (240–280dp): a wrap-content page took the list's full width (the
+                    // menu's window reaches the screen's edge), so its divider ran past the glass
+                    LinearLayout linearLayout = new ReactedUsersListView.ContainerLinerLayout(contentView.getContext());
                     linearLayout.setOrientation(LinearLayout.VERTICAL);
                     RecyclerListView listView2 = finalMessageSeenView.createListView();
                     backContainer.addView(cell);

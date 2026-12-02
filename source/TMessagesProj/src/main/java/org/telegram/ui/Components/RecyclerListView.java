@@ -2520,10 +2520,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
 
     /** Set by the screens whose rows should appear softly while scrolling (chats, settings). */
     public boolean solegramScrollAppear;
+    /** The effect's strength now, 0..1: follows the scroll's SPEED (a still finger lets the rows come back). */
     private float sgEdge;
-    private float sgTravel;
-    private android.animation.ValueAnimator sgEdgeAnimator;
-    private static final float SG_EDGE_RAMP_DP = 64;
+    private float sgEdgeDy;
+    private long sgEdgeLast, sgEdgeMoved;
+    private float sgEdgeLastV;
+    private boolean sgEdgeTicking;
+    private final Runnable sgEdgeTick = this::sgEdgeStep;
 
     private boolean sgEdgeAllowed() {
         return solegramScrollAppear && com.solegram.messenger.SolegramConfig.animateLists
@@ -2540,55 +2543,55 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         if (lm == null || !lm.canScrollVertically()) {
             return;
         }
-        if (sgEdgeAnimator != null) {
-            final android.animation.ValueAnimator a = sgEdgeAnimator;
-            sgEdgeAnimator = null; // first: its end listener must not reset the strength
-            a.cancel();
-            sgTravel = sgEdge * AndroidUtilities.dp(SG_EDGE_RAMP_DP); // carry on from where the fade-out was
+        sgEdgeDy += Math.abs(dy);
+        if (!sgEdgeTicking) {
+            sgEdgeTicking = true;
+            sgEdgeLast = android.os.SystemClock.uptimeMillis();
+            postOnAnimation(sgEdgeTick);
         }
-        sgTravel = Math.min(AndroidUtilities.dp(SG_EDGE_RAMP_DP), sgTravel + Math.abs(dy));
-        final float t = sgTravel / AndroidUtilities.dp(SG_EDGE_RAMP_DP);
-        sgEdge = t * t * (3f - 2f * t);
-    }
-
-    @Override
-    public void onScrollStateChanged(int state) {
-        super.onScrollStateChanged(state);
-        if (!solegramScrollAppear || state != SCROLL_STATE_IDLE) {
-            return;
-        }
-        sgTravel = 0;
-        if (sgEdgeAnimator != null) {
-            final android.animation.ValueAnimator a = sgEdgeAnimator;
-            sgEdgeAnimator = null;
-            a.cancel();
-        }
-        if (sgEdge <= 0.001f) {
-            sgEdge = 0;
-            return;
-        }
-        sgEdgeAnimator = android.animation.ValueAnimator.ofFloat(sgEdge, 0f);
-        sgEdgeAnimator.setDuration((long) (380 * sgEdge) + 120);
-        sgEdgeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-        sgEdgeAnimator.addUpdateListener(an -> {
-            sgEdge = (float) an.getAnimatedValue();
-            sgEdgeChanged();
-        });
-        sgEdgeAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (sgEdgeAnimator == animation) {
-                    sgEdgeAnimator = null;
-                    sgEdge = 0;
-                    sgEdgeChanged(); // the glass gets the rows' final, plain picture
-                }
-            }
-        });
-        sgEdgeAnimator.start();
     }
 
     /**
-     * The effect changed without a scroll (its fade-out): the list alone redrawing left the glass on the old picture
+     * One frame of the effect: the speed of this frame's scroll (px/ms) sets how far the edge rows move away
+     * (1 − e^(−v / 1.1dp per ms): a slow drag a little, a fling far); the strength follows it softly — quicker going
+     * up than coming back. A finger held still scrolls nothing, so the rows come back to their places; a frame without
+     * a touch event in a moving drag (touch and display rates differ) keeps the last speed for 40 ms, no flicker.
+     */
+    private void sgEdgeStep() {
+        final long now = android.os.SystemClock.uptimeMillis();
+        final float dt = Math.max(4f, Math.min(50f, now - sgEdgeLast));
+        sgEdgeLast = now;
+        float v = sgEdgeDy / dt;
+        sgEdgeDy = 0;
+        if (v > 0) {
+            sgEdgeLastV = v;
+            sgEdgeMoved = now;
+        } else if (now - sgEdgeMoved < 40) {
+            v = sgEdgeLastV;
+        }
+        if (!sgEdgeAllowed()) {
+            v = 0;
+        }
+        final float target = v <= 0 ? 0f : 1f - (float) Math.exp(-v / AndroidUtilities.dpf2(1.1f));
+        final float tau = target > sgEdge ? 70f : 190f;
+        float next = sgEdge + (target - sgEdge) * (1f - (float) Math.exp(-dt / tau));
+        if (target == 0 && next < 0.004f) {
+            next = 0;
+        }
+        final boolean changed = Math.abs(next - sgEdge) > 1f / 1024f || (next == 0 && sgEdge != 0);
+        sgEdge = next;
+        if (changed) {
+            sgEdgeChanged();
+        }
+        if (sgEdge > 0 || target > 0) {
+            postOnAnimation(sgEdgeTick);
+        } else {
+            sgEdgeTicking = false;
+        }
+    }
+
+    /**
+     * The effect changed (it follows the speed, also while nothing scrolls): the list alone redrawing left the glass on the old picture
      * until something else refreshed it, then it caught up with a jerk. The screens refresh their glass on scroll events
      * and when their own view redraws, so both are given: a (0, 0) scroll — RecyclerView sends one after every layout
      * too — and the parents up to the screen are invalidated.
@@ -2609,7 +2612,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
 
     /** How far the effect may move a row (rows just outside the glass's area can be moved into it). */
     private int sgEdgeReach() {
-        return sgEdge > 0.001f && solegramScrollAppear ? AndroidUtilities.dp(18) : 0;
+        return sgEdge > 0.001f && solegramScrollAppear ? AndroidUtilities.dp(24) : 0;
     }
 
     /**
@@ -2658,8 +2661,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         final boolean cards = sectionsItemDecoration != null || getItemDecorationCount() > 0;
         final float cy = child.getY() + child.getHeight() / 2f;
         final int save = canvas.save();
-        final float scale = 1f - (cards ? 0.05f : 0.09f) * k;
-        canvas.translate(0, AndroidUtilities.dp(cards ? 8 : 16) * k * side);
+        final float scale = 1f - (cards ? 0.06f : 0.12f) * k;
+        canvas.translate(0, AndroidUtilities.dp(cards ? 10 : 22) * k * side);
         canvas.scale(scale, scale, child.getX() + child.getWidth() / 2f, cy);
         final boolean r = super.drawChild(canvas, child, drawingTime);
         canvas.restoreToCount(save);
