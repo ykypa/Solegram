@@ -191,7 +191,14 @@ public final class Solegram {
 
     /** Restarts the process and opens the app again. */
     public static void restartApp(Activity activity) {
-        Context ctx = activity != null ? activity : ApplicationLoader.applicationContext;
+        final Context ctx = activity != null ? activity : ApplicationLoader.applicationContext;
+        try {
+            // a small activity in a process of its own opens the app again once this one is gone
+            SolegramRestartActivity.restart(ctx, activity);
+            return;
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
         try {
             Intent intent = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
             if (intent != null) {

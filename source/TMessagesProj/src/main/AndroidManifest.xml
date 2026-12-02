@@ -1069,6 +1069,14 @@
             android:isolatedProcess="true"
             android:exported="false" />
 
+        <!-- Solegram: restarts the app from a process of its own (the main process can't reopen itself) -->
+        <activity android:name="com.solegram.messenger.SolegramRestartActivity"
+            android:process=":sgrestart"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Solegram reminders: the alarm, the notification buttons, and the alarm set again when it may have been lost or moved -->
         <receiver android:name="com.solegram.messenger.SolegramReminderReceiver" android:exported="false">
             <intent-filter>

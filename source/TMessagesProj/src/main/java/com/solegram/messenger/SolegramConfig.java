@@ -1165,7 +1165,7 @@ public class SolegramConfig {
     private static final int[][] GLASS_PRESETS = {
         {75, 35, 130, 40, 35, 35, 40, 0},
         {55, 8, 115, 0, 25, 55, 150, 0},
-        {25, 0, 100, 0, 0, 92, 12, 0},
+        {25, 0, 100, 0, 0, 90, 130, 0},
     };
     private static final String[] GLASS_PRESET_KEYS = {"glassThickness", "glassRefraction", "glassIndex", "glassDispersion",
         "glassRim", "glassOpacity", "glassBlur", "glassHighlight"};

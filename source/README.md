@@ -1,6 +1,6 @@
 # Solegram: исходный код
 
-**3.5.4-beta15 (327)**
+**3.5.4-beta16 (328)**
 
 Solegram не связан с Telegram FZ-LLC. Оригинальный README Telegram лежит в `TELEGRAM_README.md`.
 

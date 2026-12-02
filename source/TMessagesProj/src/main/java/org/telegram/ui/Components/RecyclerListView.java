@@ -2513,18 +2513,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
 
     // region Solegram: rows appear softly at the list's top and bottom edges while it scrolls
     //
-    // A row is drawn by where it is: near the top or bottom edge it is a bit smaller, nearer that edge and fainter, and
+    // A row is drawn by where it is: near the top or bottom edge it is a bit smaller and nearer that edge, and
     // comes to full size as it moves in (smoothstep over the zone, the same zone at both edges). The effect's strength
     // grows with the distance actually scrolled (no jump at the slightest touch) and fades out slowly after the list
-    // stops (never cut off). In lists whose section cards are drawn by a decoration (settings), rows only fade — scaling
-    // the text over a card that stays still looked broken at the edges.
+    // stops (never cut off). In lists whose section cards are drawn by a decoration (settings) the rows move less.
 
     /** Set by the screens whose rows should appear softly while scrolling (chats, settings). */
     public boolean solegramScrollAppear;
     private float sgEdge;
     private float sgTravel;
     private android.animation.ValueAnimator sgEdgeAnimator;
-    private static final float SG_EDGE_RAMP_DP = 120;
+    private static final float SG_EDGE_RAMP_DP = 64;
 
     private boolean sgEdgeAllowed() {
         return solegramScrollAppear && com.solegram.messenger.SolegramConfig.animateLists
@@ -2566,7 +2565,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
             return;
         }
         sgEdgeAnimator = android.animation.ValueAnimator.ofFloat(sgEdge, 0f);
-        sgEdgeAnimator.setDuration((long) (560 * sgEdge) + 140);
+        sgEdgeAnimator.setDuration((long) (380 * sgEdge) + 120);
         sgEdgeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         sgEdgeAnimator.addUpdateListener(an -> {
             sgEdge = (float) an.getAnimatedValue();
@@ -2605,15 +2604,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         if (k < 0.004f) {
             return super.drawChild(canvas, child, drawingTime);
         }
+        // no fading: a faded row next to the glass (which shows the rows as they are) made a light band at its edge
         final boolean cards = sectionsItemDecoration != null || getItemDecorationCount() > 0;
-        final int alpha = (int) (255 * (1f - 0.6f * k));
-        final int save = canvas.saveLayerAlpha(child.getX() - AndroidUtilities.dp(8), child.getY() - AndroidUtilities.dp(16),
-            child.getX() + child.getWidth() + AndroidUtilities.dp(8), child.getY() + h + AndroidUtilities.dp(16), alpha);
-        if (!cards) {
-            final float scale = 1f - 0.06f * k;
-            canvas.translate(0, AndroidUtilities.dp(10) * k * side);
-            canvas.scale(scale, scale, child.getX() + child.getWidth() / 2f, cy);
-        }
+        final int save = canvas.save();
+        final float scale = 1f - (cards ? 0.05f : 0.09f) * k;
+        canvas.translate(0, AndroidUtilities.dp(cards ? 8 : 16) * k * side);
+        canvas.scale(scale, scale, child.getX() + child.getWidth() / 2f, cy);
         final boolean r = super.drawChild(canvas, child, drawingTime);
         canvas.restoreToCount(save);
         return r;

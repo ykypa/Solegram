@@ -320,6 +320,10 @@ public class ApplicationLoader extends Application {
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;
         }
+        // Solegram: the restart helper's process (SolegramRestartActivity) only reopens the app
+        if (com.solegram.messenger.SolegramRestartActivity.isRestartProcess()) {
+            return;
+        }
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();

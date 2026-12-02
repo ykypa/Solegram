@@ -1224,12 +1224,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     public void setInnerTranslationX(float value) {
         innerTranslationX = value;
         invalidate();
-        // Solegram: while swiping back the screen underneath drifts in from the left, as the card transitions do
-        if (com.solegram.messenger.SolegramConfig.smoothTransitions && !newBackTransitions() && !solegramDockDragging && !solegramDockAnimating
-                && sgCardOver == null && containerViewBack != null && containerView != null) {
-            final float w = containerView.getMeasuredWidth();
-            containerViewBack.setTranslationX(value > 0 && value < w ? -(w - value) * 0.26f : 0);
-        }
 
         if (fragmentsStack.size() >= 2 && containerView.getMeasuredWidth() > 0) {
             float progress;
@@ -2195,7 +2189,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 lastFrameTime = newTime;
                 // Solegram: smooth transitions are longer, ease out and slide the screen underneath (parallax)
                 final boolean smooth = !preview && com.solegram.messenger.SolegramConfig.smoothTransitions;
-                float duration = preview && open ? 190.0f : (smooth ? (open ? 380.0f : 320.0f) : 150.0f);
+                float duration = preview && open ? 190.0f : (smooth ? 300.0f : 150.0f);
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -2238,7 +2232,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
                 } else if (smooth) {
-                    interpolated = SG_CARD_CURVE.getInterpolation(animationProgress);
+                    interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
@@ -2260,7 +2254,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else if (smooth) {
                         solegramParallaxUsed = true;
-                        solegramCard(containerView, containerViewBack, interpolated, true);
+                        containerView.setAlpha(MathUtils.clamp(interpolated * 1.6f, 0, 1));
+                        containerView.setTranslationX(containerView.getMeasuredWidth() * 0.28f * (1.0f - interpolated));
+                        containerViewBack.setTranslationX(-dp(56) * interpolated);
                     } else {
                         containerView.setTranslationX(dp(48) * (1.0f - interpolated));
                     }
@@ -2278,7 +2274,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else if (smooth) {
                         solegramParallaxUsed = true;
-                        solegramCard(containerViewBack, containerView, interpolated, false);
+                        containerViewBack.setAlpha(MathUtils.clamp((1f - interpolated) * 1.6f, 0, 1));
+                        containerViewBack.setTranslationX(containerViewBack.getMeasuredWidth() * 0.28f * interpolated);
+                        containerView.setTranslationX(-dp(56) * (1.0f - interpolated));
                     } else {
                         containerViewBack.setTranslationX(dp(48) * interpolated);
                     }
