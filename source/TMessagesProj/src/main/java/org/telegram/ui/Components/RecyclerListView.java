@@ -2511,8 +2511,71 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         return state;
     }
 
+    // region Solegram: rows appear with a short rise and fade while the list is scrolled
+
+    /** Set by the screens whose rows should appear softly while scrolling (chats, settings). */
+    public boolean solegramScrollAppear;
+    private int sgScrollDir;
+    private final java.util.WeakHashMap<View, float[]> sgAppearing = new java.util.WeakHashMap<>();
+
+    @Override
+    public void onScrolled(int dx, int dy) {
+        super.onScrolled(dx, dy);
+        if (dy != 0) {
+            sgScrollDir = dy > 0 ? 1 : -1;
+        }
+    }
+
+    private void sgAppear(View child) {
+        if (!solegramScrollAppear || sgScrollDir == 0 || getScrollState() == SCROLL_STATE_IDLE) {
+            return;
+        }
+        if (!com.solegram.messenger.SolegramConfig.animateLists || !com.solegram.messenger.ui.SolegramMotion.enabled()
+                || com.solegram.messenger.SolegramPower.saving()) {
+            return;
+        }
+        final LayoutManager lm = getLayoutManager();
+        if (lm == null || !lm.canScrollVertically() || getItemAnimator() != null && getItemAnimator().isRunning()) {
+            return;
+        }
+        float[] rest = sgAppearing.remove(child);
+        if (rest != null) {
+            child.animate().cancel();
+        } else {
+            rest = new float[]{child.getAlpha(), child.getTranslationY(), child.getScaleX(), child.getScaleY()};
+        }
+        if (rest[0] <= 0.01f) {
+            return; // hidden on purpose
+        }
+        final float[] to = rest;
+        sgAppearing.put(child, to);
+        child.setAlpha(0f);
+        child.setTranslationY(to[1] + AndroidUtilities.dp(22) * sgScrollDir);
+        child.setScaleX(to[2] * 0.95f);
+        child.setScaleY(to[3] * 0.95f);
+        child.animate().alpha(to[0]).translationY(to[1]).scaleX(to[2]).scaleY(to[3])
+            .setDuration(340).setStartDelay(0).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+            .withEndAction(() -> sgAppearing.remove(child)).start();
+    }
+
+    @Override
+    public void onChildDetachedFromWindow(View child) {
+        final float[] rest = sgAppearing.remove(child);
+        if (rest != null) {
+            // a row reused elsewhere comes back as it was
+            child.animate().cancel();
+            child.setAlpha(rest[0]);
+            child.setTranslationY(rest[1]);
+            child.setScaleX(rest[2]);
+            child.setScaleY(rest[3]);
+        }
+        super.onChildDetachedFromWindow(child);
+    }
+    // endregion
+
     @Override
     public void onChildAttachedToWindow(View child) {
+        sgAppear(child);
         com.solegram.messenger.SolegramUi.resetPress(child);
         if (getAdapter() instanceof SelectionAdapter) {
             ViewHolder holder = findContainingViewHolder(child);

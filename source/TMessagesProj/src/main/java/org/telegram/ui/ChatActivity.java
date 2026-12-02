@@ -11625,6 +11625,10 @@ public class ChatActivity extends BaseFragment implements
 //            chatActivityEnterView.freezeEmojiView(false);
 //        }
         keyboardWasVisible = chatActivityEnterView.isKeyboardVisible();
+        // Solegram: the preview's menu (Back / Quote selected part) and tabs are glass over the chat: they read the
+        // scrim picture, which was only taken when a message menu opened — a stale or missing picture showed smeared
+        // streaks in the glass. Take it now, for the chat as it is behind the preview.
+        updateScrimSourceBitmap();
         forwardingPreviewView = new MessagePreviewView(contentView.getContext(), this, scrimBlur3Factory, messagePreviewParams, currentUser, currentChat, currentAccount, themeDelegate, startTab, replyingQuote != null && replyingQuote.outdated) {
 
             @Override
@@ -34483,7 +34487,10 @@ public class ChatActivity extends BaseFragment implements
         }
         popupLayout.measure(spec, spec);
         final int compact = popupLayout.getMeasuredHeight();
-        final int grow = full - compact;
+        // with a reactions list the whole menu is at least that list's (fixed) height, so the menu's two heights can
+        // differ by less than the hidden rows: the rows' own heights say how much is hidden
+        final int compactRows = sgSwipe != null && sgSwipe.getChildCount() > 0 ? sgSwipe.getChildAt(0).getMeasuredHeight() : 0;
+        final int grow = sgSwipe != null && fullRows > 0 ? fullRows - compactRows : full - compact;
         if (grow > 0) {
             // placed for its full size; the panel (and the glass, which follows it) shows the compact part
             popupLayout.setMinimumHeight(full);
@@ -34569,7 +34576,9 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         // the menu's own full height (a reactions list may make the window taller than the menu)
-        final int full = popupLayout.getMinimumHeight() > 0 ? popupLayout.getMinimumHeight() : popupLayout.getMeasuredHeight();
+        final int full = popupLayout.solegramMainFullHeight > 0
+            ? popupLayout.solegramMainFullHeight + popupLayout.getPaddingTop() + popupLayout.getPaddingBottom() // the rows' panel (reactions list may be taller)
+            : popupLayout.getMinimumHeight() > 0 ? popupLayout.getMinimumHeight() : popupLayout.getMeasuredHeight();
         final android.graphics.Rect clip = new android.graphics.Rect(-AndroidUtilities.dp(40), -AndroidUtilities.dp(40), AndroidUtilities.dp(2000), full - grow);
         popupLayout.setClipBounds(clip);
         final float fromTranslation = content.getTranslationY();

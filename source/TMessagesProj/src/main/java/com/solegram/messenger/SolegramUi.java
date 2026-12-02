@@ -149,6 +149,9 @@ public final class SolegramUi {
             if (list != null && list.getLayoutAnimation() == null) {
                 list.setLayoutAnimation(listAppearAnimation());
             }
+            if (list instanceof org.telegram.ui.Components.RecyclerListView) {
+                ((org.telegram.ui.Components.RecyclerListView) list).solegramScrollAppear = true; // and softly while scrolling
+            }
         } catch (Throwable ignore) {
         }
     }

@@ -89,6 +89,7 @@ public abstract class UniversalFragment extends BaseFragment {
         if (com.solegram.messenger.SolegramConfig.animateLists && com.solegram.messenger.ui.SolegramMotion.enabled()) {
             listView.setLayoutAnimation(com.solegram.messenger.SolegramUi.listAppearAnimation());
         }
+        listView.solegramScrollAppear = true; // Solegram: rows appear softly while scrolling
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         return fragmentView = contentView;

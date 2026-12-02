@@ -1224,6 +1224,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     public void setInnerTranslationX(float value) {
         innerTranslationX = value;
         invalidate();
+        // Solegram: while swiping back the screen underneath drifts in from the left, as the card transitions do
+        if (com.solegram.messenger.SolegramConfig.smoothTransitions && !newBackTransitions() && !solegramDockDragging && !solegramDockAnimating
+                && sgCardOver == null && containerViewBack != null && containerView != null) {
+            final float w = containerView.getMeasuredWidth();
+            containerViewBack.setTranslationX(value > 0 && value < w ? -(w - value) * 0.26f : 0);
+        }
 
         if (fragmentsStack.size() >= 2 && containerView.getMeasuredWidth() > 0) {
             float progress;
@@ -1351,6 +1357,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         if ((solegramDockDragging || solegramDockAnimating) && (child == containerView || child == containerViewBack)) {
             return solegramDrawDockChild(canvas, child, drawingTime); // Solegram: the chat as a card going into the side dock
+        }
+        if (sgCardOver != null && (child == sgCardOver || child == sgCardUnder)) {
+            return solegramDrawCard(canvas, child, drawingTime); // Solegram: a screen opening/closing as a card
         }
         if (drawerLayoutContainer != null && drawerLayoutContainer.isDrawCurrentPreviewFragmentAbove()) {
             if (inPreviewMode || transitionAnimationPreviewMode || previewOpenAnimationInProgress) {
@@ -2006,11 +2015,78 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             solegramParallaxUsed = false;
             containerView.setTranslationX(0);
             containerViewBack.setTranslationX(0);
+            sgCardOver = sgCardUnder = null;
+            invalidate();
         }
     }
 
     /** Solegram: set while a "smooth transition" has shifted the screen under the animated one. */
     private boolean solegramParallaxUsed;
+
+    /** Solegram: Material's emphasized deceleration — a quick start that settles softly. */
+    private static final CubicBezierInterpolator SG_CARD_CURVE = new CubicBezierInterpolator(0.05, 0.7, 0.1, 1.0);
+    /** Solegram: the screen moving as a card (opening: the new one; closing: the old one) and the one under it. */
+    private View sgCardOver, sgCardUnder;
+    private float sgCardX;
+
+    /**
+     * Solegram: a screen opens or closes as a card sliding over the one below, the way the swipe back looks: the card
+     * comes in from (or goes off to) the right edge with the screen's rounded corners and a soft shadow, the screen
+     * under it drifts a little the other way and dims while covered.
+     */
+    private void solegramCard(View over, View under, float e, boolean open) {
+        final float w = Math.max(1, getWidth());
+        final float x = open ? w * (1f - e) : w * e;
+        over.setAlpha(1f);
+        under.setAlpha(1f);
+        over.setTranslationX(x);
+        under.setTranslationX(-w * 0.26f * (open ? e : 1f - e));
+        sgCardOver = over;
+        sgCardUnder = under;
+        sgCardX = x;
+        invalidate();
+    }
+
+    private boolean solegramDrawCard(Canvas canvas, View child, long drawingTime) {
+        final int w = getWidth(), h = getHeight();
+        final float x = sgCardX;
+        final float cover = 1f - Utilities.clamp01(x / Math.max(1f, w));
+        if (child == sgCardUnder) {
+            final boolean r = super.drawChild(canvas, child, drawingTime);
+            if (cover > 0.001f && scrimPaint != null) {
+                scrimPaint.setColor(Color.argb((int) (0x5C * cover), 0, 0, 0));
+                canvas.drawRect(0, 0, Math.min(w, x + 2), h, scrimPaint);
+            }
+            return r;
+        }
+        if (x > 0.5f && layerShadowDrawable != null) {
+            layerShadowDrawable.setBounds((int) x - layerShadowDrawable.getIntrinsicWidth(), 0, (int) x, h);
+            layerShadowDrawable.setAlpha((int) (255 * Utilities.clamp01((w - x) / dpf2(24))));
+            layerShadowDrawable.draw(canvas);
+        }
+        final int save = canvas.save();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && x > 0.5f) {
+            final WindowInsets insets = getRootWindowInsets();
+            if (insets != null) {
+                final RoundedCorner tl = insets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
+                final RoundedCorner tr = insets.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT);
+                final RoundedCorner br = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
+                final RoundedCorner bl = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
+                final float k = Utilities.clamp01(x / dpf2(12));
+                radii[0] = radii[1] = (tl == null ? 0 : tl.getRadius()) * k;
+                radii[2] = radii[3] = tr == null ? 0 : tr.getRadius();
+                radii[4] = radii[5] = br == null ? 0 : br.getRadius();
+                radii[6] = radii[7] = (bl == null ? 0 : bl.getRadius()) * k;
+                AndroidUtilities.rectTmp.set(x, 0, x + w, h);
+                clipPath.rewind();
+                clipPath.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
+                canvas.clipPath(clipPath);
+            }
+        }
+        final boolean r = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(save);
+        return r;
+    }
 
     public BaseFragment getLastFragment() {
         if (fragmentsStack.isEmpty()) {
@@ -2097,7 +2173,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             animationProgress = 0.0f;
             lastFrameTime = System.nanoTime() / 1000000;
         }
-        AndroidUtilities.runOnUIThread(animationRunnable = new Runnable() {
+        // Solegram: every step on the screen's next frame (postOnAnimation), not as fast as the message queue allows:
+        // even steps, no doubled or skipped frames
+        final Runnable step = animationRunnable = new Runnable() {
             @Override
             public void run() {
                 if (animationRunnable != this) {
@@ -2117,7 +2195,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 lastFrameTime = newTime;
                 // Solegram: smooth transitions are longer, ease out and slide the screen underneath (parallax)
                 final boolean smooth = !preview && com.solegram.messenger.SolegramConfig.smoothTransitions;
-                float duration = preview && open ? 190.0f : (smooth ? 300.0f : 150.0f);
+                float duration = preview && open ? 190.0f : (smooth ? (open ? 380.0f : 320.0f) : 150.0f);
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -2160,7 +2238,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
                 } else if (smooth) {
-                    interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
+                    interpolated = SG_CARD_CURVE.getInterpolation(animationProgress);
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
@@ -2182,9 +2260,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else if (smooth) {
                         solegramParallaxUsed = true;
-                        containerView.setAlpha(MathUtils.clamp(interpolated * 1.6f, 0, 1));
-                        containerView.setTranslationX(containerView.getMeasuredWidth() * 0.28f * (1.0f - interpolated));
-                        containerViewBack.setTranslationX(-dp(56) * interpolated);
+                        solegramCard(containerView, containerViewBack, interpolated, true);
                     } else {
                         containerView.setTranslationX(dp(48) * (1.0f - interpolated));
                     }
@@ -2202,9 +2278,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         invalidate();
                     } else if (smooth) {
                         solegramParallaxUsed = true;
-                        containerViewBack.setAlpha(MathUtils.clamp((1f - interpolated) * 1.6f, 0, 1));
-                        containerViewBack.setTranslationX(containerViewBack.getMeasuredWidth() * 0.28f * interpolated);
-                        containerView.setTranslationX(-dp(56) * (1.0f - interpolated));
+                        solegramCard(containerViewBack, containerView, interpolated, false);
                     } else {
                         containerViewBack.setTranslationX(dp(48) * interpolated);
                     }
@@ -2215,7 +2289,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     onAnimationEndCheck(false);
                 }
             }
-        });
+        };
+        if (first) {
+            AndroidUtilities.runOnUIThread(step);
+        } else {
+            postOnAnimation(step);
+        }
     }
 
     @Override

@@ -228,7 +228,7 @@ public class TypingAnimator implements TextWatcher {
                 en = start + range[1] + (count - before);
             }
             if (st >= 0 && en > st && en <= s.length()) {
-                spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                pend(span, st, en, s.length(), false);
             }
         }
         carriedSpans.clear();
@@ -241,8 +241,7 @@ public class TypingAnimator implements TextWatcher {
                 final FadeSpan span = new FadeSpan(0, accent);
                 span.drop = 0.3f;
                 span.tint = 0.7f;
-                spannable.setSpan(span, from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                spans.add(span);
+                pend(span, from, to, s.length(), true);
             } else {
                 // a wave: each letter (a surrogate pair stays whole) a moment after the one before
                 final long step = Math.min(STAGGER_MS, MAX_STAGGER_MS / Math.max(1, inserted - 1));
@@ -252,8 +251,7 @@ public class TypingAnimator implements TextWatcher {
                     final FadeSpan span = new FadeSpan(step * n, accent);
                     span.drop = 0.3f;
                     span.tint = 0.7f;
-                    spannable.setSpan(span, i, next, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    spans.add(span);
+                    pend(span, i, next, s.length(), true);
                     i = next;
                     n++;
                 }
@@ -299,6 +297,53 @@ public class TypingAnimator implements TextWatcher {
     public void afterTextChanged(Editable s) {
     }
 
+    // The letters' spans are put on a moment later, not inside onTextChanged: setting a span there makes the TextView
+    // re-place its selection handles while Android is still in the middle of the change (its word iterator still has the
+    // old text) — «Invalid offset: 48. Valid range is [0, 47]» when a quote was made in the field (Android 17, vivo).
+    private final ArrayList<Object[]> pending = new ArrayList<>();
+    private int pendingLength = -1;
+    private boolean pendingPosted;
+
+    private void pend(FadeSpan span, int st, int en, int length, boolean fresh) {
+        pending.add(new Object[]{span, st, en, fresh});
+        pendingLength = length;
+        if (!pendingPosted) {
+            pendingPosted = true;
+            view.post(this::applyPending);
+        }
+    }
+
+    private void applyPending() {
+        pendingPosted = false;
+        final CharSequence text = view.getText();
+        if (!(text instanceof Spannable) || text.length() != pendingLength) {
+            pending.clear(); // the text changed again meanwhile: these letters simply appear
+            return;
+        }
+        final Spannable spannable = (Spannable) text;
+        boolean any = false;
+        for (Object[] p : pending) {
+            final FadeSpan span = (FadeSpan) p[0];
+            final int st = (Integer) p[1], en = (Integer) p[2];
+            if (st < 0 || en <= st || en > spannable.length()) {
+                continue;
+            }
+            try {
+                spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if ((Boolean) p[3]) {
+                    spans.add(span);
+                }
+                any = true;
+            } catch (Throwable ignore) {
+                // never let a decoration take the input field down
+            }
+        }
+        pending.clear();
+        if (any) {
+            startTicking();
+        }
+    }
+
     private void startTicking() {
         if (!ticking) {
             ticking = true;
@@ -332,7 +377,10 @@ public class TypingAnimator implements TextWatcher {
             span.tint = 0.7f * (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(t));
             if (!canInvalidateText()) {
                 // setting the span again makes the text view redraw this part of the text
-                spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                try {
+                    spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } catch (Throwable ignore) {
+                }
             }
         }
         for (int i = ghosts.size() - 1; i >= 0; i--) {
