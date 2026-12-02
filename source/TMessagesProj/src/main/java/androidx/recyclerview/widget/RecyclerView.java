@@ -5212,7 +5212,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         // Do nothing
     }
 
-    void dispatchOnScrolled(int hresult, int vresult) {
+    public void dispatchOnScrolled(int hresult, int vresult) {
         mDispatchScrollCounter++;
         // Pass the current scrollX/scrollY values; no actual change in these properties occurred
         // but some general-purpose code may choose to respond to changes this way.

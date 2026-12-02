@@ -74,11 +74,12 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
     private static final int VIEW_INFO = 1;
 
     // Apple HIG indigo (light, dark), the tile of hidden chats in the settings too
-    private static final int[] TILE_INDIGO = {0xFF5856D6, 0xFF5E5CE6};
 
     private RecyclerListView listView;
     private ListAdapter adapter;
     private View emptyView;
+    /** The duck opening its safe, over the empty list (played each time the empty list shows). */
+    private org.telegram.ui.Components.RLottieImageView duck;
     private FlagSecureReason secure;
     private boolean locked, selfChange;
 
@@ -169,6 +170,16 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
+        playDuck();
+    }
+
+    /** From the start, when the empty list is what the screen shows. */
+    private void playDuck() {
+        if (duck == null || !dialogs.isEmpty() || duck.getAnimatedDrawable() == null) {
+            return;
+        }
+        duck.getAnimatedDrawable().setCurrentFrame(0, false);
+        duck.playAnimation();
     }
 
     // region Data
@@ -320,6 +331,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
             }
         }
         SolegramMotion.setVisible(emptyView, dialogs.isEmpty(), true);
+        playDuck();
         BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_unhide, getString(R.string.SG_HiddenChatShown),
             getString(R.string.Undo), () -> {
                 final ArrayList<Long> list = new ArrayList<>();
@@ -378,7 +390,12 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        column.addView(new TileView(context), LayoutHelper.createLinear(84, 84, Gravity.CENTER_HORIZONTAL));
+        duck = new org.telegram.ui.Components.RLottieImageView(context);
+        duck.setAnimation(R.raw.utyan_passcode, 140, 140);
+        duck.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        duck.setAutoRepeat(false);
+        duck.setOnClickListener(v -> playDuck()); // a tap plays it again
+        column.addView(duck, LayoutHelper.createLinear(140, 140, Gravity.CENTER_HORIZONTAL));
 
         final TextView title = new TextView(context);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -386,7 +403,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         title.setGravity(Gravity.CENTER);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
         title.setText(getString(R.string.SG_HiddenEmpty));
-        column.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 20, 0, 0));
+        column.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
 
         final TextView text = new TextView(context);
         text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -398,38 +415,6 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
 
         frame.addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 0, 48));
         return frame;
-    }
-
-    /** The rounded indigo tile with the crossed eye, as the hidden chats row of the settings shows it. */
-    private static final class TileView extends View {
-
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private final Drawable icon;
-        private int shaderHeight;
-
-        TileView(Context context) {
-            super(context);
-            icon = ContextCompat.getDrawable(context, R.drawable.msg_archive_hide).mutate();
-            icon.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
-        }
-
-        @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            final int h = getHeight();
-            if (shaderHeight != h) {
-                shaderHeight = h;
-                final int base = Theme.isCurrentThemeDark() ? TILE_INDIGO[1] : TILE_INDIGO[0];
-                paint.setShader(new LinearGradient(0, 0, 0, h, androidx.core.graphics.ColorUtils.blendARGB(base, 0xFFFFFFFF, 0.18f), base, Shader.TileMode.CLAMP));
-            }
-            rect.set(0, 0, getWidth(), h);
-            // iOS app icon roundness: about 22.5% of the side
-            canvas.drawRoundRect(rect, h * 0.225f, h * 0.225f, paint);
-            final int size = dp(44);
-            final int left = (getWidth() - size) / 2, top = (h - size) / 2;
-            icon.setBounds(left, top, left + size, top + size);
-            icon.draw(canvas);
-        }
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {

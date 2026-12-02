@@ -59,20 +59,33 @@ public class TypingAnimator implements TextWatcher {
      */
     private static final class FadeSpan extends CharacterStyle implements UpdateAppearance {
         final long startTime;
-        float alpha;
-        /** how far below its place, in text sizes */
-        float drop;
-        /** how much of the accent colour is left */
-        float tint;
-        int accent;
+        final int accent;
+        /** over (or taken off): drawn as plain text, whatever text it is still in */
+        boolean done;
 
         FadeSpan(long delay, int accent) {
             this.startTime = SystemClock.uptimeMillis() + delay;
             this.accent = accent;
         }
 
+        float progress(long now) {
+            return done ? 1f : Math.max(0f, Math.min(1f, (now - startTime) / (float) FADE_IN_MS));
+        }
+
+        /**
+         * The look comes from the clock at draw time, not from values the animation loop sets: a span that the loop lost
+         * (a keyboard rewrote the word while it was being re-placed) used to stay low and faint for good while typing fast.
+         */
         @Override
         public void updateDrawState(TextPaint tp) {
+            final float t = progress(SystemClock.uptimeMillis());
+            if (t >= 1f) {
+                return;
+            }
+            final float alpha = CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.min(1f, t * 1.6f));
+            // rises from below and settles with a small spring past its place
+            final float drop = 0.3f * (1f - CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(t));
+            final float tint = 0.7f * (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(t));
             final int a = tp.getAlpha();
             if (tint > 0) {
                 tp.setColor(androidx.core.graphics.ColorUtils.blendARGB(tp.getColor(), accent, tint));
@@ -196,6 +209,8 @@ public class TypingAnimator implements TextWatcher {
 
     @Override
     public void onTextChanged(CharSequence s, int start, int before, int count) {
+        // spans still waiting for the next drawing (fast typing: several changes in one frame) follow every change
+        shiftPending(start, before, count);
         final String old = replacedText;
         replacedText = null;
         if (old == null || !(s instanceof Spannable) || old.length() != before) {
@@ -239,8 +254,6 @@ public class TypingAnimator implements TextWatcher {
             final int from = start + prefix, to = from + inserted;
             if (inserted == 1) {
                 final FadeSpan span = new FadeSpan(0, accent);
-                span.drop = 0.3f;
-                span.tint = 0.7f;
                 pend(span, from, to, s.length(), true);
             } else {
                 // a wave: each letter (a surrogate pair stays whole) a moment after the one before
@@ -249,8 +262,6 @@ public class TypingAnimator implements TextWatcher {
                 while (i < to) {
                     final int next = Math.min(to, i + Character.charCount(Character.codePointAt(s, i)));
                     final FadeSpan span = new FadeSpan(step * n, accent);
-                    span.drop = 0.3f;
-                    span.tint = 0.7f;
                     pend(span, i, next, s.length(), true);
                     i = next;
                     n++;
@@ -304,6 +315,26 @@ public class TypingAnimator implements TextWatcher {
     private int pendingLength = -1;
     private boolean pendingPosted;
 
+    private void shiftPending(int start, int before, int count) {
+        if (pending.isEmpty()) {
+            return;
+        }
+        final int delta = count - before;
+        if (pendingLength >= 0) {
+            pendingLength += delta;
+        }
+        for (int i = pending.size() - 1; i >= 0; i--) {
+            final Object[] p = pending.get(i);
+            final int st = (Integer) p[1], en = (Integer) p[2];
+            if (st >= start + before) {
+                p[1] = st + delta;
+                p[2] = en + delta;
+            } else if (en > start) {
+                pending.remove(i); // its letters were replaced: the new ones bring their own spans
+            }
+        }
+    }
+
     private void pend(FadeSpan span, int st, int en, int length, boolean fresh) {
         pending.add(new Object[]{span, st, en, fresh});
         pendingLength = length;
@@ -340,9 +371,13 @@ public class TypingAnimator implements TextWatcher {
             if (st < 0 || en <= st || en > spannable.length()) {
                 continue;
             }
+            if (span.done || span.progress(SystemClock.uptimeMillis()) >= 1f) {
+                continue;
+            }
             try {
                 spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                if ((Boolean) p[3]) {
+                // carried spans too: the loop may have let one go while it was out of the text for a moment
+                if (!spans.contains(span)) {
                     spans.add(span);
                 }
                 any = true;
@@ -353,6 +388,38 @@ public class TypingAnimator implements TextWatcher {
         pending.clear();
         if (any) {
             startTicking();
+        }
+    }
+
+    private boolean isPending(FadeSpan span) {
+        for (Object[] p : pending) {
+            if (p[0] == span) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Spans the loop no longer follows (a copy of the text, a rewrite) are taken off, so nothing stays half-drawn. */
+    private void sweepStray(CharSequence text) {
+        if (!(text instanceof Spannable)) {
+            return;
+        }
+        final Spannable spannable = (Spannable) text;
+        final FadeSpan[] found;
+        try {
+            found = spannable.getSpans(0, spannable.length(), FadeSpan.class);
+        } catch (Throwable e) {
+            return;
+        }
+        for (FadeSpan span : found) {
+            if (!spans.contains(span) && !isPending(span)) {
+                span.done = true;
+                try {
+                    spannable.removeSpan(span);
+                } catch (Throwable ignore) {
+                }
+            }
         }
     }
 
@@ -379,7 +446,7 @@ public class TypingAnimator implements TextWatcher {
         final CharSequence text = view.getText();
         for (int i = spans.size() - 1; i >= 0; i--) {
             final FadeSpan span = spans.get(i);
-            final float t = Math.max(0f, Math.min(1f, (now - span.startTime) / (float) FADE_IN_MS));
+            final float t = span.progress(now);
             if (!(text instanceof Spannable)) {
                 spans.remove(i);
                 continue;
@@ -387,16 +454,19 @@ public class TypingAnimator implements TextWatcher {
             final Spannable spannable = (Spannable) text;
             final int st = spannable.getSpanStart(span), en = spannable.getSpanEnd(span);
             if (t >= 1f || st < 0 || en <= st) {
-                // fully opaque first: text copied meanwhile may share this span object
-                span.alpha = 1f;
-                spannable.removeSpan(span);
-                spans.remove(i);
+                // plain first: text copied meanwhile may share this span object
+                if (t >= 1f) {
+                    span.done = true;
+                }
+                try {
+                    spannable.removeSpan(span);
+                } catch (Throwable ignore) {
+                }
+                if (t >= 1f || !isPending(span)) {
+                    spans.remove(i);
+                }
                 continue;
             }
-            span.alpha = CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.min(1f, t * 1.6f));
-            // rises from below and settles with a small spring past its place
-            span.drop = 0.3f * (1f - CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(t));
-            span.tint = 0.7f * (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(t));
             redrawFrom = Math.min(redrawFrom, st);
             redrawTo = Math.max(redrawTo, en);
         }
@@ -416,6 +486,7 @@ public class TypingAnimator implements TextWatcher {
         if (spans.isEmpty() && text instanceof Spannable) {
             ((Spannable) text).removeSpan(redrawMarker);
         }
+        sweepStray(text);
         for (int i = ghosts.size() - 1; i >= 0; i--) {
             if (now - ghosts.get(i).startTime >= FADE_OUT_MS) {
                 ghosts.remove(i);

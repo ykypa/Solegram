@@ -2541,8 +2541,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
             return;
         }
         if (sgEdgeAnimator != null) {
-            sgEdgeAnimator.cancel();
-            sgEdgeAnimator = null;
+            final android.animation.ValueAnimator a = sgEdgeAnimator;
+            sgEdgeAnimator = null; // first: its end listener must not reset the strength
+            a.cancel();
             sgTravel = sgEdge * AndroidUtilities.dp(SG_EDGE_RAMP_DP); // carry on from where the fade-out was
         }
         sgTravel = Math.min(AndroidUtilities.dp(SG_EDGE_RAMP_DP), sgTravel + Math.abs(dy));
@@ -2558,7 +2559,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         }
         sgTravel = 0;
         if (sgEdgeAnimator != null) {
-            sgEdgeAnimator.cancel();
+            final android.animation.ValueAnimator a = sgEdgeAnimator;
+            sgEdgeAnimator = null;
+            a.cancel();
         }
         if (sgEdge <= 0.001f) {
             sgEdge = 0;
@@ -2569,9 +2572,44 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         sgEdgeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         sgEdgeAnimator.addUpdateListener(an -> {
             sgEdge = (float) an.getAnimatedValue();
-            invalidate();
+            sgEdgeChanged();
+        });
+        sgEdgeAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (sgEdgeAnimator == animation) {
+                    sgEdgeAnimator = null;
+                    sgEdge = 0;
+                    sgEdgeChanged(); // the glass gets the rows' final, plain picture
+                }
+            }
         });
         sgEdgeAnimator.start();
+    }
+
+    /**
+     * The effect changed without a scroll (its fade-out): the list alone redrawing left the glass on the old picture
+     * until something else refreshed it, then it caught up with a jerk. The screens refresh their glass on scroll events
+     * and when their own view redraws, so both are given: a (0, 0) scroll — RecyclerView sends one after every layout
+     * too — and the parents up to the screen are invalidated.
+     */
+    private void sgEdgeChanged() {
+        invalidate();
+        android.view.ViewParent parent = getParent();
+        for (int i = 0; i < 3 && parent instanceof View; i++) {
+            ((View) parent).invalidate();
+            parent = parent.getParent();
+        }
+        try {
+            dispatchOnScrolled(0, 0);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** How far the effect may move a row (rows just outside the glass's area can be moved into it). */
+    private int sgEdgeReach() {
+        return sgEdge > 0.001f && solegramScrollAppear ? AndroidUtilities.dp(18) : 0;
     }
 
     /**
@@ -3339,6 +3377,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
     }
 
     protected void captureChildren(Canvas canvas, RectF position, long drawingTime) {
+        final int reach = sgEdgeReach(); // Solegram: rows the scroll effect moves into the glass's area
         for (int a = 0, N = getItemDecorationCount(); a < N; a++) {
             ItemDecoration itemDecoration = getItemDecorationAt(a);
             if (itemDecoration instanceof IBlur3Capture) {
@@ -3353,9 +3392,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
             final View child = getChildAt(i);
 
             final float left = child.getX();
-            final float top = child.getY();
+            final float top = child.getY() - reach;
             final float right = left + child.getWidth();
-            final float bottom = top + child.getHeight();
+            final float bottom = child.getY() + child.getHeight() + reach;
 
             if (!position.intersects(left, top, right, bottom)) {
                 continue;
@@ -3398,13 +3437,14 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
                 capture.captureCalculateHash(builder, position);
             }
         }
+        final int reach = sgEdgeReach();
         for (int i = 0, N = getChildCount(); i < N; i++) {
             final View child = getChildAt(i);
 
             final float left = child.getX();
-            final float top = child.getY();
+            final float top = child.getY() - reach;
             final float right = left + child.getWidth();
-            final float bottom = top + child.getHeight();
+            final float bottom = child.getY() + child.getHeight() + reach;
 
             if (!position.intersects(left, top, right, bottom)) {
                 continue;
