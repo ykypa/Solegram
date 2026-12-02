@@ -19,10 +19,10 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 
 /**
- * The fastest refresh rate the screen has (120 Hz and more where there is one), for every window of the app: the
- * main one, sheets and dialogs. Telegram asks for it only in a few windows, so phones with an adaptive refresh rate
- * often kept Solegram at 60 Hz. Each window now picks the display mode with the highest rate at the current
- * resolution, and the animations learn the real rate as soon as the screen switches to it.
+ * The refresh rate of the app's windows (main one, sheets, dialogs). Since 3.5.4-beta12 Android picks it (adaptive:
+ * fast while things move, slow on a still screen — a pinned 120 Hz cost a lot of battery); the setting
+ * «Максимальная частота экрана» pins the screen's fastest mode again (not while the phone saves battery). The
+ * animations learn the real rate as soon as the screen switches.
  */
 public final class SolegramRefreshRate {
 
@@ -48,36 +48,52 @@ public final class SolegramRefreshRate {
         return best;
     }
 
-    /** Asks for the fastest mode in this window (call before or after the window is shown). */
+    /**
+     * The window's refresh rate. By default Android chooses (high while something moves or the finger is on the
+     * screen, low on a still screen: much less battery). With «Максимальная частота экрана» on and no battery saving,
+     * the window asks for the screen's fastest mode all the time, as before 3.5.4-beta12.
+     */
     public static void apply(@Nullable Window window) {
         if (window == null) {
             return;
         }
         try {
-            final Display display = Build.VERSION.SDK_INT >= 30 ? window.getContext().getDisplay()
-                : ((WindowManager) window.getContext().getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
+            final boolean max = SolegramConfig.maxRefreshRate && !SolegramPower.saving();
             final WindowManager.LayoutParams params = window.getAttributes();
-            final Display.Mode mode = fastestMode(display);
             boolean changed = false;
-            if (mode != null && params.preferredDisplayModeId != mode.getModeId()) {
-                params.preferredDisplayModeId = mode.getModeId();
-                changed = true;
-            }
-            final float rate = mode != null ? mode.getRefreshRate() : AndroidUtilities.screenMaxRefreshRate;
-            if (Math.abs(params.preferredRefreshRate - rate) > 0.1f) {
-                params.preferredRefreshRate = rate;
-                changed = true;
+            if (max) {
+                final Display display = Build.VERSION.SDK_INT >= 30 ? window.getContext().getDisplay()
+                    : ((WindowManager) window.getContext().getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
+                final Display.Mode mode = fastestMode(display);
+                if (mode != null && params.preferredDisplayModeId != mode.getModeId()) {
+                    params.preferredDisplayModeId = mode.getModeId();
+                    changed = true;
+                }
+                final float rate = mode != null ? mode.getRefreshRate() : AndroidUtilities.screenMaxRefreshRate;
+                if (Math.abs(params.preferredRefreshRate - rate) > 0.1f) {
+                    params.preferredRefreshRate = rate;
+                    changed = true;
+                }
+            } else {
+                if (params.preferredDisplayModeId != 0) {
+                    params.preferredDisplayModeId = 0;
+                    changed = true;
+                }
+                if (params.preferredRefreshRate != 0) {
+                    params.preferredRefreshRate = 0;
+                    changed = true;
+                }
             }
             if (changed) {
                 window.setAttributes(params);
             }
             if (Build.VERSION.SDK_INT >= 35) {
-                // Android 15+ lowers the rate on its own when it thinks little moves (and for power): the app asks
-                // to stay at the screen's top rate, and to go up at once on touch
                 try {
-                    window.setFrameRatePowerSavingsBalanced(false);
+                    // Android 15+: keep the top rate only when asked; the rate still jumps up at once on touch
+                    window.setFrameRatePowerSavingsBalanced(!max);
                     window.setFrameRateBoostOnTouchEnabled(true);
-                    window.getDecorView().setRequestedFrameRate(android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+                    window.getDecorView().setRequestedFrameRate(max ? android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                        : android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
                 } catch (Throwable ignore) {
                 }
             }

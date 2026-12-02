@@ -14072,5 +14072,11 @@
     <string name="SG_MonoAvatarsAll">All, photos too</string>
     <string name="SG_MonoAvatarsAllInfo">Photos are recoloured into two tones of the theme colour</string>
     <string name="SG_MonoAvatarsInfo">A one-colour look: avatars across the app take the theme colour and change with it.</string>
+    <string name="SG_MaxRefresh">Maximum refresh rate</string>
+    <string name="SG_MaxRefreshInfo">Keep the screen at its highest refresh rate all the time. Smoother, but drains the battery noticeably faster. Off — the system picks the rate.</string>
+    <string name="SG_CrashTitle">The app closed because of an error</string>
+    <string name="SG_CrashInfo">Copy the report and send it to the developer — it makes the error easier to find and fix. The report has only technical details, none of your chats.</string>
+    <string name="SG_CrashCopy">Copy report</string>
+    <string name="SG_CrashCopied">Report copied</string>
     <!-- SOLEGRAM END -->
 </resources>

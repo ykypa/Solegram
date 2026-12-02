@@ -626,6 +626,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private int sgRotation;
     /** Gravity on the screen (in g) and the phone's own acceleration on the screen (m/s²). UI thread. */
     private float sgGx = 0f, sgGy = 1f, sgAx, sgAy;
+    private float sgLpX, sgLpY;
+    private boolean sgLpKnown;
 
     private final android.hardware.SensorEventListener sgSensorListener = new android.hardware.SensorEventListener() {
         @Override
@@ -638,13 +640,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 case android.view.Surface.ROTATION_270: sx = dy; sy = -dx; break;
                 default: sx = dx; sy = dy;
             }
-            if (event.sensor.getType() == android.hardware.Sensor.TYPE_GRAVITY) {
-                sgGx = sx / android.hardware.SensorManager.GRAVITY_EARTH;
-                sgGy = sy / android.hardware.SensorManager.GRAVITY_EARTH;
-            } else {
-                sgAx = sgAx * 0.5f + sx * 0.5f;
-                sgAy = sgAy * 0.5f + sy * 0.5f;
+            // one accelerometer: gravity is its slow part (low-pass), the phone's own movement the rest
+            if (!sgLpKnown) {
+                sgLpX = sx;
+                sgLpY = sy;
+                sgLpKnown = true;
             }
+            sgLpX = sgLpX * 0.8f + sx * 0.2f;
+            sgLpY = sgLpY * 0.8f + sy * 0.2f;
+            sgGx = sgLpX / android.hardware.SensorManager.GRAVITY_EARTH;
+            sgGy = sgLpY / android.hardware.SensorManager.GRAVITY_EARTH;
+            sgAx = sgAx * 0.5f + (sx - sgLpX) * 0.5f;
+            sgAy = sgAy * 0.5f + (sy - sgLpY) * 0.5f;
         }
 
         @Override
@@ -653,7 +660,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     };
 
     private void sgUpdateSensors() {
-        final boolean want = sgOrbit && isAttachedToWindow() && !gifts.isEmpty();
+        final boolean want = sgOrbit && isAttachedToWindow() && !gifts.isEmpty() && !com.solegram.messenger.SolegramPower.saving();
         if (want == (sgSensors != null)) {
             return;
         }
@@ -663,13 +670,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 if (sm == null) {
                     return;
                 }
-                final android.hardware.Sensor gravity = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY);
-                final android.hardware.Sensor linear = sm.getDefaultSensor(android.hardware.Sensor.TYPE_LINEAR_ACCELERATION);
-                if (gravity != null) {
-                    sm.registerListener(sgSensorListener, gravity, android.hardware.SensorManager.SENSOR_DELAY_GAME);
-                }
-                if (linear != null) {
-                    sm.registerListener(sgSensorListener, linear, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+                final android.hardware.Sensor accel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+                if (accel != null) {
+                    sgLpKnown = false;
+                    sm.registerListener(sgSensorListener, accel, 33_000); // µs: 30 readings a second
                 }
                 sgSensors = sm;
                 sgReadRotation();
@@ -958,20 +962,27 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         sgCollapse = collapseProgress;
 
         final long now = android.os.SystemClock.uptimeMillis();
-        final float dt = sgLastFrame == 0 ? 1f / 60f : Math.min(1f / 30f, (now - sgLastFrame) / 1000f);
+        final float dt = sgLastFrame == 0 ? 1f / 60f : Math.min(1f / 12f, (now - sgLastFrame) / 1000f);
         // the shake egg: away (up and off) while the header lies fallen, down again when it comes back
         final boolean away = sgAwayWhile != null && sgAwayWhile.getAsBoolean();
         sgAway = away ? Math.min(1f, sgAway + dt / 1.1f) : Math.max(0f, sgAway - dt / 0.75f);
         sgLastFrame = now;
         sgTime += dt;
         if (sgAlpha > 0.01f) {
-            sgStep(dt / 2f, now);
-            sgStep(dt / 2f, now);
+            // small steps whatever the frame time (a slower frame rate takes more of them): the springs stay stable
+            final int steps = Math.max(2, (int) Math.ceil(dt / (1f / 120f)));
+            for (int i = 0; i < steps; i++) {
+                sgStep(dt / steps, now);
+            }
         }
         sgDraw(canvas, false, this);
         sgFront.invalidate();
         if (sgAlpha > 0.01f) {
-            postInvalidateOnAnimation();
+            if (com.solegram.messenger.SolegramPower.saving()) {
+                postInvalidateDelayed(66); // the bubbles drift on at ~15 frames a second while the phone saves battery
+            } else {
+                postInvalidateOnAnimation();
+            }
         } else {
             sgLastFrame = 0;
         }

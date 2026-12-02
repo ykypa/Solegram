@@ -253,13 +253,13 @@ public final class SolegramNameEffect {
         }
 
         private static boolean animate() {
-            return LiteMode.isEnabled(LiteMode.FLAGS_ANIMATED_EMOJI);
+            return LiteMode.isEnabled(LiteMode.FLAGS_ANIMATED_EMOJI) && !SolegramPower.saving();
         }
 
-        // Slow effects (pulse, rainbow, the gradient's 3 s loop) look the same at ~30 redraws a second; the moving
-        // shimmer band at ~40. The host is a whole row (a chat in the list, a message), so it is not redrawn at the
+        // Slow effects (pulse, rainbow, the gradient's 3 s loop) look the same at ~20 redraws a second; the moving
+        // shimmer band at ~30. The host is a whole row (a chat in the list, a message), so it is not redrawn at the
         // screen's 60-120 Hz for a name.
-        private static final long SLOW_FRAME = 33, MOVING_FRAME = 24;
+        private static final long SLOW_FRAME = 50, MOVING_FRAME = 33; // 20 and 30 redraws a second (battery)
         private static final long[] FLICKER_STEPS = {2000, 2080, 2160, 2210, 2300, 2330};
 
         /** When each host's next redraw is already asked for (UI thread): one pending redraw per view, never a pile. */

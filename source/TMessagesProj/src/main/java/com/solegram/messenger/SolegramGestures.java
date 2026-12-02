@@ -258,7 +258,8 @@ public final class SolegramGestures implements SensorEventListener {
                 final Sensor accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 final Sensor gyro = wantGyro ? sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) : null;
                 if (accel != null) {
-                    sensors.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME);
+                    // a shake (the profile's egg) is caught at 30 readings a second; the gestures' chops/twists need the game rate (50)
+                    sensors.registerListener(this, accel, wantGyro ? SensorManager.SENSOR_DELAY_GAME : 33_000 /* µs: 30 a second */);
                 }
                 if (gyro != null) {
                     sensors.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME);

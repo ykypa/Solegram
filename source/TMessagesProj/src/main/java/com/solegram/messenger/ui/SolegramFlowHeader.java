@@ -116,7 +116,11 @@ public class SolegramFlowHeader extends FrameLayout {
         content.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 24, 4, 24, 0));
 
         // the sparks fill the banner behind everything
-        try {
+        // while the phone saves battery: no sparks and no 3D logo (both draw every frame) — the flat icon stays
+        final boolean light = com.solegram.messenger.SolegramPower.saving();
+        if (light) {
+            sparks = null;
+        } else try {
             sparks = org.telegram.ui.Stars.StarsIntroActivity.makeParticlesView(context, 46, 3, iconLogo);
             sparks.setAlpha(0f);
             // the sparks reach well above the banner (under the header bar), so none is cut off at its top edge
@@ -128,7 +132,9 @@ public class SolegramFlowHeader extends FrameLayout {
         }
         // a little above the middle: the lower part of the banner dissolves into the page
         addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 0, 28));
-        create3d(context);
+        if (!light) {
+            create3d(context);
+        }
         if (glLogo != null) {
             // the flat icon is not flashed before the 3D logo: it only shows if the 3D one can't be drawn
             flatLogo.setAlpha(0f);
@@ -540,7 +546,7 @@ public class SolegramFlowHeader extends FrameLayout {
     }
 
     private boolean animates() {
-        return LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        return LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND) && !com.solegram.messenger.SolegramPower.saving();
     }
 
     @Override
@@ -583,7 +589,8 @@ public class SolegramFlowHeader extends FrameLayout {
         canvas.drawRect(0, h * 0.5f, w, h, fadePaint);
 
         if (animates() && isAttachedToWindow()) {
-            postInvalidateOnAnimation();
+            // the haze drifts slowly: 30 frames a second look the same and keep the screen off its top rate
+            postInvalidateDelayed(33);
         }
     }
 

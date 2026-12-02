@@ -62,6 +62,8 @@ public class SolegramConfig {
     public static int settingsIconStyle = 1;
     /** {@link SolegramMonoAvatars}: 0 off, 1 letter avatars in the theme's colour, 2 photos too. */
     public static int monoAvatars;
+    /** Keep the screen at its fastest refresh rate all the time (off: Android adapts it — saves battery). */
+    public static boolean maxRefreshRate;
     // endregion
 
     // region Glass (100 = Telegram's value unless noted; the defaults are Solegram's tuned look, see writeGlassDefaults())
@@ -524,6 +526,7 @@ public class SolegramConfig {
         }
         settingsIconStyle = clamp(p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES), 0, 2);
         monoAvatars = clamp(p.getInt("monoAvatars", 0), 0, 2);
+        maxRefreshRate = p.getBoolean("maxRefreshRate", false);
         SolegramIcons.setPack(iconPack);
 
         glassThickness = clamp(p.getInt("glassThickness", 75), 25, 300);

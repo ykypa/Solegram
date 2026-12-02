@@ -257,6 +257,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_ICONS_LINES = 4471;
     private static final int ID_ICONS_TILES = 4472;
     private static final int ID_MONO_AVATARS_OFF = 4474;
+    private static final int ID_MAX_REFRESH = 4477;
     private static final int ID_MONO_AVATARS_LETTERS = 4475;
     private static final int ID_MONO_AVATARS_ALL = 4476;
     private static final int ID_ICONS_MONO = 4473;
@@ -565,6 +566,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asButtonCheck(ID_NEUTRAL_OVERSCROLL, getString(R.string.SG_NeutralOverscroll), getString(R.string.SG_NeutralOverscrollInfo)).setChecked(SolegramConfig.neutralOverscroll));
         items.add(UItem.asButtonCheck(ID_TYPING_ANIMATION, getString(R.string.SG_TypingAnimation), getString(R.string.SG_TypingAnimationInfo)).setChecked(SolegramConfig.typingAnimation));
         items.add(UItem.asButtonCheck(ID_SHAPE_PROGRESS, getString(R.string.SG_ShapeProgress), getString(R.string.SG_ShapeProgressInfo)).setChecked(SolegramConfig.shapeProgress));
+        items.add(UItem.asButtonCheck(ID_MAX_REFRESH, getString(R.string.SG_MaxRefresh), getString(R.string.SG_MaxRefreshInfo)).setChecked(SolegramConfig.maxRefreshRate));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.SG_HideAndDeclutter)));
@@ -1092,6 +1094,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_PREMIUM, ID_NAME_EFFECT, R.string.SG_NameEffect, -1},
         {PAGE_MAIN_SCREEN, ID_CENTER_TITLE, R.string.SG_CenterTitle, -1},
         {PAGE_APPEARANCE, ID_SMOOTH_TRANSITIONS, R.string.SG_SmoothTransitions, -1},
+        {PAGE_APPEARANCE, ID_MAX_REFRESH, R.string.SG_MaxRefresh, -1},
         {PAGE_APPEARANCE, ID_LANDSCAPE_SPLIT, R.string.SG_LandscapeSplit, -1},
         {PAGE_APPEARANCE, ID_PRESS_SCALE, R.string.SG_PressScale, -1},
         {PAGE_APPEARANCE, ID_ANIMATE_LISTS, R.string.SG_AnimateLists, -1},
@@ -2616,6 +2619,12 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SHAPE_PROGRESS:
                 toggleCheck(view, "shapeProgress");
+                return;
+            case ID_MAX_REFRESH:
+                toggleCheck(view, "maxRefreshRate");
+                if (getParentActivity() != null) {
+                    com.solegram.messenger.SolegramRefreshRate.apply(getParentActivity().getWindow());
+                }
                 return;
             case ID_NEUTRAL_OVERSCROLL:
                 toggleCheck(view, "neutralOverscroll");

@@ -2656,5 +2656,11 @@
     <string name="SG_MonoAvatarsAll">Все, и фото тоже</string>
     <string name="SG_MonoAvatarsAllInfo">Фото перекрашиваются в два тона цвета темы</string>
     <string name="SG_MonoAvatarsInfo">Одноцветный вид: аватарки по всему приложению берут цвет темы и меняются вместе с ней.</string>
+    <string name="SG_MaxRefresh">Максимальная частота экрана</string>
+    <string name="SG_MaxRefreshInfo">Всегда держать самую высокую частоту экрана. Плавнее, но заметно быстрее садит батарею. Выключено — частоту подбирает система.</string>
+    <string name="SG_CrashTitle">Приложение закрылось из-за ошибки</string>
+    <string name="SG_CrashInfo">Скопируйте отчёт и отправьте его разработчику — так ошибку будет проще найти и исправить. В отчёте только технические сведения, без ваших чатов.</string>
+    <string name="SG_CrashCopy">Скопировать отчёт</string>
+    <string name="SG_CrashCopied">Отчёт скопирован</string>
     <!-- SOLEGRAM END -->
 </resources>

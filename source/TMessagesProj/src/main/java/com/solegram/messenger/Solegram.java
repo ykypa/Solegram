@@ -65,6 +65,8 @@ public final class Solegram {
             SolegramConfig.load();
             // an added font becomes the default one before any view draws text
             SolegramFonts.applyDefault();
+            // the last crash is kept for the developer (offered on the next start of a beta)
+            SolegramCrashLog.install();
             MessageVault.init();
             // "hide in recent apps" follows every activity of the app
             SolegramSecurity.init();

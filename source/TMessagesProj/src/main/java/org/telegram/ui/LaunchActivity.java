@@ -7242,7 +7242,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         isResumed = true;
         com.solegram.messenger.BackgroundConnection.ensureRunning(this);
         com.solegram.messenger.SolegramBadges.refreshIfStale(); // Solegram: the badges list, now and then
-        com.solegram.messenger.SolegramRefreshRate.apply(getWindow()); // Solegram: the screen's fastest refresh rate (120 Hz where there is one)
+        com.solegram.messenger.SolegramRefreshRate.apply(getWindow()); // Solegram: the refresh rate (adaptive, or the top one if asked)
+        com.solegram.messenger.SolegramCrashLog.offer(this); // Solegram (betas): the last crash's report, to copy
         com.solegram.messenger.SolegramGestures.onResume(); // Solegram: motion shortcuts, only while the app is on the screen
         com.solegram.messenger.plugins.PluginsController.getInstance().dispatchAppEvent(com.solegram.messenger.plugins.PluginsController.APP_EVENT_RESUME);
         // Solegram: keep Material You colors in sync.
