@@ -2417,4 +2417,7 @@
     <string name="SG_GlassPresetSimpleInfo">Almost no glass: calm solid panels with only a light blur</string>
     <string name="SG_GlassPresetsInfo">A style sets the sliders below — you can still fine-tune them.</string>
     <string name="SG_GlassPresetOwn">Your own settings are on now: pick a style to get a ready-made look back.</string>
+    <string name="SG_UiScale">Interface size</string>
+    <string name="SG_UiScaleDefault">100% — system size</string>
+    <string name="SG_UiScaleInfo">Changes the size of the whole app: text, buttons, spacing and pictures. Applied after a restart.</string>
 </resources>

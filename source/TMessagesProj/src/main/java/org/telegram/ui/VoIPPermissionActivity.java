@@ -16,6 +16,14 @@ import java.util.ArrayList;
 
 @TargetApi(23)
 public class VoIPPermissionActivity extends Activity {
+
+    // Solegram: «interface size» (the app's own density)
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(newBase);
+        com.solegram.messenger.SolegramUiScale.applyTo(this, newBase);
+    }
+
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);

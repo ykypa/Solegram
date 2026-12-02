@@ -24,6 +24,14 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AlertsCreator;
 
 public class BasePermissionsActivity extends FragmentActivity {
+
+    // Solegram: «interface size» (the app's own density)
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(newBase);
+        com.solegram.messenger.SolegramUiScale.applyTo(this, newBase);
+    }
+
     public final static int REQUEST_CODE_GEOLOCATION = 2,
             REQUEST_CODE_EXTERNAL_STORAGE = 4,
             REQUEST_CODE_ATTACH_CONTACT = 5,

@@ -261,6 +261,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_GLASS_PRESET_REAL = 4478;
     private static final int ID_GLASS_PRESET_FROST = 4479;
     private static final int ID_GLASS_PRESET_SIMPLE = 4480;
+    private static final int ID_UI_SCALE = 4481;
     private static final int ID_MONO_AVATARS_LETTERS = 4475;
     private static final int ID_MONO_AVATARS_ALL = 4476;
     private static final int ID_ICONS_MONO = 4473;
@@ -522,6 +523,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             }));
         items.add(UItem.asShadow(getString(R.string.SG_AvatarCornersInfo)));
 
+        uiScaleRows(items);
+
         items.add(UItem.asHeader(getString(R.string.SG_Interface)));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
         if (Build.VERSION.SDK_INT >= 31) {
@@ -739,6 +742,44 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asButton(ID_GLASS_RESET, R.drawable.msg_reset, getString(R.string.SG_GlassResetDefaults)).red());
         items.add(UItem.asShadow(null));
     }
+
+    // region Interface size
+
+    private SolegramFontPreview uiScalePreview;
+
+    /** «Размер интерфейса»: a preview of the chosen size (two messages) and a slider in 5% steps; applied on restart. */
+    private void uiScaleRows(ArrayList<UItem> items) {
+        final int running = com.solegram.messenger.SolegramUiScale.percent(getContext());
+        final int max = com.solegram.messenger.SolegramUiScale.maxPercent();
+        final int saved = Math.min(max, com.solegram.messenger.SolegramUiScale.saved());
+        items.add(UItem.asHeader(getString(R.string.SG_UiScale)));
+        if (uiScalePreview == null) {
+            uiScalePreview = new SolegramFontPreview(getContext());
+        }
+        uiScalePreview.setZoom(saved / (float) running);
+        items.add(UItem.asCustom(uiScalePreview));
+        final int step = com.solegram.messenger.SolegramUiScale.STEP;
+        final UItem slider = UItem.asIntSlideView(1, com.solegram.messenger.SolegramUiScale.MIN / step, saved / step, max / step,
+            v -> v * step == 100 ? getString(R.string.SG_UiScaleDefault) : (v * step) + "%",
+            v -> {
+                final int p = v * step;
+                if (p == com.solegram.messenger.SolegramUiScale.saved()) {
+                    return;
+                }
+                com.solegram.messenger.SolegramUiScale.save(p);
+                if (uiScalePreview != null) {
+                    uiScalePreview.setZoom(p / (float) com.solegram.messenger.SolegramUiScale.percent(getContext()));
+                }
+                if (p != com.solegram.messenger.SolegramUiScale.percent(getContext()) && org.telegram.ui.Components.Bulletin.getVisibleBulletin() == null) {
+                    restartBulletin();
+                }
+            });
+        slider.id = ID_UI_SCALE;
+        items.add(slider);
+        items.add(UItem.asShadow(getString(R.string.SG_UiScaleInfo)));
+    }
+
+    // endregion
 
     private void glassSlider(ArrayList<UItem> items, int title, String key, int min, int max, int value, org.telegram.messenger.Utilities.CallbackReturn<Integer, CharSequence> format) {
         items.add(UItem.asHeader(getString(title)));
@@ -1103,6 +1144,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_ICONS_TILES, R.string.SG_SettingsIcons, 18},
         {PAGE_APPEARANCE, ID_MONO_AVATARS_LETTERS, R.string.SG_MonoAvatars, -1},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
+        {PAGE_APPEARANCE, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
         {PAGE_PREMIUM, ID_NAME_EFFECT, R.string.SG_NameEffect, -1},

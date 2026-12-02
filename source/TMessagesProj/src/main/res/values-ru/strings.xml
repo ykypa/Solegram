@@ -2671,5 +2671,8 @@
     <string name="SG_GlassPresetSimpleInfo">Почти без стекла: плотные спокойные панели, лишь лёгкое размытие</string>
     <string name="SG_GlassPresetsInfo">Стиль задаёт ползунки ниже — их можно подправить под себя.</string>
     <string name="SG_GlassPresetOwn">Сейчас стоят ваши настройки: выберите стиль, чтобы вернуть готовый вид.</string>
+    <string name="SG_UiScale">Размер интерфейса</string>
+    <string name="SG_UiScaleDefault">100% — как в системе</string>
+    <string name="SG_UiScaleInfo">Меняет размер всего приложения: текста, кнопок, отступов и картинок. Применяется после перезапуска.</string>
     <!-- SOLEGRAM END -->
 </resources>

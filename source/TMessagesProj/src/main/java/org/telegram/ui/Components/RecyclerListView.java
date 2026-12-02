@@ -2574,38 +2574,51 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         sgEdgeAnimator.start();
     }
 
-    /** While the glass takes its picture of the rows: drawn without the edge effect (the glass caches its picture by
-     *  the rows' positions only, so a faded row stayed faded in the glass after the effect was gone). */
-    private boolean sgCapturing;
-
-    private boolean sgDrawEdge(Canvas canvas, View child, long drawingTime) {
-        if (sgEdge <= 0.001f || !solegramScrollAppear || sgCapturing) {
-            return super.drawChild(canvas, child, drawingTime);
+    /**
+     * The edge effect for a row: signed strength (−k at the top, +k at the bottom), 0 for none. The top zone sits a
+     * little higher than the list's top padding (under the glass header), so a row starts to shrink earlier there.
+     */
+    private float sgEdgeOf(View child) {
+        if (sgEdge <= 0.001f || !solegramScrollAppear) {
+            return 0;
         }
         final int h = child.getHeight();
         final int top = getPaddingTop(), bottom = getHeight() - getPaddingBottom();
         if (h <= 0 || h > (bottom - top) * 0.4f || getChildAdapterPosition(child) == 0) {
-            return super.drawChild(canvas, child, drawingTime); // a header (the profile's avatar) is left as it is
+            return 0; // a header (the profile's avatar) is left as it is
         }
         final float zone = Math.min(AndroidUtilities.dp(96), (bottom - top) * 0.18f);
+        final float topEdge = top - Math.min(zone * 0.45f, top); // never above the list itself
         final float cy = child.getY() + h / 2f;
         final float f;
         final int side;
         if (cy > bottom - zone) {
             f = Math.max(0f, Math.min(1f, (bottom - cy) / zone));
             side = 1;
-        } else if (cy < top + zone) {
-            f = Math.max(0f, Math.min(1f, (cy - top) / zone));
+        } else if (cy < topEdge + zone) {
+            f = Math.max(0f, Math.min(1f, (cy - topEdge) / zone));
             side = -1;
         } else {
-            return super.drawChild(canvas, child, drawingTime);
+            return 0;
         }
         final float k = (1f - f * f * (3f - 2f * f)) * sgEdge; // smoothstep: no corner where the zone begins
         if (k < 0.004f) {
+            return 0;
+        }
+        return Math.round(k * 512f) / 512f * side; // steps fine enough to be smooth, coarse enough for the glass hash
+    }
+
+    private boolean sgDrawEdge(Canvas canvas, View child, long drawingTime) {
+        final float e = sgEdgeOf(child);
+        if (e == 0) {
             return super.drawChild(canvas, child, drawingTime);
         }
-        // no fading: a faded row next to the glass (which shows the rows as they are) made a light band at its edge
+        final float k = Math.abs(e);
+        final int side = e > 0 ? 1 : -1;
+        // no fading: a faded row next to the glass made a light band at its edge. The glass's picture of the rows goes
+        // through here too (captureChildren → drawChild), so it shows the rows exactly as they are drawn.
         final boolean cards = sectionsItemDecoration != null || getItemDecorationCount() > 0;
+        final float cy = child.getY() + child.getHeight() / 2f;
         final int save = canvas.save();
         final float scale = 1f - (cards ? 0.05f : 0.09f) * k;
         canvas.translate(0, AndroidUtilities.dp(cards ? 8 : 16) * k * side);
@@ -3349,11 +3362,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
             }
 
             ignoreClipChild = true;
-            sgCapturing = true; // Solegram: the glass sees the rows as they are, not the scroll's edge effect
             try {
                 captureChild(canvas, child, drawingTime);
             } finally {
-                sgCapturing = false;
                 ignoreClipChild = false;
             }
         }
@@ -3400,6 +3411,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
             }
 
             builder.add(child);
+            // Solegram: the edge effect is drawn into the glass's picture as a canvas transform (not a row property),
+            // so the picture must be taken again whenever it changes
+            final float edge = sgEdgeOf(child);
+            if (edge != 0) {
+                builder.addF(edge);
+            }
         }
     }
 

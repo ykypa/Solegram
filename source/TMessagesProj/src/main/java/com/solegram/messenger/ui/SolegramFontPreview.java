@@ -44,8 +44,22 @@ public class SolegramFontPreview extends View {
     private Typeface laidOutFace;
     private Typeface regular = Typeface.DEFAULT, medium = Typeface.DEFAULT_BOLD;
 
+    /** The interface size to show (the chosen one ÷ the one the app runs at), 1 = as it is now. */
+    private float zoom = 1f;
+
     public SolegramFontPreview(Context context) {
         super(context);
+    }
+
+    public void setZoom(float zoom) {
+        zoom = Math.max(0.5f, Math.min(2f, zoom));
+        if (Math.abs(this.zoom - zoom) < 0.001f) {
+            return;
+        }
+        this.zoom = zoom;
+        laidOutWidth = -1;
+        requestLayout();
+        invalidate();
     }
 
     /** The faces to show; the preview is laid out again with them (a cross-fade makes the change soft). */
@@ -92,18 +106,21 @@ public class SolegramFontPreview extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int width = MeasureSpec.getSize(widthMeasureSpec);
+        final int fullWidth = MeasureSpec.getSize(widthMeasureSpec);
+        final int width = Math.round(fullWidth / zoom);
         layout(width);
         final int inH = nameLayout.getHeight() + dp(2) + inLayout.getHeight() + dp(18);
         final int outH = outLayout.getHeight() + dp(18);
-        setMeasuredDimension(width, dp(14) + inH + dp(8) + outH + dp(14));
+        setMeasuredDimension(fullWidth, (int) Math.ceil((dp(14) + inH + dp(8) + outH + dp(14)) * zoom));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        final int w = getWidth(), h = getHeight();
+        drawWallpaper(canvas, getWidth(), getHeight());
+        canvas.save();
+        canvas.scale(zoom, zoom);
+        final int w = Math.round(getWidth() / zoom);
         layout(w);
-        drawWallpaper(canvas, w, h);
         final float radius = dp(Math.max(6, Math.min(SharedConfig.bubbleRadius, 17)));
         final String inTime = "12:30", outTime = "12:31";
 
@@ -155,6 +172,7 @@ public class SolegramFontPreview extends View {
             canvas.drawPath(clip, bubble);
         }
         bubble.setStyle(Paint.Style.FILL);
+        canvas.restore();
     }
 
     private static float lastLine(StaticLayout l) {

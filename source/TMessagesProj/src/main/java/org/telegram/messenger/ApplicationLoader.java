@@ -88,7 +88,9 @@ public class ApplicationLoader extends Application {
 
     @Override
     public android.content.res.Resources getResources() {
-        return iconResources = com.solegram.messenger.SolegramIcons.wrap(super.getResources(), iconResources);
+        // Solegram: drawn at the «interface size» scale
+        final android.content.res.Resources base = com.solegram.messenger.SolegramUiScale.app(getBaseContext(), super.getResources());
+        return iconResources = com.solegram.messenger.SolegramIcons.wrap(base, iconResources);
     }
 
     public static ILocationServiceProvider getLocationServiceProvider() {

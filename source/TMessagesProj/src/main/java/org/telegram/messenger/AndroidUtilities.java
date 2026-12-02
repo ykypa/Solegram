@@ -2888,6 +2888,16 @@ public class AndroidUtilities {
         return density * value;
     }
 
+    /** Solegram: a configuration size in dp → px; with a UI scale, whichever density (system's / app's) fits the real display. */
+    private static int solegramScreenPx(int dp, float screenDp, int displayPx) {
+        final int a = (int) Math.ceil(dp * screenDp);
+        if (screenDp == density) {
+            return a;
+        }
+        final int b = (int) Math.ceil(dp * density);
+        return Math.abs(a - displayPx) <= Math.abs(b - displayPx) ? a : b;
+    }
+
     public static void checkDisplaySize(Context context, Configuration newConfiguration) {
         try {
             float oldDensity = density;
@@ -2922,14 +2932,16 @@ public class AndroidUtilities {
                     screenRefreshTime = 1000 / screenRefreshRate;
                 }
             }
+            // Solegram: the screen's dp are the system's (the UI scale only changes the app's own density)
+            final float screenDp = com.solegram.messenger.SolegramUiScale.screenDpDensity(density);
             if (configuration.screenWidthDp != Configuration.SCREEN_WIDTH_DP_UNDEFINED) {
-                int newSize = (int) Math.ceil(configuration.screenWidthDp * density);
+                int newSize = solegramScreenPx(configuration.screenWidthDp, screenDp, displaySize.x);
                 if (Math.abs(displaySize.x - newSize) > 3) {
                     displaySize.x = newSize;
                 }
             }
             if (configuration.screenHeightDp != Configuration.SCREEN_HEIGHT_DP_UNDEFINED) {
-                int newSize = (int) Math.ceil(configuration.screenHeightDp * density);
+                int newSize = solegramScreenPx(configuration.screenHeightDp, screenDp, displaySize.y);
                 if (Math.abs(displaySize.y - newSize) > 3) {
                     displaySize.y = newSize;
                 }

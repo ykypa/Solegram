@@ -22,6 +22,14 @@ import org.telegram.messenger.Utilities;
  */
 public class StudioCaptureActivity extends Activity {
 
+    // Solegram: «interface size» (the app's own density)
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(newBase);
+        com.solegram.messenger.SolegramUiScale.applyTo(this, newBase);
+    }
+
+
     private static final int REQUEST = 1;
     private static Runnable onStarted;
     private static Utilities.Callback<String> onFailed;

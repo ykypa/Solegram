@@ -7,6 +7,14 @@ import android.view.WindowManager;
 import org.telegram.ui.Components.voip.VoIPHelper;
 
 public class VoIPFeedbackActivity extends Activity {
+
+    // Solegram: «interface size» (the app's own density)
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(newBase);
+        com.solegram.messenger.SolegramUiScale.applyTo(this, newBase);
+    }
+
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
