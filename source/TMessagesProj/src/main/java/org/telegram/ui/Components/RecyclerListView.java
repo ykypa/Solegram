@@ -2511,71 +2511,87 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         return state;
     }
 
-    // region Solegram: rows appear with a short rise and fade while the list is scrolled
+    // region Solegram: rows appear softly at the list's top and bottom edges while it scrolls
+    //
+    // Not one animation per row (a fast fling started dozens, rows came in under the glass header where nothing was
+    // seen, a header could stay half-faded): a row is drawn by where it is — near the top or bottom edge it is a bit
+    // smaller, lower/higher and fainter, and comes to full size as it moves in. Only while the list moves: the effect
+    // fades in when a scroll starts and out when it stops, so a row resting at an edge is never left shrunk.
 
     /** Set by the screens whose rows should appear softly while scrolling (chats, settings). */
     public boolean solegramScrollAppear;
-    private int sgScrollDir;
-    private final java.util.WeakHashMap<View, float[]> sgAppearing = new java.util.WeakHashMap<>();
+    private float sgEdge;
+    private android.animation.ValueAnimator sgEdgeAnimator;
 
-    @Override
-    public void onScrolled(int dx, int dy) {
-        super.onScrolled(dx, dy);
-        if (dy != 0) {
-            sgScrollDir = dy > 0 ? 1 : -1;
-        }
+    private boolean sgEdgeAllowed() {
+        return solegramScrollAppear && com.solegram.messenger.SolegramConfig.animateLists
+            && com.solegram.messenger.ui.SolegramMotion.enabled() && !com.solegram.messenger.SolegramPower.saving();
     }
 
-    private void sgAppear(View child) {
-        if (!solegramScrollAppear || sgScrollDir == 0 || getScrollState() == SCROLL_STATE_IDLE) {
-            return;
-        }
-        if (!com.solegram.messenger.SolegramConfig.animateLists || !com.solegram.messenger.ui.SolegramMotion.enabled()
-                || com.solegram.messenger.SolegramPower.saving()) {
+    @Override
+    public void onScrollStateChanged(int state) {
+        super.onScrollStateChanged(state);
+        if (!solegramScrollAppear) {
             return;
         }
         final LayoutManager lm = getLayoutManager();
-        if (lm == null || !lm.canScrollVertically() || getItemAnimator() != null && getItemAnimator().isRunning()) {
+        final float target = state != SCROLL_STATE_IDLE && lm != null && lm.canScrollVertically() && sgEdgeAllowed() ? 1f : 0f;
+        if (sgEdgeAnimator != null) {
+            sgEdgeAnimator.cancel();
+        }
+        if (sgEdge == target) {
             return;
         }
-        float[] rest = sgAppearing.remove(child);
-        if (rest != null) {
-            child.animate().cancel();
-        } else {
-            rest = new float[]{child.getAlpha(), child.getTranslationY(), child.getScaleX(), child.getScaleY()};
-        }
-        if (rest[0] <= 0.01f) {
-            return; // hidden on purpose
-        }
-        final float[] to = rest;
-        sgAppearing.put(child, to);
-        child.setAlpha(0f);
-        child.setTranslationY(to[1] + AndroidUtilities.dp(22) * sgScrollDir);
-        child.setScaleX(to[2] * 0.95f);
-        child.setScaleY(to[3] * 0.95f);
-        child.animate().alpha(to[0]).translationY(to[1]).scaleX(to[2]).scaleY(to[3])
-            .setDuration(340).setStartDelay(0).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-            .withEndAction(() -> sgAppearing.remove(child)).start();
+        sgEdgeAnimator = android.animation.ValueAnimator.ofFloat(sgEdge, target);
+        sgEdgeAnimator.setDuration(target > 0 ? 160 : 320);
+        sgEdgeAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        sgEdgeAnimator.addUpdateListener(a -> {
+            sgEdge = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        sgEdgeAnimator.start();
     }
 
-    @Override
-    public void onChildDetachedFromWindow(View child) {
-        final float[] rest = sgAppearing.remove(child);
-        if (rest != null) {
-            // a row reused elsewhere comes back as it was
-            child.animate().cancel();
-            child.setAlpha(rest[0]);
-            child.setTranslationY(rest[1]);
-            child.setScaleX(rest[2]);
-            child.setScaleY(rest[3]);
+    private boolean sgDrawEdge(Canvas canvas, View child, long drawingTime) {
+        if (sgEdge <= 0.001f || !solegramScrollAppear) {
+            return super.drawChild(canvas, child, drawingTime);
         }
-        super.onChildDetachedFromWindow(child);
+        final int h = child.getHeight();
+        final int top = getPaddingTop(), bottom = getHeight() - getPaddingBottom();
+        if (h <= 0 || h > (bottom - top) * 0.4f || getChildAdapterPosition(child) == 0) {
+            return super.drawChild(canvas, child, drawingTime); // a header (the profile's avatar) is left as it is
+        }
+        final float zone = Math.min(AndroidUtilities.dp(110), (bottom - top) * 0.22f);
+        final float cy = child.getY() + h / 2f;
+        final float f;
+        final int side;
+        if (cy > bottom - zone) {
+            f = Math.max(0f, Math.min(1f, (bottom - cy) / zone));
+            side = 1;
+        } else if (cy < top + zone) {
+            f = Math.max(0f, Math.min(1f, (cy - top) / zone));
+            side = -1;
+        } else {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        final float k = (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(f)) * sgEdge;
+        if (k < 0.01f) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        final float scale = 1f - 0.07f * k;
+        final int alpha = (int) (255 * (1f - 0.7f * k));
+        final int save = canvas.saveLayerAlpha(child.getX(), child.getY() - AndroidUtilities.dp(16), child.getX() + child.getWidth(),
+            child.getY() + h + AndroidUtilities.dp(16), alpha);
+        canvas.translate(0, AndroidUtilities.dp(12) * k * side);
+        canvas.scale(scale, scale, child.getX() + child.getWidth() / 2f, cy);
+        final boolean r = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(save);
+        return r;
     }
     // endregion
 
     @Override
     public void onChildAttachedToWindow(View child) {
-        sgAppear(child);
         com.solegram.messenger.SolegramUi.resetPress(child);
         if (getAdapter() instanceof SelectionAdapter) {
             ViewHolder holder = findContainingViewHolder(child);
@@ -2794,11 +2810,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
         if (sectionsItemDecoration != null && !ignoreClipChild) {
             canvas.save();
             clipChild(canvas, child);
-            boolean r = super.drawChild(canvas, child, drawingTime);
+            boolean r = sgDrawEdge(canvas, child, drawingTime);
             canvas.restore();
             return r;
         } else {
-            return super.drawChild(canvas, child, drawingTime);
+            return sgDrawEdge(canvas, child, drawingTime); // Solegram: rows soften at the edges while scrolling
         }
     }
 

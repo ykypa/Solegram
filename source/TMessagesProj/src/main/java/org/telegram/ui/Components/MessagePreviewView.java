@@ -825,11 +825,9 @@ public class MessagePreviewView extends FrameLayout {
             menu.getSwipeBack().setOnForegroundOpenFinished(() -> {
                 switchToQuote(true, false);
             });
-            menu.setBackground(iBlur3Factory.create(menu).setColorProvider(BlurredBackgroundProviderImpl
-                .scrimMenuBackground(resourcesProvider))
-                .setPadding(dp(8))
-                .setHasPadding(true)
-                .setRadius(com.solegram.messenger.SolegramGlass.menuRadius())); // Solegram: the menu corners
+            // Solegram: the preview lies over an already blurred chat, so a translucent pane over it IS frosted glass;
+            // the scrim glass read a picture that did not match this window (black smeared streaks)
+            menu.setBackground(sgFrostPanel(com.solegram.messenger.SolegramGlass.menuRadius()));
 
             addView(menu, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
@@ -1888,11 +1886,7 @@ public class MessagePreviewView extends FrameLayout {
         };
 
         tabsView = new TabsView(context, resourcesProvider);
-        tabsView.setBackground(iBlur3Factory.create(tabsView)
-            .setColorProvider(BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider))
-            .setHasPadding(true)
-            .setPadding(dp(8))
-            .setRadius(dp(16)));
+        tabsView.setBackground(sgFrostPanel(dp(16))); // Solegram: same frosted pane as the menu
 
         int p = 0;
         for (int i = 0; i < 3; ++i) {
@@ -2249,6 +2243,20 @@ public class MessagePreviewView extends FrameLayout {
             }
             return -1;
         }
+    }
+
+    /**
+     * Solegram: a frosted pane (inset 8dp like the glass it replaces): the menu colour, see-through, a hairline rim of
+     * light at the edge. The preview's background is the blurred chat, so this reads as glass without any picture.
+     */
+    private android.graphics.drawable.Drawable sgFrostPanel(int radius) {
+        final boolean dark = Theme.isCurrentThemeDark();
+        final android.graphics.drawable.GradientDrawable pane = new android.graphics.drawable.GradientDrawable();
+        pane.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        pane.setCornerRadius(radius);
+        pane.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground), dark ? 0xB8 : 0xD6));
+        pane.setStroke(Math.max(1, dp(0.66f)), dark ? 0x2EFFFFFF : 0x14000000);
+        return new android.graphics.drawable.InsetDrawable(pane, dp(8));
     }
 
     private int getThemedColor(int key) {

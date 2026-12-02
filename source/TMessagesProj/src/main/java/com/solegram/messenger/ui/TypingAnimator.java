@@ -297,7 +297,7 @@ public class TypingAnimator implements TextWatcher {
     public void afterTextChanged(Editable s) {
     }
 
-    // The letters' spans are put on a moment later, not inside onTextChanged: setting a span there makes the TextView
+    // The letters' spans are put on just before the next drawing, not inside onTextChanged: setting a span there makes the TextView
     // re-place its selection handles while Android is still in the middle of the change (its word iterator still has the
     // old text) — «Invalid offset: 48. Valid range is [0, 47]» when a quote was made in the field (Android 17, vivo).
     private final ArrayList<Object[]> pending = new ArrayList<>();
@@ -309,7 +309,19 @@ public class TypingAnimator implements TextWatcher {
         pendingLength = length;
         if (!pendingPosted) {
             pendingPosted = true;
-            view.post(this::applyPending);
+            // right before the next drawing (the change is over by then), so a new letter is never drawn whole first
+            // and then hidden: a later post() made it blink
+            final android.view.ViewTreeObserver vto = view.getViewTreeObserver();
+            vto.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (view.getViewTreeObserver().isAlive()) {
+                        view.getViewTreeObserver().removeOnPreDrawListener(this);
+                    }
+                    applyPending();
+                    return true;
+                }
+            });
         }
     }
 
@@ -352,6 +364,16 @@ public class TypingAnimator implements TextWatcher {
         view.invalidate();
     }
 
+    /** A span that changes nothing: set again over the animated letters, it makes the text view redraw them. */
+    private static final class RedrawMarker extends CharacterStyle implements UpdateAppearance, android.text.NoCopySpan {
+        @Override
+        public void updateDrawState(TextPaint tp) {
+        }
+    }
+
+    private final RedrawMarker redrawMarker = new RedrawMarker();
+    private int redrawFrom = Integer.MAX_VALUE, redrawTo = -1;
+
     private void tick() {
         final long now = SystemClock.uptimeMillis();
         final CharSequence text = view.getText();
@@ -375,13 +397,24 @@ public class TypingAnimator implements TextWatcher {
             // rises from below and settles with a small spring past its place
             span.drop = 0.3f * (1f - CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(t));
             span.tint = 0.7f * (1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(t));
-            if (!canInvalidateText()) {
-                // setting the span again makes the text view redraw this part of the text
+            redrawFrom = Math.min(redrawFrom, st);
+            redrawTo = Math.max(redrawTo, en);
+        }
+        if (!canInvalidateText() && redrawTo > redrawFrom && text instanceof Spannable) {
+            // one marker over all the animated letters, set again: the text view redraws that part ONCE a frame
+            // (setting every letter's span again re-laid the text once per letter — the animation stuttered)
+            final Spannable spannable = (Spannable) text;
+            if (redrawTo <= spannable.length()) {
                 try {
-                    spannable.setSpan(span, st, en, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    spannable.setSpan(redrawMarker, redrawFrom, redrawTo, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } catch (Throwable ignore) {
                 }
             }
+        }
+        redrawFrom = Integer.MAX_VALUE;
+        redrawTo = -1;
+        if (spans.isEmpty() && text instanceof Spannable) {
+            ((Spannable) text).removeSpan(redrawMarker);
         }
         for (int i = ghosts.size() - 1; i >= 0; i--) {
             if (now - ghosts.get(i).startTime >= FADE_OUT_MS) {
