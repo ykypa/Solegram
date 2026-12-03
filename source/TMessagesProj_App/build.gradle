@@ -29,21 +29,19 @@ dependencies {
 }
 
 android {
-    compileSdkVersion 36
+    compileSdk 36
     buildToolsVersion '36.0.0'
 
     defaultConfig.applicationId = APP_PACKAGE
 
 
-    lintOptions {
-        disable 'MissingTranslation'
-        disable 'ExtraTranslation'
-        disable 'BlockedPrivateApi'
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
 
         coreLibraryDesugaringEnabled true
     }
@@ -75,7 +73,7 @@ android {
         }
     }
 
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -130,15 +128,12 @@ android {
         manifest.srcFile '../TMessagesProj/config/release/AndroidManifest.xml'
     }
 
-    flavorDimensions "minApi"
+    flavorDimensions = ["minApi"]
 
     productFlavors {
         bundleAfat {
             ndk {
                 abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
-            }
-            ext {
-                abiVersionCode = 1
             }
             buildConfigField "boolean", "BUNDLE", "true"
         }
@@ -155,36 +150,17 @@ android {
             sourceSets.standalone {
                 manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'
             }
-            ext {
-                abiVersionCode = 9
-            }
             buildConfigField "boolean", "BUNDLE", "false"
         }
     }
 
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            // "-b<build>" lets the OTA updater read the build number from the file name alone.
-            outputFileName = "Solegram-" + SOLEGRAM_VERSION_NAME + "-b" + SOLEGRAM_BUILD + "-" + variant.buildType.name + ".apk"
-            // Telegram reads versionCode % 10 as the ABI/store marker, so keep that digit.
-            // Solegram build number sits in between so OTA updates always increase versionCode.
-            output.versionCodeOverride = defaultConfig.versionCode * 1000 + Integer.parseInt(SOLEGRAM_BUILD) * 10 + variant.productFlavors.get(0).abiVersionCode
-        }
-    }
-
-    variantFilter { variant ->
-        def names = variant.flavors*.name
-        // Solegram ships only the universal "afat" APK (debug + release).
-        if (!names.contains("afat") || variant.buildType.name == "standalone") {
-            setIgnore(true)
-        }
-    }
-
+    // Solegram: the APK name (Solegram-<ver>-b<build>-<type>.apk), the version code with the Solegram build number
+    // and «afat only» are in TelegramBuildAppPlugin (AGP 9 has no applicationVariants / variantFilter any more).
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 36
+        minSdk 24
+        targetSdk 36
         versionName APP_VERSION_NAME
         ndkVersion "27.2.12479018"
 
@@ -218,8 +194,8 @@ android {
     }
     namespace 'org.telegram.messenger.regular'
 
-    lintOptions {
-        checkReleaseBuilds false
+    lint {
+        checkReleaseBuilds = false
     }
 }
 

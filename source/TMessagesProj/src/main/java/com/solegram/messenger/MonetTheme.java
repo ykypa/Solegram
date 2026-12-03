@@ -21,6 +21,23 @@ public final class MonetTheme {
     private MonetTheme() {
     }
 
+    /** While Monet itself sets the theme (its own needSetDayNightTheme), so it isn't taken for the person's choice. */
+    private static boolean applying;
+
+    /**
+     * A theme was set (needSetDayNightTheme): when the person picked another accent of the theme Monet colours (in the
+     * theme settings), their choice stays and the system colours are switched off.
+     */
+    public static void onThemeSet(Theme.ThemeInfo theme, int accentId) {
+        if (applying || !SolegramConfig.monetAccent || theme == null || accentId == -1) {
+            return;
+        }
+        final int storedId = SolegramConfig.prefs().getInt("monetAccentId_" + theme.getKey(), 0);
+        if (storedId != 0 && accentId != storedId) {
+            SolegramConfig.putBoolean("monetAccent", false);
+        }
+    }
+
     public static boolean isSupported() {
         return Build.VERSION.SDK_INT >= 31;
     }
@@ -74,7 +91,12 @@ public final class MonetTheme {
             accent.myMessagesGradientAccentColor3 = 0;
             theme.setCurrentAccentId(accent.id);
             Theme.saveThemeAccents(theme, true, false, false, false);
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needSetDayNightTheme, theme, dark, null, accent.id);
+            applying = true;
+            try {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needSetDayNightTheme, theme, dark, null, accent.id);
+            } finally {
+                applying = false;
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }

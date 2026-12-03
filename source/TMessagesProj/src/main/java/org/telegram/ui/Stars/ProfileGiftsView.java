@@ -1674,11 +1674,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     private void sgUpdate() {
-        if (!MessagesController.getInstance(currentAccount).enableGiftsInProfile) {
+        if (!MessagesController.getInstance(currentAccount).config.enableGiftsInProfile.get()) {
             return;
         }
 
-        maxCount = MessagesController.getInstance(currentAccount).stargiftsPinnedToTopLimit;
+        maxCount = MessagesController.getInstance(currentAccount).config.stargiftsPinnedToTopLimit.get();
         oldGifts.clear();
         oldGifts.addAll(gifts);
         gifts.clear();

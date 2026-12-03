@@ -1166,9 +1166,19 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /* * */
 
+    /** A page shows or hides the tab bar itself (13.4's pages, e.g. while a full-screen view is open). */
+    public void setTabsVisibleByTab(boolean visible) {
+        animatorTabsVisible.setValue(visible, true);
+    }
+
     public interface TabFragmentDelegate {
         default boolean canParentTabsSlide(MotionEvent ev, boolean forward) {
             return false;
+        }
+
+        /** The page came to the front of the tabs (13.4's pages use it; Solegram's tabs call it on a page change). */
+        default void onParentTabAppear() {
+
         }
 
         default void onParentScrollToTop() {

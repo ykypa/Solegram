@@ -268,7 +268,7 @@ public final class SolegramPremiumStickers {
             p.message = encodeEmoji(p.message, p.entities, 4096);
         } else if ((p.document != null || p.photo != null) && p.caption != null) {
             // a photo's or a file's caption carries them the same way (it was left out, so they were lost there)
-            p.caption = encodeEmoji(p.caption, p.entities, org.telegram.messenger.MessagesController.getInstance(account).captionLengthLimitDefault);
+            p.caption = encodeEmoji(p.caption, p.entities, org.telegram.messenger.MessagesController.getInstance(account).config.captionLengthLimitDefault.get());
         }
     }
 
@@ -285,7 +285,7 @@ public final class SolegramPremiumStickers {
         if (text == null || !enabled() || UserConfig.getInstance(account).isPremium() || out.isEmpty()) {
             return text;
         }
-        return encodeEmoji(text, out, caption ? org.telegram.messenger.MessagesController.getInstance(account).captionLengthLimitDefault : 4096);
+        return encodeEmoji(text, out, caption ? org.telegram.messenger.MessagesController.getInstance(account).config.captionLengthLimitDefault.get() : 4096);
     }
 
     /**

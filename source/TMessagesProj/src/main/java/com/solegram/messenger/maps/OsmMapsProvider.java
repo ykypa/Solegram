@@ -838,7 +838,7 @@ public final class OsmMapsProvider implements IMapsProvider {
         }
 
         @Override
-        public void setRotation(int rotation) {
+        public void setRotation(float rotation) {
             marker.setRotation(-rotation);
             mapView.invalidate();
         }

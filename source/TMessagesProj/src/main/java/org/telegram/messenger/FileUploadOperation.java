@@ -324,9 +324,9 @@ public class FileUploadOperation {
                     isBigFile = true;
                 }
 
-                long maxUploadParts = MessagesController.getInstance(currentAccount).uploadMaxFileParts;
+                long maxUploadParts = MessagesController.getInstance(currentAccount).config.uploadMaxFileParts.get();
                 if (AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() && totalFileSize > FileLoader.DEFAULT_MAX_FILE_SIZE) {
-                    maxUploadParts = MessagesController.getInstance(currentAccount).uploadMaxFilePartsPremium;
+                    maxUploadParts = MessagesController.getInstance(currentAccount).config.uploadMaxFilePartsPremium.get();
                 }
                 // Solegram: faster transfers - the largest parts Telegram takes (512 KB) and more data on the way at once
                 final int solegramBoost = slowNetwork ? 0 : com.solegram.messenger.SolegramConfig.transferBoost;

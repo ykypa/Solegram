@@ -462,7 +462,13 @@ public class SolegramConfig {
             if (loaded) {
                 return;
             }
+            // a new install (nothing saved yet): the theme starts in the phone's own colours (Material You), which the
+            // person can change later in the theme settings
+            final boolean freshInstall = prefs().getAll().isEmpty();
             migrateGlassDefaults();
+            if (freshInstall && MonetTheme.isSupported()) {
+                prefs().edit().putBoolean("monetAccent", true).apply();
+            }
             reload();
             loaded = true;
         }

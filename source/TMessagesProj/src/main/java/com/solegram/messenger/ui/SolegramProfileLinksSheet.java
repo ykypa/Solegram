@@ -407,10 +407,10 @@ public class SolegramProfileLinksSheet extends BottomSheet {
         emptyText.setVisibility(back.links.isEmpty() ? View.VISIBLE : View.GONE);
         if (left < 0) {
             final boolean premiumWouldFit = !UserConfig.getInstance(account).isPremium()
-                && used <= MessagesController.getInstance(account).aboutLengthLimitPremium;
+                && used <= MessagesController.getInstance(account).config.aboutLengthLimitPremium.get();
             String w = LocaleController.formatString(R.string.SG_ProfileLinksTooLong, -left);
             if (premiumWouldFit) {
-                w += "\n" + LocaleController.formatString(R.string.SG_ProfileLinksPremiumHint, MessagesController.getInstance(account).aboutLengthLimitPremium);
+                w += "\n" + LocaleController.formatString(R.string.SG_ProfileLinksPremiumHint, MessagesController.getInstance(account).config.aboutLengthLimitPremium.get());
             }
             warning.setText(w);
             warning.setVisibility(View.VISIBLE);
