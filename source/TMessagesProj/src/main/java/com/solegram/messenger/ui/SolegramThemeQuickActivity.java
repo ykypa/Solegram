@@ -57,6 +57,7 @@ public class SolegramThemeQuickActivity extends UniversalFragment implements Not
 
     private static final int ID_WALLPAPER = 1;
     private static final int ID_READY = 2;
+    private static final int ID_SYSTEM_COLORS = 3;
     private static final int MENU_OPTIONS = 10;
 
     private int primary = SolegramThemeGenerator.savedPrimary();
@@ -184,6 +185,12 @@ public class SolegramThemeQuickActivity extends UniversalFragment implements Not
             createButton.setOnClickListener(v -> create());
             buttonContainer.addView(createButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 16, 14, 16, 14));
         }
+        if (com.solegram.messenger.MonetTheme.isSupported()) {
+            // the theme in the phone's own system colours (and following them): the one place this switch lives
+            items.add(UItem.asButtonCheck(ID_SYSTEM_COLORS, getString(R.string.SG_SystemColors), getString(R.string.SG_SystemColorsInfo))
+                .setChecked(com.solegram.messenger.SolegramConfig.monetAccent));
+            items.add(UItem.asShadow(null));
+        }
         items.add(UItem.asHeader(getString(R.string.SG_ThemeMainColor)));
         items.add(UItem.asCustom(primaryRow));
         items.add(UItem.asShadow(null));
@@ -208,7 +215,18 @@ public class SolegramThemeQuickActivity extends UniversalFragment implements Not
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == ID_WALLPAPER) {
+        if (item.id == ID_SYSTEM_COLORS) {
+            final boolean on = !com.solegram.messenger.SolegramConfig.monetAccent;
+            if (on) {
+                com.solegram.messenger.MonetTheme.enable(getParentActivity());
+            } else {
+                com.solegram.messenger.MonetTheme.disable(getParentActivity());
+            }
+            if (view instanceof org.telegram.ui.Cells.TextCheckCell) {
+                ((org.telegram.ui.Cells.TextCheckCell) view).setChecked(on);
+            }
+            refreshScreens(this);
+        } else if (item.id == ID_WALLPAPER) {
             presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
         } else if (item.id == ID_READY) {
             presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_THEMES_BROWSER));

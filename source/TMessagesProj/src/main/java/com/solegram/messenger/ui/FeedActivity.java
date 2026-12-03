@@ -70,7 +70,6 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private static final int MENU_SKIP_MUTED = 2;
     private static final int MENU_CONTACTS = 3;
     private static final int MENU_RECOMMENDED = 4;
-    private static final int MENU_RECS_REPORT = 5;
 
     private final int ADDITIONAL_LIST_HEIGHT_DP = Build.VERSION.SDK_INT >= 31 ? 48 : 0;
 
@@ -198,32 +197,6 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     SolegramConfig.putBoolean("feedRecommendations", !SolegramConfig.feedRecommendations);
                     updateSkipMutedText();
                     FeedController.getInstance(currentAccount).onRecommendationsSwitched();
-                } else if (id == MENU_RECS_REPORT) {
-                    final FeedController fc = FeedController.getInstance(currentAccount);
-                    if (!fc.isLoading()) {
-                        fc.forceRecommendations();
-                    }
-                    // the report waits for the round to end (up to 45 s), so it tells what came of it
-                    final long askedAt = android.os.SystemClock.elapsedRealtime();
-                    final Runnable[] show = new Runnable[1];
-                    show[0] = () -> {
-                        if (getParentActivity() == null) {
-                            return;
-                        }
-                        final FeedController controller = FeedController.getInstance(currentAccount);
-                        if (controller.isRecommendationsLoading() && android.os.SystemClock.elapsedRealtime() - askedAt < 45000) {
-                            org.telegram.messenger.AndroidUtilities.runOnUIThread(show[0], 500);
-                            return;
-                        }
-                        final String report = controller.recommendationsReport();
-                        new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                            .setTitle(getString(R.string.SG_FeedRecsReport))
-                            .setMessage(report)
-                            .setPositiveButton(getString(R.string.Copy), (d, w) -> org.telegram.messenger.AndroidUtilities.addToClipboard(report))
-                            .setNegativeButton(getString(R.string.Close), null)
-                            .show();
-                    };
-                    org.telegram.messenger.AndroidUtilities.runOnUIThread(show[0], 1500);
                 } else if (id == MENU_CONTACTS) {
                     openContacts(FeedActivity.this);
                 }
@@ -242,9 +215,6 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 fragmentView.invalidate();
             }
         };
-        if (org.telegram.messenger.BuildConfig.SOLEGRAM_VERSION_NAME.contains("beta")) {
-            other.addSubItem(MENU_RECS_REPORT, R.drawable.msg_info, getString(R.string.SG_FeedRecsReport));
-        }
         updateSkipMutedText();
 
         fragmentView = contentView = new SizeNotifierFrameLayout(context) {

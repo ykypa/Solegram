@@ -154,7 +154,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     @Keep
     private int backgroundRow;
-    private int sgSystemColorsRow = -1; // Solegram: the theme in the phone's system colours (Material You)
     private int textSizeHeaderRow;
     @Keep
     private int textSizeRow;
@@ -699,7 +698,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
         textSizeRow = -1;
         backgroundRow = -1;
-        sgSystemColorsRow = -1;
         changeUserColor = -1;
         settingsRow = -1;
         directShareRow = -1;
@@ -777,7 +775,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             textSizeHeaderRow = rowCount++;
             textSizeRow = rowCount++;
             backgroundRow = rowCount++;
-            sgSystemColorsRow = com.solegram.messenger.MonetTheme.isSupported() ? rowCount++ : -1;
             changeUserColor = rowCount++;
             newThemeInfoRow = rowCount++;
             themeHeaderRow = rowCount++;
@@ -1616,20 +1613,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 showDialog(dialog);
             } else if (position == scheduleUpdateLocationRow) {
                 updateSunTime(null, true);
-            } else if (position == sgSystemColorsRow) {
-                // Solegram: the whole theme in the phone's own colours (and following them), on or off
-                final boolean on = !com.solegram.messenger.SolegramConfig.monetAccent;
-                if (on) {
-                    com.solegram.messenger.MonetTheme.enable(getParentActivity());
-                } else {
-                    com.solegram.messenger.MonetTheme.disable(getParentActivity());
-                }
-                if (view instanceof TextCheckCell) {
-                    ((TextCheckCell) view).setChecked(on);
-                }
-                if (on) {
-                    org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_SystemColorsOn)).show();
-                }
             } else if (position == createNewThemeRow) {
                 createNewTheme();
             } else if (position == editThemeRow) {
@@ -2774,8 +2757,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == sendByEnterRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("SendByEnter", R.string.SendByEnter), preferences.getBoolean("send_by_enter", false), true);
-                    } else if (position == sgSystemColorsRow) {
-                        textCheckCell.setTextAndValueAndCheck(getString(R.string.SG_SystemColors), getString(R.string.SG_SystemColorsInfo), com.solegram.messenger.SolegramConfig.monetAccent, true, true);
                     } else if (position == raiseToSpeakRow) {
                         textCheckCell.setTextAndValueAndCheck(getString("RaiseToSpeak", R.string.RaiseToSpeak), getString("RaiseToSpeakInfo", R.string.RaiseToSpeakInfo), SharedConfig.raiseToSpeak, true, true);
                     } else if (position == raiseToListenRow) {
@@ -2939,7 +2920,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
-            } else if (position == scheduleLocationRow || position == sendByEnterRow || position == sgSystemColorsRow ||
+            } else if (position == scheduleLocationRow || position == sendByEnterRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == chatBlurRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow ||
                     position == appIconSeasonalRow) {

@@ -2429,7 +2429,4 @@
     <string name="SG_FeedHideRecommended">Скрыть похожие каналы</string>
     <string name="SG_SystemColors">Цвета системы</string>
     <string name="SG_SystemColorsInfo">Тема в цветах системы телефона</string>
-    <string name="SG_SystemColorsActive">Включено: тема следует цветам системы</string>
-    <string name="SG_SystemColorsOn">Тема теперь в цветах системы</string>
-    <string name="SG_FeedRecsReport">Отчёт о похожих каналах</string>
 </resources>

@@ -548,19 +548,6 @@ public class FeedController {
         return recsLoading;
     }
 
-    /** A short report of the last recommendations round. */
-    public String recommendationsReport() {
-        return "on=" + SolegramConfig.feedRecommendations + " loading=" + recsLoading + " stage=" + recStage
-            + " age=" + (recsLoadedAt == 0 ? "-" : ((System.currentTimeMillis() - recsLoadedAt) / 1000) + "s")
-            + "\ntelegram: asked=" + recAsked + " answered=" + recAnswered + " found=" + recFound + " err=" + recLastError
-            + "\nai=" + aiStatus
-            + "\ncandidates=" + recCandidates + " resolved=" + recResolved + " cached=" + recCachedHits + " picked=" + recPicked
-            + "\ndropped: type=" + recDropped[0] + " followed=" + recDropped[1] + " private=" + recDropped[2]
-            + " restricted=" + recDropped[3] + " small=" + recDropped[4] + " hidden=" + recDropped[5]
-            + "\nchannels with posts=" + recWithPosts + " posts seen=" + recPostsSeen
-            + "\nshown now=" + recommendedByChannel.size();
-    }
-
     /** Ids of the chats in the dialogs (followed or not left) and the followed channels' usernames: never recommended. */
     private HashSet<Long> knownChatIds() {
         final HashSet<Long> skip = new HashSet<>();
