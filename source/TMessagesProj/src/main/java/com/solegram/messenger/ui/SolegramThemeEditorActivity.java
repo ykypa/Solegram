@@ -202,6 +202,7 @@ public class SolegramThemeEditorActivity extends UniversalFragment implements No
     private int pendingColor;
     private final Runnable applyPending = () -> {
         if (pendingSlot != null) {
+            com.solegram.messenger.MonetTheme.userPickedColors();
             SolegramThemeColors.set(dark(), pendingSlot.id, pendingColor);
             pendingSlot = null;
             colorsChanged = true;
@@ -244,6 +245,7 @@ public class SolegramThemeEditorActivity extends UniversalFragment implements No
         ItemOptions.makeOptions(this, anchor)
             .add(R.drawable.msg_edit, getString(slot.title), () -> openPicker(slot))
             .addIf(SolegramThemeColors.isSet(dark(), slot.id), R.drawable.msg_reset, getString(R.string.SG_ThemeResetColor), () -> {
+                com.solegram.messenger.MonetTheme.userPickedColors();
                 SolegramThemeColors.set(dark(), slot.id, null);
                 refreshTheme();
                 SolegramThemeQuickActivity.refreshScreens(SolegramThemeEditorActivity.this);
@@ -259,6 +261,7 @@ public class SolegramThemeEditorActivity extends UniversalFragment implements No
             .setTitle(getString(R.string.SG_ThemeResetAll))
             .setMessage(getString(R.string.SG_ThemeResetAllConfirm))
             .setPositiveButton(getString(R.string.SG_ThemeResetAllButton), (d, w) -> {
+                com.solegram.messenger.MonetTheme.userPickedColors();
                 SolegramThemeColors.resetAll(dark());
                 refreshTheme();
                 SolegramThemeQuickActivity.refreshScreens(SolegramThemeEditorActivity.this);
@@ -526,6 +529,7 @@ public class SolegramThemeEditorActivity extends UniversalFragment implements No
                 final Tile tile = new Tile(context);
                 tile.label.setText(getString(i < 0 ? R.string.SG_ThemePaletteOriginal : SolegramThemeColors.PALETTE_NAMES[i]));
                 tile.setOnClickListener(v -> {
+                    com.solegram.messenger.MonetTheme.userPickedColors();
                     SolegramThemeColors.applyPalette(dark(), accent);
                     refreshTheme();
                     SolegramThemeQuickActivity.refreshScreens(SolegramThemeEditorActivity.this);

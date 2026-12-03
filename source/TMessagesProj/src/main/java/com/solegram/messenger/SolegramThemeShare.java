@@ -399,6 +399,7 @@ public final class SolegramThemeShare {
 
     /** Puts the theme on: its colours (or Telegram's when it has none), what it was made of, its look settings. */
     public static void apply(Theme t) {
+        MonetTheme.userPickedColors(); // a theme the person installs wins over the system colours
         SolegramThemeColors.setAll(false, t.light);
         SolegramThemeColors.setAll(true, t.dark);
         if (t.primary != 0) {

@@ -2427,4 +2427,8 @@
     <string name="SG_FeedRecommendationsInfo">Now and then, between your posts, posts from popular channels on similar topics that you don\'t follow yet</string>
     <string name="SG_FeedShowRecommended">Show similar channels</string>
     <string name="SG_FeedHideRecommended">Hide similar channels</string>
+    <string name="SG_SystemColors">System colours</string>
+    <string name="SG_SystemColorsInfo">Theme in the phone\'s system colours</string>
+    <string name="SG_SystemColorsActive">On: the theme follows the system colours</string>
+    <string name="SG_SystemColorsOn">The theme now uses the system colours</string>
 </resources>

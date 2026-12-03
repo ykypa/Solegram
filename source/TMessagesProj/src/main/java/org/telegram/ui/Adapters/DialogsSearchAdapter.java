@@ -1729,8 +1729,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 view = new TextCell(mContext, 16, false);
                 break;
         }
-        if (viewType == 5) {
-            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, dp(86)));
+        if (viewType == VIEW_TYPE_CATEGORY_LIST) {
+            // Solegram: the hints row (avatars + names) keeps its full height; 13.4 renumbered the view types and the
+            // old "== 5" hit the hashtag cell, so the row wrapped its content and the «Recent» strip covered the names
+            view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, dp(90)));
         } else {
             view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
         }

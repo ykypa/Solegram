@@ -32,6 +32,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
@@ -95,15 +96,24 @@ public class SolegramThemeMockView extends View {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int width = MeasureSpec.getSize(widthMeasureSpec);
         final float available = width - dp(32);
-        scale = Math.min(1.15f, available / dp(PHONE_W));
-        final int height = (int) (dp(TABS_H) + dp(PHONE_H) * scale + dp(20));
+        scale = Math.min(1.15f, available / px(PHONE_W));
+        // the whole phone fits on the screen under the header and the tabs (it was taller than the screen)
+        final float roomHeight = AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(TABS_H + 20 + 40);
+        if (roomHeight > dp(200)) {
+            scale = Math.min(scale, roomHeight / px(PHONE_H));
+        }
+        final int height = (int) Math.ceil(dp(TABS_H) + px(PHONE_H) * scale + dp(20));
         setMeasuredDimension(width, height);
     }
 
     // region drawing helpers
 
+    /**
+     * dp → px exactly (the density itself): dp(1) is rounded UP to whole pixels, so on a screen of 2.625 or 2.75 the
+     * phone was drawn ~14% bigger than the room it is measured for — cut off at the right and the bottom.
+     */
     private float px(float dpValue) {
-        return dp(1) * dpValue;
+        return AndroidUtilities.density * dpValue;
     }
 
     private int color(int key) {
@@ -190,7 +200,7 @@ public class SolegramThemeMockView extends View {
         regionCount = 0;
         drawTabs(canvas);
 
-        final float phoneWidth = dp(PHONE_W) * scale;
+        final float phoneWidth = px(PHONE_W) * scale;
         phoneX = (getWidth() - phoneWidth) / 2f;
         phoneY = dp(TABS_H);
         canvas.save();

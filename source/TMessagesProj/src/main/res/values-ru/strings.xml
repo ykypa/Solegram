@@ -2681,5 +2681,9 @@
     <string name="SG_FeedRecommendationsInfo">Иногда между вашими постами — посты популярных каналов на похожие темы, на которые вы ещё не подписаны</string>
     <string name="SG_FeedShowRecommended">Показывать похожие каналы</string>
     <string name="SG_FeedHideRecommended">Скрыть похожие каналы</string>
+    <string name="SG_SystemColors">Цвета системы</string>
+    <string name="SG_SystemColorsInfo">Тема в цветах системы телефона</string>
+    <string name="SG_SystemColorsActive">Включено: тема следует цветам системы</string>
+    <string name="SG_SystemColorsOn">Тема теперь в цветах системы</string>
     <!-- SOLEGRAM END -->
 </resources>

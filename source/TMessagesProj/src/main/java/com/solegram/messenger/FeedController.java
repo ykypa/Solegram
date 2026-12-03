@@ -114,6 +114,8 @@ public class FeedController {
     public void loadIfStale() {
         if (!loading && System.currentTimeMillis() - loadedAt > FRESH_MS) {
             reload();
+        } else if (!loading && loadedAt != 0) {
+            maybeLoadRecommendations();
         }
     }
 
@@ -456,9 +458,13 @@ public class FeedController {
     private static final int REC_EVERY = 4;
     private static final int REC_CHANNELS = 8;
     private static final int REC_POSTS = 2;
-    private static final int REC_MIN_SUBSCRIBERS = 10000;
-    private static final int REC_MAX_AGE = 4 * 24 * 60 * 60;
+    private static final int REC_MIN_SUBSCRIBERS = 5000;
+    private static final int REC_MAX_AGE = 7 * 24 * 60 * 60;
     private static final long REC_FRESH_MS = 3 * 60 * 60 * 1000L;
+    /** Nothing came (no answer, nothing fit): try again this soon, not in REC_FRESH_MS. */
+    private static final long REC_RETRY_MS = 10 * 60 * 1000L;
+    private static final int REC_SEEDS = 6;
+    private long recWaitingSince;
     private final HashMap<Long, ArrayList<Post>> recommendedByChannel = new HashMap<>();
     private long recsLoadedAt;
     private boolean recsLoading;
@@ -471,7 +477,7 @@ public class FeedController {
     private boolean goodRecommendation(TLRPC.Chat chat, long[] hiddenIds) {
         return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && ChatObject.isNotInChat(chat) && ChatObject.isPublic(chat)
             && !chat.scam && !chat.fake && !chat.restricted && (chat.restriction_reason == null || chat.restriction_reason.isEmpty())
-            && chat.participants_count >= REC_MIN_SUBSCRIBERS && !chat.min
+            && (chat.participants_count >= REC_MIN_SUBSCRIBERS || chat.participants_count == 0 && chat.verified)
             && !SolegramHiddenChats.contains(hiddenIds, -chat.id);
     }
 
@@ -482,7 +488,8 @@ public class FeedController {
             }
             return;
         }
-        if (recsLoading || System.currentTimeMillis() - recsLoadedAt < REC_FRESH_MS && !recommendedByChannel.isEmpty()) {
+        final long since = System.currentTimeMillis() - recsLoadedAt;
+        if (recsLoading || since < (recommendedByChannel.isEmpty() ? REC_RETRY_MS : REC_FRESH_MS)) {
             return;
         }
         recsLoading = true;
@@ -496,7 +503,7 @@ public class FeedController {
             if (chat != null && ChatObject.isPublic(chat)) {
                 seeds.add(chat);
             }
-            if (seeds.size() >= 4) {
+            if (seeds.size() >= REC_SEEDS + 1) {
                 break;
             }
         }
@@ -512,6 +519,9 @@ public class FeedController {
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (gen != recGeneration) {
                     return;
+                }
+                if (error != null) {
+                    FileLog.d("feed recs: " + (seed != null ? seed.id : 0) + " " + error.text);
                 }
                 if (response instanceof TLRPC.messages_Chats) {
                     final ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) response).chats;
@@ -566,9 +576,18 @@ public class FeedController {
             rebuild();
             return;
         }
+        // waits while a message is going out, but not for ever (a message stuck in sending kept the posts away for good)
         if (SendMessagesHelper.getInstance(account).isSendingAnyMessage()) {
-            AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index, fresh), 600);
-            return;
+            final long now = SystemClock.elapsedRealtime();
+            if (recWaitingSince == 0) {
+                recWaitingSince = now;
+            }
+            if (now - recWaitingSince < 8000) {
+                AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index, fresh), 600);
+                return;
+            }
+        } else {
+            recWaitingSince = 0;
         }
         final TLRPC.Chat chat = channels.get(index);
         final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();

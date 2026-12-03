@@ -269,6 +269,7 @@ public class SolegramThemeQuickActivity extends UniversalFragment implements Not
             final float x = loc[0] + createButton.getWidth() / 2f, y = loc[1] + createButton.getHeight() / 2f;
             SolegramThemeReveal.start(getParentActivity(), x, y, accent != null ? accent : 0xFF3390EC, () -> {
                 SolegramThemeGenerator.save(primary, secondary, background, style);
+                com.solegram.messenger.MonetTheme.userPickedColors();
                 SolegramThemeColors.setAll(false, light);
                 SolegramThemeColors.setAll(true, night);
                 Theme.refreshThemeColors(false, true);
@@ -292,6 +293,7 @@ public class SolegramThemeQuickActivity extends UniversalFragment implements Not
                 anchor.getLocationInWindow(loc);
                 SolegramThemeReveal.start(getParentActivity(), loc[0] + anchor.getWidth() / 2f, loc[1] + anchor.getHeight() / 2f,
                     Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4), () -> {
+                        com.solegram.messenger.MonetTheme.userPickedColors();
                         SolegramThemeColors.resetAll(false);
                         SolegramThemeColors.resetAll(true);
                         Theme.refreshThemeColors(false, true);
