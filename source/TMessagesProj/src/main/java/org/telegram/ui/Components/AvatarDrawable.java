@@ -62,6 +62,8 @@ public class AvatarDrawable extends Drawable {
     private float scaleSize = 1f;
     private StringBuilder stringBuilder = new StringBuilder(5);
     private int roundRadius = -1;
+    private android.graphics.Path solegramFormPath;
+    private android.graphics.Matrix solegramFormMatrix;
     /** Solegram: see {@link com.solegram.messenger.SolegramUi#avatarPercent(int)}. */
     public int solegramShape;
 
@@ -660,7 +662,17 @@ public class AvatarDrawable extends Drawable {
             }
             // Solegram: avatar corners apply to letter placeholders too.
             final int solegramPercent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
-            if (roundRadius > 0 || solegramPercent < 100) {
+            final int solegramForm = roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+            if (solegramForm >= 0) {
+                // Solegram: the chosen avatar shape
+                if (solegramFormPath == null) {
+                    solegramFormPath = new android.graphics.Path();
+                    solegramFormMatrix = new android.graphics.Matrix();
+                }
+                AndroidUtilities.rectTmp.set(0, 0, size, size);
+                com.solegram.messenger.SolegramAvatarShape.fill(solegramForm, AndroidUtilities.rectTmp, solegramFormMatrix, solegramFormPath);
+                canvas.drawPath(solegramFormPath, backgroundPaint);
+            } else if (roundRadius > 0 || solegramPercent < 100) {
                 final float r = roundRadius > 0 ? roundRadius * Math.min(100, solegramPercent) / 100f : size / 2.0f * solegramPercent / 100f;
                 AndroidUtilities.rectTmp.set(0, 0, size, size);
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);

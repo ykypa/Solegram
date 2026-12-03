@@ -2674,5 +2674,12 @@
     <string name="SG_UiScale">Размер интерфейса</string>
     <string name="SG_UiScaleDefault">100% — как в системе</string>
     <string name="SG_UiScaleInfo">Меняет размер всего приложения: текста, кнопок, отступов и картинок. Применяется после перезапуска.</string>
+    <string name="SG_AvatarShape">Форма аватарок</string>
+    <string name="SG_AvatarShapeInfo">Аватарки во всём приложении — в выбранной форме. Первая — обычная: круг или скругление по ползунку.</string>
+    <string name="SG_FeedRecommended">Похожий канал</string>
+    <string name="SG_FeedRecommendations">Посты похожих каналов</string>
+    <string name="SG_FeedRecommendationsInfo">Иногда между вашими постами — посты популярных каналов на похожие темы, на которые вы ещё не подписаны</string>
+    <string name="SG_FeedShowRecommended">Показывать похожие каналы</string>
+    <string name="SG_FeedHideRecommended">Скрыть похожие каналы</string>
     <!-- SOLEGRAM END -->
 </resources>

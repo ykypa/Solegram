@@ -136,6 +136,7 @@ public class StoriesUtilities {
         // the strip of stories at the top too: its avatars have the shape of the avatars outside chats
         sgAvatarPercent = isForum ? 100 : com.solegram.messenger.SolegramUi.avatarPercent(params.isDialogStoriesCell ? com.solegram.messenger.SolegramUi.SHAPE_DEFAULT : avatarImage.solegramShape);
         sgAvatarWidth = avatarImage.getImageWidth();
+        sgShapeNow = isForum ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(params.isDialogStoriesCell ? com.solegram.messenger.SolegramUi.SHAPE_DEFAULT : avatarImage.solegramShape);
         if (params.drawHiddenStoriesAsSegments) {
             hasStories = storiesController.hasHiddenStories();
         }
@@ -680,6 +681,30 @@ public class StoriesUtilities {
         return sgAvatarWidth / 2f * sgAvatarPercent / 100f + grow;
     }
 
+    /** The avatar's chosen shape (-1: none), for a ring along it. */
+    private static int sgShapeNow = -1;
+    private static final Path sgShapeRing = new Path();
+    private static final android.graphics.Matrix sgShapeMatrix = new android.graphics.Matrix();
+
+    /** A segment of a ring along the avatar's shape between two angles (the whole ring when they span 360°). */
+    static void sgDrawShapeSegment(Canvas canvas, RectF rect, Paint paint, float startAngle, float endAngle) {
+        com.solegram.messenger.SolegramAvatarShape.fill(sgShapeNow, rect, sgShapeMatrix, sgShapeRing);
+        if (endAngle - startAngle >= 359.5f) {
+            canvas.drawPath(sgShapeRing, paint);
+            return;
+        }
+        final float cx = rect.centerX(), cy = rect.centerY(), big = Math.max(rect.width(), rect.height());
+        sgWedgeOval.set(cx - big, cy - big, cx + big, cy + big);
+        sgWedge.rewind();
+        sgWedge.moveTo(cx, cy);
+        sgWedge.arcTo(sgWedgeOval, startAngle, endAngle - startAngle, false);
+        sgWedge.close();
+        canvas.save();
+        canvas.clipPath(sgWedge);
+        canvas.drawPath(sgShapeRing, paint);
+        canvas.restore();
+    }
+
     private static final Path sgWedge = new Path();
     private static final RectF sgWedgeOval = new RectF();
 
@@ -706,6 +731,10 @@ public class StoriesUtilities {
             forumRect.set(rectTmp);
             forumRect.inset(dp(0.5f), dp(0.5f));
             canvas.drawRoundRect(forumRect, dp(18), dp(18), paint);
+            return;
+        }
+        if (sgShapeNow >= 0) {
+            sgDrawShapeSegment(canvas, rectTmp, paint, params.progressToArc / 2f, params.progressToArc == 0 ? 360 : 360 - params.progressToArc / 2f);
             return;
         }
         final float sgR = sgRingRadius(rectTmp);
@@ -750,6 +779,10 @@ public class StoriesUtilities {
             forumRoundRectPathMeasure.getSegment(length * percentFrom, length * percentTo, forumSegmentPath, true);
             forumSegmentPath.rLineTo(0, 0);
             canvas.drawPath(forumSegmentPath, paint);
+            return;
+        }
+        if (sgShapeNow >= 0) {
+            sgDrawShapeSegment(canvas, rectTmp, paint, startAngle, endAngle);
             return;
         }
         final float sgR = sgRingRadius(rectTmp);

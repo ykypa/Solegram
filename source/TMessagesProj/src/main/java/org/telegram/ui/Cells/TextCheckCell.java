@@ -313,6 +313,27 @@ public class TextCheckCell extends FrameLayout {
             animatedColorBackground = 0;
             super.setBackgroundColor(color);
         }
+        solegramFitText(color);
+    }
+
+    /**
+     * Solegram: on a coloured background (the big «on/off» switch rows) the text keeps its theme colour only when it
+     * reads on that background; otherwise (a generated theme can make both white) it turns dark or light by the
+     * background's brightness.
+     */
+    private void solegramFitText(int background) {
+        if (textView == null || !(textView.getTag() instanceof Integer) || Color.alpha(background) < 0x40) {
+            return;
+        }
+        final int bg = background | 0xFF000000;
+        final int themed = Theme.getColor((Integer) textView.getTag(), resourcesProvider) | 0xFF000000;
+        int text = themed;
+        if (androidx.core.graphics.ColorUtils.calculateContrast(themed, bg) < 3.0) {
+            text = androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.45 ? 0xFF1B1B1D : 0xFFFFFFFF;
+        }
+        if (textView.getCurrentTextColor() != text) {
+            textView.setTextColor(text);
+        }
     }
 
     public void setBackgroundColorAnimated(boolean checked, int color) {
@@ -328,6 +349,7 @@ public class TextCheckCell extends FrameLayout {
         }
         checkBox.setOverrideColor(checked ? 1 : 2);
         animatedColorBackground = color;
+        solegramFitText(color);
         animationPaint.setColor(animatedColorBackground);
         animationProgress = 0.0f;
         animator = ObjectAnimator.ofFloat(this, ANIMATION_PROGRESS, 0.0f, 1.0f);
@@ -367,6 +389,7 @@ public class TextCheckCell extends FrameLayout {
         setBackgroundColor(color);
         checkBox.setOverrideColor(1);
         animatedColorBackground = color;
+        solegramFitText(color);
         animator = ObjectAnimator.ofFloat(this, ANIMATION_PROGRESS, 1, 0).setDuration(240);
         animator.addListener(new AnimatorListenerAdapter() {
             @Override

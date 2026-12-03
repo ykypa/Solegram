@@ -307,6 +307,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_FEED_TAB = 414;
     private static final int ID_CONTACTS_SWIPE = 415;
     private static final int ID_FEED_SKIP_MUTED = 416;
+    private static final int ID_FEED_RECOMMENDED = 4482;
     private static final int ID_OPEN_FEED = 417;
     private static final int ID_ADD_ACCOUNT = 418;
 
@@ -514,14 +515,33 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     private void fillAppearance(ArrayList<UItem> items) {
         pageHeader(items, R.raw.utyan_draw, null, R.string.SG_HdrAppearance);
-        items.add(UItem.asHeader(getString(R.string.SG_AvatarCorners)));
-        items.add(UItem.asIntSlideView(1, 0, SolegramConfig.avatarCorners, 100,
-            v -> v == 100 ? getString(R.string.SG_AvatarCircle) : v == 0 ? getString(R.string.SG_AvatarSquare) : v + "%",
-            v -> {
-                SolegramConfig.putInt("avatarCorners", v);
+        // the avatar's shape: a row of the own avatar in every shape; the corners slider only for the usual one
+        items.add(UItem.asHeader(getString(R.string.SG_AvatarShape)));
+        if (avatarShapePicker == null) {
+            avatarShapePicker = new SolegramAvatarShapePicker(getContext(), currentAccount, shape -> {
+                SolegramConfig.putInt("avatarShape", shape);
                 AndroidUtilities.runOnUIThread(SolegramSettingsActivity::redrawEverything);
-            }));
-        items.add(UItem.asShadow(getString(R.string.SG_AvatarCornersInfo)));
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            });
+        }
+        items.add(UItem.asCustom(avatarShapePicker));
+        if (SolegramConfig.avatarShape < 0) {
+            items.add(UItem.asHeader(getString(R.string.SG_AvatarCorners)));
+            items.add(UItem.asIntSlideView(1, 0, SolegramConfig.avatarCorners, 100,
+                v -> v == 100 ? getString(R.string.SG_AvatarCircle) : v == 0 ? getString(R.string.SG_AvatarSquare) : v + "%",
+                v -> {
+                    SolegramConfig.putInt("avatarCorners", v);
+                    AndroidUtilities.runOnUIThread(SolegramSettingsActivity::redrawEverything);
+                    if (avatarShapePicker != null) {
+                        avatarShapePicker.refresh();
+                    }
+                }));
+            items.add(UItem.asShadow(getString(R.string.SG_AvatarCornersInfo)));
+        } else {
+            items.add(UItem.asShadow(getString(R.string.SG_AvatarShapeInfo)));
+        }
 
         uiScaleRows(items);
 
@@ -745,6 +765,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     // region Interface size
 
+    private SolegramAvatarShapePicker avatarShapePicker;
     private SolegramFontPreview uiScalePreview;
 
     /** «Размер интерфейса»: a preview of the chosen size (two messages) and a slider in 5% steps; applied on restart. */
@@ -1145,6 +1166,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_MONO_AVATARS_LETTERS, R.string.SG_MonoAvatars, -1},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_APPEARANCE, ID_UI_SCALE, R.string.SG_UiScale, -1},
+        {PAGE_APPEARANCE, 0, R.string.SG_AvatarShape, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
         {PAGE_PREMIUM, ID_NAME_EFFECT, R.string.SG_NameEffect, -1},
@@ -2188,6 +2210,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asButtonCheck(ID_FEED_TAB, getString(R.string.SG_FeedTab), getString(R.string.SG_FeedTabInfo)).setChecked(SolegramConfig.feedInsteadOfContacts));
         items.add(UItem.asButtonCheck(ID_CONTACTS_SWIPE, getString(R.string.SG_ContactsSwipe), getString(R.string.SG_ContactsSwipeInfo)).setChecked(SolegramConfig.contactsSwipe));
         items.add(UItem.asCheck(ID_FEED_SKIP_MUTED, getString(R.string.SG_FeedSkipMuted)).setChecked(SolegramConfig.feedSkipMuted));
+        items.add(UItem.asButtonCheck(ID_FEED_RECOMMENDED, getString(R.string.SG_FeedRecommendations), getString(R.string.SG_FeedRecommendationsInfo)).setChecked(SolegramConfig.feedRecommendations));
         items.add(tile(UItem.asButton(ID_OPEN_FEED, R.drawable.msg_channel, getString(R.string.SG_OpenFeed)), TILE_BLUE));
         items.add(UItem.asShadow(getString(R.string.SG_FeedInfo)));
 
@@ -2988,6 +3011,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_CONTACTS_SWIPE:
                 toggleCheck(view, "contactsSwipe");
                 return;
+            case ID_FEED_RECOMMENDED:
+                toggleCheck(view, "feedRecommendations");
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> com.solegram.messenger.FeedController.getInstance(currentAccount).onRecommendationsSwitched());
+                break;
             case ID_FEED_SKIP_MUTED:
                 toggleCheck(view, "feedSkipMuted");
                 com.solegram.messenger.FeedController.getInstance(currentAccount).reload();

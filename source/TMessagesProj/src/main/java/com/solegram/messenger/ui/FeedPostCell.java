@@ -223,7 +223,7 @@ public class FeedPostCell extends View {
         final int headerTextWidth = inner - dp(40 + 10);
         final CharSequence name = TextUtils.ellipsize(post.channel != null ? post.channel.title : "", namePaint, headerTextWidth, TextUtils.TruncateAt.END);
         nameLayout = new StaticLayout(name, namePaint, Math.max(1, headerTextWidth), Layout.Alignment.ALIGN_NORMAL, 1f, 0, false);
-        timeLayout = new StaticLayout(LocaleController.formatDateAudio(post.date, true), timePaint, Math.max(1, headerTextWidth), Layout.Alignment.ALIGN_NORMAL, 1f, 0, false);
+        timeLayout = new StaticLayout(post.recommended ? LocaleController.getString(R.string.SG_FeedRecommended) + " · " + LocaleController.formatDateAudio(post.date, true) : LocaleController.formatDateAudio(post.date, true), timePaint, Math.max(1, headerTextWidth), Layout.Alignment.ALIGN_NORMAL, 1f, 0, false);
 
         float y = dp(12) + pad + dp(40) + dp(10);
         textLayout = null;

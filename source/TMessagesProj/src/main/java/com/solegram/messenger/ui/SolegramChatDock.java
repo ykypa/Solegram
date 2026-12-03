@@ -820,6 +820,9 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
             return dialog != null && (dialog.unread_count > 0 || dialog.unread_mark);
         }
 
+        private final android.graphics.Path sgFormPath = new android.graphics.Path();
+        private final android.graphics.Matrix sgFormMatrix = new android.graphics.Matrix();
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
@@ -830,7 +833,13 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
                 final float inset = dp(1);
                 AndroidUtilities.rectTmp.set(inset, inset, getWidth() - inset, getHeight() - inset);
                 final float r = Math.max(0, radius - inset);
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, ringPaint);
+                final int form = com.solegram.messenger.SolegramAvatarShape.forContext(SolegramUi.SHAPE_DEFAULT);
+                if (form >= 0) {
+                    com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, sgFormMatrix, sgFormPath);
+                    canvas.drawPath(sgFormPath, ringPaint);
+                } else {
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, ringPaint);
+                }
             }
             if (unread()) {
                 final float r = dp(5.5f);

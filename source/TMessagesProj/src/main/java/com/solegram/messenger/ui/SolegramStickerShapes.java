@@ -160,6 +160,28 @@ public final class SolegramStickerShapes {
 
     // endregion
 
+    /** Shapes offered for avatars: every shape but the plain rounded square and circle (the corners slider makes those). */
+    public static int[] avatarChoices() {
+        final int[] out = new int[ORDER.length - 2];
+        int k = 0;
+        for (int shape : ORDER) {
+            if (shape != ROUNDED && shape != CIRCLE) {
+                out[k++] = shape;
+            }
+        }
+        return out;
+    }
+
+    /** Whether {@code shape} is one this class draws (a saved id from an older or newer version may not be). */
+    public static boolean known(int shape) {
+        for (int s : ORDER) {
+            if (s == shape) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The shape of the sticker being made now. */
     public static int current = ROUNDED;
 

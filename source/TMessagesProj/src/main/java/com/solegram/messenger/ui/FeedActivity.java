@@ -69,6 +69,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private static final int MENU_REFRESH = 1;
     private static final int MENU_SKIP_MUTED = 2;
     private static final int MENU_CONTACTS = 3;
+    private static final int MENU_RECOMMENDED = 4;
 
     private final int ADDITIONAL_LIST_HEIGHT_DP = Build.VERSION.SDK_INT >= 31 ? 48 : 0;
 
@@ -82,6 +83,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private RadialProgressView progressView;
     private TextView emptyText;
     private org.telegram.ui.ActionBar.ActionBarMenuSubItem skipMutedItem;
+    private org.telegram.ui.ActionBar.ActionBarMenuSubItem recommendedItem;
     private ActionBarMenuItem refreshItem;
 
     private int navigationBarHeight;
@@ -191,6 +193,10 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     SolegramConfig.putBoolean("feedSkipMuted", !SolegramConfig.feedSkipMuted);
                     updateSkipMutedText();
                     FeedController.getInstance(currentAccount).reload();
+                } else if (id == MENU_RECOMMENDED) {
+                    SolegramConfig.putBoolean("feedRecommendations", !SolegramConfig.feedRecommendations);
+                    updateSkipMutedText();
+                    FeedController.getInstance(currentAccount).onRecommendationsSwitched();
                 } else if (id == MENU_CONTACTS) {
                     openContacts(FeedActivity.this);
                 }
@@ -202,6 +208,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         final ActionBarMenuItem other = menu.addItem(0, R.drawable.ic_ab_other);
         other.addSubItem(MENU_CONTACTS, R.drawable.msg_contacts, getString(R.string.Contacts));
         skipMutedItem = other.addSubItem(MENU_SKIP_MUTED, R.drawable.msg_mute, "");
+        recommendedItem = other.addSubItem(MENU_RECOMMENDED, R.drawable.msg_channel, "");
         updateSkipMutedText();
 
         fragmentView = contentView = new SizeNotifierFrameLayout(context) {
@@ -343,6 +350,9 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private void updateSkipMutedText() {
         if (skipMutedItem != null) {
             skipMutedItem.setText(getString(SolegramConfig.feedSkipMuted ? R.string.SG_FeedShowMuted : R.string.SG_FeedHideMuted));
+        }
+        if (recommendedItem != null) {
+            recommendedItem.setText(getString(SolegramConfig.feedRecommendations ? R.string.SG_FeedHideRecommended : R.string.SG_FeedShowRecommended));
         }
     }
 

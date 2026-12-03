@@ -917,6 +917,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final FrameLayout avatarContainer = new FrameLayout(getContext()) {
             private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path sgFormPath = new android.graphics.Path();
+            private final android.graphics.Matrix sgFormMatrix = new android.graphics.Matrix();
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 if (selected) {
@@ -927,7 +929,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     final float half = dp(16);
                     final float r = half * com.solegram.messenger.SolegramUi.avatarPercent(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT) / 100f;
                     final float cx = getWidth() / 2.0f, cy = getHeight() / 2.0f;
-                    canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, selectedPaint);
+                    final int form = com.solegram.messenger.SolegramAvatarShape.forContext(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT);
+                    if (form >= 0) {
+                        AndroidUtilities.rectTmp.set(cx - half, cy - half, cx + half, cy + half);
+                        com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, sgFormMatrix, sgFormPath);
+                        canvas.drawPath(sgFormPath, selectedPaint);
+                    } else {
+                        canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, selectedPaint);
+                    }
                 }
                 super.dispatchDraw(canvas);
             }

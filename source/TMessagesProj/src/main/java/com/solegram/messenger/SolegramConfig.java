@@ -27,6 +27,8 @@ public class SolegramConfig {
     // region Appearance
     /** Avatar roundness in percent: 100 = circle, 0 = square. */
     public static int avatarCorners = 100;
+    /** Avatar shape (a {@link com.solegram.messenger.ui.SolegramStickerShapes} id), or -1: the corners slider decides. */
+    public static int avatarShape = -1;
     public static boolean useSystemFont;
     /** The app's font: "" = bundled Roboto, "system" = device font, "custom" = the user's chosen/loaded font. */
     public static String appFont = "";
@@ -319,6 +321,8 @@ public class SolegramConfig {
     /** Swipe right on the first chat folder opens Contacts. */
     public static boolean contactsSwipe = true;
     public static boolean feedSkipMuted;
+    /** Posts from channels similar to the followed ones, now and then between the followed posts. */
+    public static boolean feedRecommendations = true;
     /** Chat translation (the banner in foreign chats) without Premium, through Google Translate. */
     public static boolean freeTranslate = true;
     /** Chats in other languages open already translated. */
@@ -471,6 +475,7 @@ public class SolegramConfig {
         version++;
         SharedPreferences p = prefs();
         avatarCorners = clamp(p.getInt("avatarCorners", 100), 0, 100);
+        avatarShape = p.getInt("avatarShape", -1);
         useSystemFont = p.getBoolean("useSystemFont", false);
         appFont = p.getString("appFont", useSystemFont && !p.contains("appFont") ? "system" : "");
         if ("custom".equals(appFont) && !p.contains("appFontId")) {
@@ -679,6 +684,7 @@ public class SolegramConfig {
         feedInsteadOfContacts = p.getBoolean("feedInsteadOfContacts", true);
         contactsSwipe = p.getBoolean("contactsSwipe", true);
         feedSkipMuted = p.getBoolean("feedSkipMuted", false);
+        feedRecommendations = p.getBoolean("feedRecommendations", true);
         freeTranslate = p.getBoolean("freeTranslate", true);
         autoTranslate = p.getBoolean("autoTranslate", false);
 

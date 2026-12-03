@@ -332,7 +332,31 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private int solegramRadiusSource = -1;
     private int solegramRadiusPercent = -1;
 
+    /** Solegram: the avatar shape for this frame's drawing (-1 = the rounded rect / circle). */
+    private int solegramShapeNow = -1;
+    private final Path solegramShapePath = new Path();
+    private final Matrix solegramShapeMatrix = new Matrix();
+    private final RectF solegramShapeRect = new RectF();
+    private int solegramShapeBuilt = -1;
+
+    /** The avatar's shape outline for {@code r} (rebuilt only when the shape or the rect change), or null. */
+    private Path solegramShapePath(RectF r) {
+        if (solegramShapeNow < 0) {
+            return null;
+        }
+        if (solegramShapeBuilt != solegramShapeNow || !solegramShapeRect.equals(r)) {
+            com.solegram.messenger.SolegramAvatarShape.fill(solegramShapeNow, r, solegramShapeMatrix, solegramShapePath);
+            solegramShapeRect.set(r);
+            solegramShapeBuilt = solegramShapeNow;
+        }
+        return solegramShapePath;
+    }
+
     private int[] solegramAdjustRadius(int[] r) {
+        solegramShapeNow = -1;
+        if (solegramAvatar && r != null && r[0] > 0 && r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
+            solegramShapeNow = com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+        }
         final int percent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
         if (!solegramAvatar || r == null || percent >= 100) {
             return r;
@@ -1435,7 +1459,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         roundPaint.setAlpha(alpha);
                         roundRect.set(drawRegion);
 
-                        if (isRoundRect && useRoundRadius) {
+                        // Solegram: an avatar in its chosen shape (not on a background thread: the outline is shared)
+                        final Path sgShape = backgroundThreadDrawHolder == null ? solegramShapePath(roundRect) : null;
+                        if (sgShape != null) {
+                            if (canvas != null) {
+                                canvas.drawPath(sgShape, roundPaint);
+                            }
+                        } else if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
                                     if (roundRadius[0] == 0) {
@@ -1545,7 +1575,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
                         roundPaint.setAlpha(alpha);
 
-                        if (isRoundRect && useRoundRadius) {
+                        // Solegram: an avatar in its chosen shape (not on a background thread: the outline is shared)
+                        final Path sgShape = backgroundThreadDrawHolder == null ? solegramShapePath(roundRect) : null;
+                        if (sgShape != null) {
+                            if (canvas != null) {
+                                canvas.drawPath(sgShape, roundPaint);
+                            }
+                        } else if (isRoundRect && useRoundRadius) {
                             try {
                                 if (canvas != null) {
                                     if (roundRadius[0] == 0) {

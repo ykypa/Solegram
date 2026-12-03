@@ -2420,4 +2420,11 @@
     <string name="SG_UiScale">Interface size</string>
     <string name="SG_UiScaleDefault">100% — system size</string>
     <string name="SG_UiScaleInfo">Changes the size of the whole app: text, buttons, spacing and pictures. Applied after a restart.</string>
+    <string name="SG_AvatarShape">Avatar shape</string>
+    <string name="SG_AvatarShapeInfo">Avatars all over the app take the chosen shape. The first one is the usual: a circle or the corners you set.</string>
+    <string name="SG_FeedRecommended">Similar channel</string>
+    <string name="SG_FeedRecommendations">Posts from similar channels</string>
+    <string name="SG_FeedRecommendationsInfo">Now and then, between your posts, posts from popular channels on similar topics that you don\'t follow yet</string>
+    <string name="SG_FeedShowRecommended">Show similar channels</string>
+    <string name="SG_FeedHideRecommended">Hide similar channels</string>
 </resources>

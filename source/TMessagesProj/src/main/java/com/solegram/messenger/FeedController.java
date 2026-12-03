@@ -51,6 +51,8 @@ public class FeedController {
         /** AI summary of the text (Solegram summarizer), shown instead of the original while showSummary. */
         public String summaryText, summarySource;
         public boolean showSummary, summarizing;
+        /** From a channel the user doesn't follow: Telegram's «similar channels» to the followed ones. */
+        public boolean recommended;
     }
 
     private static final int CHANNELS_LIMIT = 60;
@@ -288,6 +290,7 @@ public class FeedController {
 
     private void finish() {
         loading = false;
+        maybeLoadRecommendations();
         loadedAt = System.currentTimeMillis();
         // channels that are no longer followed (or now hidden) leave the feed
         byChannel.keySet().retainAll(requestedChannels);
@@ -399,7 +402,7 @@ public class FeedController {
         }
     }
 
-    /** Merges all loaded channels into one list, newest first. */
+    /** Merges all loaded channels into one list, newest first; recommended posts go in between, one every few. */
     private void rebuild() {
         final ArrayList<Post> result = new ArrayList<>();
         final java.util.HashSet<String> hiddenKeys = hidden();
@@ -411,10 +414,210 @@ public class FeedController {
             }
         }
         Collections.sort(result, (a, b) -> Integer.compare(b.date, a.date));
+        final ArrayList<Post> recs = new ArrayList<>();
+        if (SolegramConfig.feedRecommendations) {
+            for (ArrayList<Post> list : recommendedByChannel.values()) {
+                for (Post p : list) {
+                    if (p.key == null || !hiddenKeys.contains(p.key)) {
+                        recs.add(p);
+                    }
+                }
+            }
+            Collections.sort(recs, (a, b) -> Integer.compare(b.date, a.date));
+        }
         posts.clear();
-        posts.addAll(result);
+        if (recs.isEmpty()) {
+            posts.addAll(result);
+        } else {
+            // one recommended post after every REC_EVERY followed ones (two channels in a row never repeat)
+            int r = 0;
+            long lastRecChannel = 0;
+            for (int i = 0; i < result.size(); i++) {
+                posts.add(result.get(i));
+                if ((i + 1) % REC_EVERY == 0 && r < recs.size()) {
+                    int pick = r;
+                    while (pick < recs.size() - 1 && recs.get(pick).channelId == lastRecChannel) {
+                        pick++;
+                    }
+                    final Post rec = recs.remove(pick);
+                    lastRecChannel = rec.channelId;
+                    posts.add(rec);
+                }
+            }
+            if (result.size() < REC_EVERY) {
+                posts.addAll(recs); // few followed channels: the recommendations follow them
+            }
+        }
         notifyChanged();
     }
+
+    // region Recommended posts: channels similar to the followed ones (Telegram's own «similar channels»)
+
+    private static final int REC_EVERY = 4;
+    private static final int REC_CHANNELS = 8;
+    private static final int REC_POSTS = 2;
+    private static final int REC_MIN_SUBSCRIBERS = 10000;
+    private static final int REC_MAX_AGE = 4 * 24 * 60 * 60;
+    private static final long REC_FRESH_MS = 3 * 60 * 60 * 1000L;
+    private final HashMap<Long, ArrayList<Post>> recommendedByChannel = new HashMap<>();
+    private long recsLoadedAt;
+    private boolean recsLoading;
+    private int recGeneration;
+
+    /**
+     * Only well-known, public, unrestricted channels: at least REC_MIN_SUBSCRIBERS, not marked scam or fake, no
+     * restriction (Telegram marks adult and banned content with one), not followed and not hidden.
+     */
+    private boolean goodRecommendation(TLRPC.Chat chat, long[] hiddenIds) {
+        return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && ChatObject.isNotInChat(chat) && ChatObject.isPublic(chat)
+            && !chat.scam && !chat.fake && !chat.restricted && (chat.restriction_reason == null || chat.restriction_reason.isEmpty())
+            && chat.participants_count >= REC_MIN_SUBSCRIBERS && !chat.min
+            && !SolegramHiddenChats.contains(hiddenIds, -chat.id);
+    }
+
+    private void maybeLoadRecommendations() {
+        if (!SolegramConfig.feedRecommendations) {
+            if (!recommendedByChannel.isEmpty()) {
+                recommendedByChannel.clear();
+            }
+            return;
+        }
+        if (recsLoading || System.currentTimeMillis() - recsLoadedAt < REC_FRESH_MS && !recommendedByChannel.isEmpty()) {
+            return;
+        }
+        recsLoading = true;
+        final int gen = ++recGeneration;
+        // the general list for this account + the lists of the three most active followed channels
+        final ArrayList<TLRPC.Chat> seeds = new ArrayList<>();
+        seeds.add(null);
+        final MessagesController mc = MessagesController.getInstance(account);
+        for (TLRPC.Dialog d : channelDialogs()) {
+            final TLRPC.Chat chat = mc.getChat(-d.id);
+            if (chat != null && ChatObject.isPublic(chat)) {
+                seeds.add(chat);
+            }
+            if (seeds.size() >= 4) {
+                break;
+            }
+        }
+        final HashMap<Long, Integer> votes = new HashMap<>();
+        final HashMap<Long, TLRPC.Chat> found = new HashMap<>();
+        final int[] left = {seeds.size()};
+        for (TLRPC.Chat seed : seeds) {
+            final TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
+            if (seed != null) {
+                req.flags |= 1;
+                req.channel = MessagesController.getInputChannel(seed);
+            }
+            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (gen != recGeneration) {
+                    return;
+                }
+                if (response instanceof TLRPC.messages_Chats) {
+                    final ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) response).chats;
+                    MessagesController.getInstance(account).putChats(chats, false);
+                    for (TLRPC.Chat chat : chats) {
+                        found.put(chat.id, chat);
+                        votes.put(chat.id, (votes.containsKey(chat.id) ? votes.get(chat.id) : 0) + 1);
+                    }
+                }
+                if (--left[0] == 0) {
+                    pickRecommended(gen, found, votes);
+                }
+            }));
+        }
+    }
+
+    private void pickRecommended(int gen, HashMap<Long, TLRPC.Chat> found, HashMap<Long, Integer> votes) {
+        final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
+        final ArrayList<TLRPC.Chat> picked = new ArrayList<>();
+        for (TLRPC.Chat chat : found.values()) {
+            if (goodRecommendation(chat, hiddenIds)) {
+                picked.add(chat);
+            }
+        }
+        // named by more followed channels first, then the bigger ones
+        Collections.sort(picked, (a, b) -> {
+            final int va = votes.containsKey(a.id) ? votes.get(a.id) : 0, vb = votes.containsKey(b.id) ? votes.get(b.id) : 0;
+            return va != vb ? Integer.compare(vb, va) : Integer.compare(b.participants_count, a.participants_count);
+        });
+        while (picked.size() > REC_CHANNELS) {
+            picked.remove(picked.size() - 1);
+        }
+        if (picked.isEmpty()) {
+            recsLoading = false;
+            recsLoadedAt = System.currentTimeMillis();
+            return;
+        }
+        final HashMap<Long, ArrayList<Post>> fresh = new HashMap<>();
+        requestRecommended(gen, picked, 0, fresh);
+    }
+
+    /** The picked channels' last posts, one channel after another (a light load next to the followed ones). */
+    private void requestRecommended(int gen, ArrayList<TLRPC.Chat> channels, int index, HashMap<Long, ArrayList<Post>> fresh) {
+        if (gen != recGeneration) {
+            return;
+        }
+        if (index >= channels.size()) {
+            recsLoading = false;
+            recsLoadedAt = System.currentTimeMillis();
+            recommendedByChannel.clear();
+            recommendedByChannel.putAll(fresh);
+            rebuild();
+            return;
+        }
+        if (SendMessagesHelper.getInstance(account).isSendingAnyMessage()) {
+            AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index, fresh), 600);
+            return;
+        }
+        final TLRPC.Chat chat = channels.get(index);
+        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        req.peer = MessagesController.getInputPeer(chat);
+        req.limit = 6;
+        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (gen != recGeneration) {
+                return;
+            }
+            if (response instanceof TLRPC.messages_Messages) {
+                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                MessagesController.getInstance(account).putUsers(res.users, false);
+                MessagesController.getInstance(account).putChats(res.chats, false);
+                final int now = ConnectionsManager.getInstance(account).getCurrentTime();
+                final ArrayList<TLRPC.Message> list = new ArrayList<>();
+                for (TLRPC.Message m : res.messages) {
+                    if (m instanceof TLRPC.TL_message && now - m.date < REC_MAX_AGE) {
+                        list.add(m);
+                    }
+                }
+                final ArrayList<Post> posts = buildChannelPosts(chat, list);
+                while (posts.size() > REC_POSTS) {
+                    posts.remove(posts.size() - 1);
+                }
+                for (Post p : posts) {
+                    p.recommended = true;
+                }
+                if (!posts.isEmpty()) {
+                    fresh.put(chat.id, posts);
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index + 1, fresh), 250);
+        }));
+    }
+
+    /** The setting was switched: show or drop the recommendations at once. */
+    public void onRecommendationsSwitched() {
+        if (!SolegramConfig.feedRecommendations) {
+            recGeneration++;
+            recsLoading = false;
+            recommendedByChannel.clear();
+            rebuild();
+        } else {
+            recsLoadedAt = 0;
+            maybeLoadRecommendations();
+        }
+    }
+
+    // endregion
 
     private void notifyChanged() {
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.solegramFeedUpdated);
