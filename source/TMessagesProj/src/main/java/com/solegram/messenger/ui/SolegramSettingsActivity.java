@@ -164,7 +164,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_HIDE_STORIES = 103;
     private static final int ID_HIDE_EMOJI_STATUS = 104;
     private static final int ID_HIDE_PHONE = 105;
-    private static final int ID_MONET = 106;
     private static final int ID_THEMES = 107;
     private static final int ID_APP_ICON = 108;
     private static final int ID_TEXTURED_GLASS = 109;
@@ -185,7 +184,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     // glass
     private static final int ID_GLASS_TINT = 120;
     private static final int ID_GLASS_SHADOW = 121;
-    private static final int ID_GLASS_BUBBLES = 4483;
     private static final int ID_GLASS_VIBRANCY = 122;
     private static final int ID_GLASS_RESTART = 123;
     private static final int ID_GLASS_MENUS = 129;
@@ -548,9 +546,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
         items.add(UItem.asHeader(getString(R.string.SG_Interface)));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
-        if (Build.VERSION.SDK_INT >= 31) {
-            items.add(UItem.asButtonCheck(ID_MONET, getString(R.string.SG_Monet), getString(R.string.SG_MonetInfo)).setChecked(SolegramConfig.monetAccent));
-        }
         items.add(tile(UItem.asButton(ID_THEMES, R.drawable.msg_theme, getString(R.string.SG_ThemesAndIcons)), TILE_BLUE));
         items.add(UItem.asShadow(null));
 
@@ -748,7 +743,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             items.add(UItem.asButtonCheck(ID_FROSTED_HEADERS, getString(R.string.SG_FrostedHeaders), getString(R.string.SG_FrostedHeadersInfo)).setChecked(SolegramConfig.frostedHeaders));
             items.add(UItem.asButtonCheck(ID_GLASS_MENUS, getString(R.string.SG_GlassMenus), getString(R.string.SG_GlassMenusInfo)).setChecked(SolegramConfig.glassMenus));
             items.add(UItem.asButtonCheck(ID_GLASS_CALL, getString(R.string.SG_GlassCallScreen), getString(R.string.SG_GlassCallScreenInfo)).setChecked(SolegramConfig.glassCallScreen));
-            items.add(UItem.asButtonCheck(ID_GLASS_BUBBLES, getString(R.string.SG_GlassBubbles), getString(R.string.SG_GlassBubblesInfo)).setChecked(SolegramConfig.glassBubbles));
             items.add(UItem.asShadow(getString(windowBlur ? R.string.SG_GlassElsewhereInfo : R.string.SG_GlassElsewhereUnavailable)));
 
             items.add(UItem.asHeader(getString(R.string.SG_GlassTint)));
@@ -2852,10 +2846,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 }
                 redrawEverything();
                 return;
-            case ID_GLASS_BUBBLES:
-                toggleCheck(view, "glassBubbles");
-                redrawEverything();
-                return;
             case ID_GLASS_SHADOW:
                 toggleCheck(view, "glassShadow");
                 if (glassPreview != null) {
@@ -2903,10 +2893,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_CENTER_TITLE:
                 toggleCheck(view, "centerTitle");
                 restartBulletin();
-                return;
-            case ID_MONET:
-                toggleCheck(view, "monetAccent");
-                MonetTheme.apply(getParentActivity());
                 return;
             case ID_THEMES:
                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));

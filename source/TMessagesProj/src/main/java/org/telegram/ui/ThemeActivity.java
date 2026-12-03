@@ -1617,12 +1617,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == scheduleUpdateLocationRow) {
                 updateSunTime(null, true);
             } else if (position == sgSystemColorsRow) {
-                // Solegram: the whole theme in the phone's own colours (and following them)
-                com.solegram.messenger.MonetTheme.enable(getParentActivity());
-                if (listAdapter != null) {
-                    listAdapter.notifyItemChanged(sgSystemColorsRow);
+                // Solegram: the whole theme in the phone's own colours (and following them), on or off
+                final boolean on = !com.solegram.messenger.SolegramConfig.monetAccent;
+                if (on) {
+                    com.solegram.messenger.MonetTheme.enable(getParentActivity());
+                } else {
+                    com.solegram.messenger.MonetTheme.disable(getParentActivity());
                 }
-                org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_SystemColorsOn)).show();
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(on);
+                }
+                if (on) {
+                    org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_SystemColorsOn)).show();
+                }
             } else if (position == createNewThemeRow) {
                 createNewTheme();
             } else if (position == editThemeRow) {
@@ -2767,6 +2774,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == sendByEnterRow) {
                         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
                         textCheckCell.setTextAndCheck(getString("SendByEnter", R.string.SendByEnter), preferences.getBoolean("send_by_enter", false), true);
+                    } else if (position == sgSystemColorsRow) {
+                        textCheckCell.setTextAndValueAndCheck(getString(R.string.SG_SystemColors), getString(R.string.SG_SystemColorsInfo), com.solegram.messenger.SolegramConfig.monetAccent, true, true);
                     } else if (position == raiseToSpeakRow) {
                         textCheckCell.setTextAndValueAndCheck(getString("RaiseToSpeak", R.string.RaiseToSpeak), getString("RaiseToSpeakInfo", R.string.RaiseToSpeakInfo), SharedConfig.raiseToSpeak, true, true);
                     } else if (position == raiseToListenRow) {
@@ -2837,10 +2846,6 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, changeUserColor >= 0);
-                    } else if (position == sgSystemColorsRow) {
-                        cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
-                        cell.setTextAndIcon(getString(R.string.SG_SystemColors), R.drawable.msg_colors, true);
-                        cell.setSubtitle(getString(com.solegram.messenger.SolegramConfig.monetAccent ? R.string.SG_SystemColorsActive : R.string.SG_SystemColorsInfo));
                     } else if (position == editThemeRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
@@ -2934,7 +2939,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_HEADER;
             } else if (position == automaticBrightnessRow) {
                 return TYPE_BRIGHTNESS;
-            } else if (position == scheduleLocationRow || position == sendByEnterRow ||
+            } else if (position == scheduleLocationRow || position == sendByEnterRow || position == sgSystemColorsRow ||
                     position == raiseToSpeakRow || position == raiseToListenRow || position == pauseOnRecordRow ||
                     position == directShareRow || position == chatBlurRow || position == pauseOnMediaRow || position == nextMediaTapRow || position == sensitiveContentRow ||
                     position == appIconSeasonalRow) {
@@ -2951,7 +2956,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_THEME_ACCENT_LIST;
             } else if (position == bubbleRadiusRow) {
                 return TYPE_BUBBLE_RADIUS;
-            } else if (position == backgroundRow || position == sgSystemColorsRow || position == editThemeRow || position == createNewThemeRow ||
+            } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
                         position == liteModeRow || position == stickersRow || position == speechRow) {
                 return TYPE_TEXT_PREFERENCE;
             } else if (position == swipeGestureRow) {

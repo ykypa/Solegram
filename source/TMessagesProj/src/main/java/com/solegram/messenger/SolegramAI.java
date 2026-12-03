@@ -301,7 +301,7 @@ public final class SolegramAI {
     public static void similarChannels(String followed, boolean mayAskConsent, Result result) {
         final String task = "You know Telegram's public channels well. Below are the Telegram channels the user follows, one per line: "
             + "\"Title (@username): the beginning of a few of its latest posts\".\n"
-            + "Name up to 20 OTHER existing, public, popular Telegram channels (tens of thousands of subscribers or more) that this user "
+            + "Name up to 25 OTHER existing, public, popular Telegram channels (tens of thousands of subscribers or more) that this user "
             + "would most likely enjoy: the same topics and the same languages as their channels, a good mix across their interests. "
             + "Only real channels you are sure exist with exactly that username; no channels from the list, no groups, no bots, "
             + "no adult, gambling, scam or piracy channels.\n"

@@ -2432,6 +2432,4 @@
     <string name="SG_SystemColorsActive">On: the theme follows the system colours</string>
     <string name="SG_SystemColorsOn">The theme now uses the system colours</string>
     <string name="SG_FeedRecsReport">Similar channels report</string>
-    <string name="SG_GlassBubbles">Glass messages</string>
-    <string name="SG_GlassBubblesInfo">Message bubbles are glass over the chat wallpaper, with these glass settings</string>
 </resources>

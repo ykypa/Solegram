@@ -3488,10 +3488,6 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
-        com.solegram.messenger.SolegramBubbleGlass.clearSource(navbarContentSourceWallpaper);
-        if (contentView != null) {
-            com.solegram.messenger.SolegramBubbleGlass.detach(contentView.backgroundView);
-        }
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
@@ -16991,7 +16987,6 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void updateMessagesVisiblePart(boolean inLayout) {
-        final boolean sgGlassBubbles = com.solegram.messenger.SolegramBubbleGlass.active();
         if (chatListView == null || fragmentView == null) {
             return;
         }
@@ -17139,11 +17134,6 @@ public class ChatActivity extends BaseFragment implements
                     blurredViewBottomOffset,
                     top - (int) chatListViewPaddingTop
                 );
-                if (sgGlassBubbles) {
-                    // Solegram: a glass bubble shows the background where it is NOW: while the list moves, the cell is
-                    // drawn again (a moved cell keeps its old picture, so the background under it jumped)
-                    messageCell.invalidate();
-                }
 
                 if (messageObject.isSponsored()) {
                     final float rTop = ViewPositionWatcher.computeYCoordinateInParent(messageCell, contentView);
@@ -18661,9 +18651,6 @@ public class ChatActivity extends BaseFragment implements
             shouldHaveLightNavigationBarIcons = navigationBarBrightness <= 0.9f;
 
             navbarContentSourceWallpaper.setSource(source);
-            if (!inPreviewMode && !isPaused()) {
-                com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
-            }
             invalidateGlassSources();
             if (chatActivityFadeView != null) {
                 chatActivityFadeView.setOverlayColor(isCompactMode() ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
@@ -31645,25 +31632,8 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
-    /** Solegram: the glass messages' picture of the background is new: the visible messages are drawn again. */
-    private void solegramRedrawGlassMessages() {
-        if (chatListView == null) {
-            return;
-        }
-        for (int i = 0, n = chatListView.getChildCount(); i < n; i++) {
-            chatListView.getChildAt(i).invalidate();
-        }
-    }
-
     @Override
     public void onResume() {
-        if (!inPreviewMode) {
-            if (contentView != null && contentView.backgroundView != null) {
-                com.solegram.messenger.SolegramBubbleGlass.attach(contentView.backgroundView, chatListView, navbarContentSourceWallpaper, this::solegramRedrawGlassMessages);
-            } else {
-                com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
-            }
-        }
         super.onResume();
         solegramWatchScreenshots(true);
         checkShowBlur(false);

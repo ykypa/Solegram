@@ -231,6 +231,8 @@ public class FeedController {
         queue = channels;
         pendingRequests = 0;
         notifyChanged();
+        // channels found within the day: their posts load at once, next to the followed ones
+        maybeLoadRecommendations(true);
         if (channels.isEmpty()) {
             finish();
             return;
@@ -457,22 +459,52 @@ public class FeedController {
         notifyChanged();
     }
 
-    // region Recommended posts: channels similar to the followed ones (Telegram's own «similar channels»)
+    // region Recommended posts: channels similar to the followed ones, the user doesn't follow
+    //
+    // Where they come from, in order, until REC_CHANNELS are found: Telegram's own «similar channels» (skipped for a day
+    // when it answered nothing — for some accounts it always does), Solegram AI (names channels like the followed ones),
+    // then the channels the followed ones repost and mention. Every candidate is checked (public, big enough, not
+    // followed, not restricted). The found channels are kept for a day (id + access hash), so the next opening loads
+    // their posts at once, even before the followed channels; names looked up are kept too, so none is asked twice.
+    // Requests go a few at a time and the posts show up as they come.
 
     private static final int REC_EVERY = 4;
-    private static final int REC_CHANNELS = 8;
+    private static final int REC_CHANNELS = 12;
     private static final int REC_POSTS = 2;
     private static final int REC_MIN_SUBSCRIBERS = 5000;
     private static final int REC_MAX_AGE = 7 * 24 * 60 * 60;
     private static final long REC_FRESH_MS = 3 * 60 * 60 * 1000L;
     /** Nothing came (no answer, nothing fit): try again this soon, not in REC_FRESH_MS. */
     private static final long REC_RETRY_MS = 30 * 60 * 1000L;
+    private static final long REC_DAY_MS = 24 * 60 * 60 * 1000L;
     private static final int REC_SEEDS = 6;
-    private long recWaitingSince;
+    private static final int REC_PARALLEL = 3;
+    private static final int MAX_AI_RESOLVES = 16;
+    private static final int MAX_POST_RESOLVES = 6;
     private final HashMap<Long, ArrayList<Post>> recommendedByChannel = new HashMap<>();
     private long recsLoadedAt;
     private boolean recsLoading;
     private int recGeneration;
+    private String aiStatus = "-";
+    /** The next round may show the AI's consent dialog (the user asked for it: the report / the switch). */
+    private boolean aiMayAsk;
+
+    /** A channel to show posts of: what a request needs (id + access hash), the chat when known. */
+    private static final class Target {
+        final long id;
+        final long hash;
+        TLRPC.Chat chat;
+
+        Target(long id, long hash, TLRPC.Chat chat) {
+            this.id = id;
+            this.hash = hash;
+            this.chat = chat;
+        }
+    }
+
+    private android.content.SharedPreferences recPrefs() {
+        return org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("solegram_feed_ai_" + account, android.content.Context.MODE_PRIVATE);
+    }
 
     /**
      * Only well-known, public, unrestricted channels: at least REC_MIN_SUBSCRIBERS, not marked scam or fake, no
@@ -495,7 +527,7 @@ public class FeedController {
             recDropped[3]++;
             return false;
         }
-        // a count the server did not send (0) is not taken for a small channel: Telegram suggests known channels anyway
+        // a count the server did not send (0) is not taken for a small channel
         if (chat.participants_count > 0 && chat.participants_count < REC_MIN_SUBSCRIBERS) {
             recDropped[4]++;
             return false;
@@ -509,23 +541,86 @@ public class FeedController {
 
     // what the last recommendations round did (shown on request in betas, to find out why nothing shows)
     private final int[] recDropped = new int[6];
-    private int recAsked, recAnswered, recFound, recPicked, recWithPosts, recPostsSeen;
-    private String recLastError;
+    private int recAsked, recAnswered, recFound, recPicked, recWithPosts, recPostsSeen, recCandidates, recResolved, recCachedHits;
+    private String recLastError, recStage = "-";
+
+    public boolean isRecommendationsLoading() {
+        return recsLoading;
+    }
 
     /** A short report of the last recommendations round. */
     public String recommendationsReport() {
-        return "on=" + SolegramConfig.feedRecommendations + " loading=" + recsLoading
+        return "on=" + SolegramConfig.feedRecommendations + " loading=" + recsLoading + " stage=" + recStage
             + " age=" + (recsLoadedAt == 0 ? "-" : ((System.currentTimeMillis() - recsLoadedAt) / 1000) + "s")
-            + "\nasked=" + recAsked + " answered=" + recAnswered + " err=" + recLastError
+            + "\ntelegram: asked=" + recAsked + " answered=" + recAnswered + " found=" + recFound + " err=" + recLastError
             + "\nai=" + aiStatus
-            + "\nfound=" + recFound + " candidates=" + recFromPosts + " resolved=" + recResolved + " picked=" + recPicked
+            + "\ncandidates=" + recCandidates + " resolved=" + recResolved + " cached=" + recCachedHits + " picked=" + recPicked
             + "\ndropped: type=" + recDropped[0] + " followed=" + recDropped[1] + " private=" + recDropped[2]
             + " restricted=" + recDropped[3] + " small=" + recDropped[4] + " hidden=" + recDropped[5]
             + "\nchannels with posts=" + recWithPosts + " posts seen=" + recPostsSeen
             + "\nshown now=" + recommendedByChannel.size();
     }
 
-    private void maybeLoadRecommendations() {
+    /** Ids of the chats in the dialogs (followed or not left) and the followed channels' usernames: never recommended. */
+    private HashSet<Long> knownChatIds() {
+        final HashSet<Long> skip = new HashSet<>();
+        for (TLRPC.Dialog d : MessagesController.getInstance(account).getAllDialogs()) {
+            if (DialogObject.isChatDialog(d.id)) {
+                skip.add(-d.id);
+            }
+        }
+        return skip;
+    }
+
+    private HashSet<String> followedNames() {
+        final MessagesController mc = MessagesController.getInstance(account);
+        final HashSet<String> names = new HashSet<>();
+        for (TLRPC.Dialog d : channelDialogs()) {
+            final String u = ChatObject.getPublicUsername(mc.getChat(-d.id));
+            if (u != null) {
+                names.add(u.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        return names;
+    }
+
+    /** The channels found the last time (kept a day): their posts can load at once. */
+    private ArrayList<Target> savedTargets() {
+        final android.content.SharedPreferences p = recPrefs();
+        final ArrayList<Target> list = new ArrayList<>();
+        if (System.currentTimeMillis() - p.getLong("peersAt", 0) > REC_DAY_MS) {
+            return list;
+        }
+        final HashSet<Long> skip = knownChatIds();
+        for (String s : p.getString("peers", "").split(" ")) {
+            final String[] f = s.split(":");
+            if (f.length != 2) {
+                continue;
+            }
+            try {
+                final long id = Long.parseLong(f[0]), hash = Long.parseLong(f[1]);
+                if (!skip.contains(id)) {
+                    list.add(new Target(id, hash, MessagesController.getInstance(account).getChat(id)));
+                }
+            } catch (NumberFormatException ignore) {
+            }
+        }
+        return list;
+    }
+
+    private void saveTargets(ArrayList<Target> targets) {
+        final StringBuilder b = new StringBuilder();
+        for (Target t : targets) {
+            if (b.length() > 0) {
+                b.append(' ');
+            }
+            b.append(t.id).append(':').append(t.hash);
+        }
+        recPrefs().edit().putString("peers", b.toString()).putLong("peersAt", System.currentTimeMillis()).apply();
+    }
+
+    /** @param early called when the followed channels start loading: only the saved channels' posts, if any */
+    private void maybeLoadRecommendations(boolean early) {
         if (!SolegramConfig.feedRecommendations) {
             if (!recommendedByChannel.isEmpty()) {
                 recommendedByChannel.clear();
@@ -536,9 +631,48 @@ public class FeedController {
         if (recsLoading || since < (recommendedByChannel.isEmpty() ? REC_RETRY_MS : REC_FRESH_MS)) {
             return;
         }
+        final ArrayList<Target> saved = savedTargets();
+        if (saved.size() >= REC_CHANNELS / 2) {
+            // found within the day: their posts at once, nothing asked anew
+            recsLoading = true;
+            final int gen = ++recGeneration;
+            resetReport();
+            recStage = "saved";
+            recPicked = saved.size();
+            loadPosts(gen, saved, false);
+            return;
+        }
+        if (early) {
+            return; // finding new ones uses the followed channels' posts: after they load
+        }
         recsLoading = true;
         final int gen = ++recGeneration;
-        // the general list for this account + the lists of the three most active followed channels
+        resetReport();
+        askTelegram(gen);
+    }
+
+    private void maybeLoadRecommendations() {
+        maybeLoadRecommendations(false);
+    }
+
+    private void resetReport() {
+        recAsked = recAnswered = recFound = recPicked = recWithPosts = recPostsSeen = recCandidates = recResolved = recCachedHits = 0;
+        recLastError = null;
+        aiStatus = "-";
+        java.util.Arrays.fill(recDropped, 0);
+    }
+
+    // region Telegram's similar channels
+
+    private void askTelegram(int gen) {
+        final android.content.SharedPreferences p = recPrefs();
+        if (System.currentTimeMillis() - p.getLong("tgEmptyAt", 0) < REC_DAY_MS) {
+            recStage = "telegram skipped";
+            afterTelegram(gen, new ArrayList<>());
+            return;
+        }
+        recStage = "telegram";
+        // the general list for this account + the lists of the most active followed channels
         final ArrayList<TLRPC.Chat> seeds = new ArrayList<>();
         seeds.add(null);
         final MessagesController mc = MessagesController.getInstance(account);
@@ -555,10 +689,6 @@ public class FeedController {
         final HashMap<Long, TLRPC.Chat> found = new HashMap<>();
         final int[] left = {seeds.size()};
         recAsked = seeds.size();
-        recAnswered = 0;
-        recLastError = null;
-        recFound = recPicked = recWithPosts = recPostsSeen = recFromPosts = recResolved = 0;
-        java.util.Arrays.fill(recDropped, 0);
         for (TLRPC.Chat seed : seeds) {
             final TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
             if (seed != null) {
@@ -571,86 +701,71 @@ public class FeedController {
                 }
                 if (error != null) {
                     recLastError = error.text;
-                    FileLog.d("feed recs: " + (seed != null ? seed.id : 0) + " " + error.text);
                 }
                 if (response instanceof TLRPC.messages_Chats) {
                     recAnswered++;
                     final ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) response).chats;
-                    MessagesController.getInstance(account).putChats(chats, false);
+                    mc.putChats(chats, false);
                     for (TLRPC.Chat chat : chats) {
                         found.put(chat.id, chat);
                         votes.put(chat.id, (votes.containsKey(chat.id) ? votes.get(chat.id) : 0) + 1);
                     }
                 }
                 if (--left[0] == 0) {
-                    pickRecommended(gen, found, votes);
+                    recFound = found.size();
+                    if (found.isEmpty() && recAnswered > 0) {
+                        // it answers, with nothing: not asked again today
+                        recPrefs().edit().putLong("tgEmptyAt", System.currentTimeMillis()).apply();
+                    }
+                    final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
+                    final HashSet<Long> skip = knownChatIds();
+                    final ArrayList<TLRPC.Chat> good = new ArrayList<>();
+                    for (TLRPC.Chat chat : found.values()) {
+                        if (!skip.contains(chat.id) && chat.access_hash != 0 && goodRecommendation(chat, hiddenIds)) {
+                            good.add(chat);
+                        }
+                    }
+                    // named by more followed channels first, then the bigger ones
+                    Collections.sort(good, (a, b) -> {
+                        final int va = votes.containsKey(a.id) ? votes.get(a.id) : 0, vb = votes.containsKey(b.id) ? votes.get(b.id) : 0;
+                        return va != vb ? Integer.compare(vb, va) : Integer.compare(b.participants_count, a.participants_count);
+                    });
+                    final ArrayList<Target> picked = new ArrayList<>();
+                    for (TLRPC.Chat chat : good) {
+                        if (picked.size() >= REC_CHANNELS) {
+                            break;
+                        }
+                        picked.add(new Target(chat.id, chat.access_hash, chat));
+                    }
+                    afterTelegram(gen, picked);
                 }
             }));
         }
     }
 
-    private void pickRecommended(int gen, HashMap<Long, TLRPC.Chat> found, HashMap<Long, Integer> votes) {
-        final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
-        final ArrayList<TLRPC.Chat> picked = new ArrayList<>();
-        recFound = found.size();
-        for (TLRPC.Chat chat : found.values()) {
-            if (goodRecommendation(chat, hiddenIds)) {
-                picked.add(chat);
-            }
-        }
-        // named by more followed channels first, then the bigger ones
-        Collections.sort(picked, (a, b) -> {
-            final int va = votes.containsKey(a.id) ? votes.get(a.id) : 0, vb = votes.containsKey(b.id) ? votes.get(b.id) : 0;
-            return va != vb ? Integer.compare(vb, va) : Integer.compare(b.participants_count, a.participants_count);
-        });
-        while (picked.size() > REC_CHANNELS) {
-            picked.remove(picked.size() - 1);
-        }
-        recPicked = picked.size();
-        if (picked.size() < REC_CHANNELS) {
-            // Telegram may suggest nothing at all (for some accounts every list comes back empty): Solegram AI names
-            // channels like the followed ones (each checked here); without AI, the channels they repost and mention
-            addFromAi(gen, picked);
-            return;
-        }
-        startRecommendedPosts(gen, picked);
-    }
-
-    private void startRecommendedPosts(int gen, ArrayList<TLRPC.Chat> picked) {
+    private void afterTelegram(int gen, ArrayList<Target> picked) {
         if (gen != recGeneration) {
             return;
         }
-        if (picked.isEmpty()) {
-            recsLoading = false;
-            recsLoadedAt = System.currentTimeMillis();
-            return;
+        if (picked.size() >= REC_CHANNELS) {
+            finishDiscovery(gen, picked);
+        } else {
+            askAi(gen, picked);
         }
-        final HashMap<Long, ArrayList<Post>> fresh = new HashMap<>();
-        requestRecommended(gen, picked, 0, fresh);
     }
 
-    // region Similar channels from the followed channels' own posts
+    // endregion
 
-    private static final int MAX_RESOLVES = 6;
-    private static final int MAX_AI_RESOLVES = 12;
-    private static final long AI_FRESH_MS = 24 * 60 * 60 * 1000L;
-    private int resolveBudget = MAX_RESOLVES;
-    private String aiStatus = "-";
-    /** The next round may show the AI's consent dialog (the user asked for it: the report / the switch). */
-    private boolean aiMayAsk;
-
-    private android.content.SharedPreferences aiPrefs() {
-        return org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("solegram_feed_ai_" + account, android.content.Context.MODE_PRIVATE);
-    }
+    // region Solegram AI
 
     private static final java.util.regex.Pattern AI_NAME = java.util.regex.Pattern.compile("@([A-Za-z][A-Za-z0-9_]{4,31})");
 
-    private void addFromAi(int gen, ArrayList<TLRPC.Chat> picked) {
-        final android.content.SharedPreferences p = aiPrefs();
+    private void askAi(int gen, ArrayList<Target> picked) {
+        final android.content.SharedPreferences p = recPrefs();
         final String cached = p.getString("names", "");
-        if (!TextUtils.isEmpty(cached) && System.currentTimeMillis() - p.getLong("at", 0) < AI_FRESH_MS) {
+        if (!TextUtils.isEmpty(cached) && System.currentTimeMillis() - p.getLong("at", 0) < REC_DAY_MS) {
             aiStatus = "cached";
-            resolveAiNames(gen, picked, cached);
+            resolveNames(gen, picked, namesToList(cached), MAX_AI_RESOLVES, () -> afterAi(gen, picked));
             return;
         }
         // the followed channels as the model reads them
@@ -685,9 +800,10 @@ public class FeedController {
         }
         if (n == 0) {
             aiStatus = "no channels";
-            addFromPosts(gen, picked);
+            afterAi(gen, picked);
             return;
         }
+        recStage = "ai";
         aiStatus = "asking";
         final boolean mayAsk = aiMayAsk;
         aiMayAsk = false;
@@ -697,7 +813,7 @@ public class FeedController {
             }
             if (answer == null) {
                 aiStatus = error != null ? "failed " + error : "needs consent";
-                addFromPosts(gen, picked);
+                afterAi(gen, picked);
                 return;
             }
             final java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
@@ -708,54 +824,135 @@ public class FeedController {
             aiStatus = "answered " + names.size();
             final String joined = TextUtils.join(" ", names);
             if (!names.isEmpty()) {
-                aiPrefs().edit().putString("names", joined).putLong("at", System.currentTimeMillis()).apply();
+                recPrefs().edit().putString("names", joined).putLong("at", System.currentTimeMillis()).apply();
             }
-            resolveAiNames(gen, picked, joined);
+            resolveNames(gen, picked, namesToList(joined), MAX_AI_RESOLVES, () -> afterAi(gen, picked));
         });
     }
 
-    private void resolveAiNames(int gen, ArrayList<TLRPC.Chat> picked, String names) {
-        final MessagesController mc = MessagesController.getInstance(account);
-        final HashSet<Long> skip = new HashSet<>();
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
-            if (DialogObject.isChatDialog(d.id)) {
-                skip.add(-d.id);
+    private static ArrayList<String> namesToList(String names) {
+        final ArrayList<String> list = new ArrayList<>();
+        for (String s : names.split(" ")) {
+            if (!s.isEmpty()) {
+                list.add(s);
             }
         }
-        for (TLRPC.Chat c : picked) {
-            skip.add(c.id);
-        }
-        final HashSet<String> skipNames = new HashSet<>();
-        for (TLRPC.Dialog d : channelDialogs()) {
-            final String u = ChatObject.getPublicUsername(mc.getChat(-d.id));
-            if (u != null) {
-                skipNames.add(u.toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        final ArrayList<Candidate> list = new ArrayList<>();
-        for (String name : names.split(" ")) {
-            if (name.isEmpty() || skipNames.contains(name)) {
-                continue;
-            }
-            final Candidate c = new Candidate();
-            c.username = name;
-            list.add(c);
-        }
-        if (list.isEmpty()) {
-            addFromPosts(gen, picked);
+        return list;
+    }
+
+    private void afterAi(int gen, ArrayList<Target> picked) {
+        if (gen != recGeneration) {
             return;
         }
-        recFromPosts = list.size();
-        recResolved = 0;
-        resolveBudget = MAX_AI_RESOLVES;
-        resolveNext(gen, list, 0, picked, 0, skip);
+        if (picked.size() >= REC_CHANNELS) {
+            finishDiscovery(gen, picked);
+        } else {
+            fromPosts(gen, picked);
+        }
     }
+
+    // endregion
+
+    // region Looking up usernames (a few at a time; the answers kept, so a name is never asked twice)
+
+    private void resolveNames(int gen, ArrayList<Target> picked, ArrayList<String> names, int budget, Runnable done) {
+        recStage = "checking";
+        final HashSet<Long> skip = knownChatIds();
+        for (Target t : picked) {
+            skip.add(t.id);
+        }
+        final HashSet<String> followed = followedNames();
+        final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+        final android.content.SharedPreferences p = recPrefs();
+        for (String name : names) {
+            if (followed.contains(name)) {
+                continue;
+            }
+            final String known = p.getString("res_" + name, null);
+            if (known == null) {
+                queue.add(name);
+                continue;
+            }
+            // looked up before: a channel that passed the check (id:hash), or nothing usable ("0")
+            recCachedHits++;
+            final String[] f = known.split(":");
+            if (f.length == 2 && picked.size() < REC_CHANNELS) {
+                try {
+                    final long id = Long.parseLong(f[0]), hash = Long.parseLong(f[1]);
+                    if (!skip.contains(id)) {
+                        picked.add(new Target(id, hash, MessagesController.getInstance(account).getChat(id)));
+                        skip.add(id);
+                    }
+                } catch (NumberFormatException ignore) {
+                }
+            }
+        }
+        recCandidates += names.size();
+        final int[] state = {0, budget}; // in flight, look-ups left
+        final Runnable[] pump = new Runnable[1];
+        pump[0] = () -> {
+            if (gen != recGeneration) {
+                return;
+            }
+            while (state[0] < REC_PARALLEL && state[1] > 0 && !queue.isEmpty() && picked.size() < REC_CHANNELS) {
+                final String name = queue.poll();
+                state[0]++;
+                state[1]--;
+                final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                req.username = name;
+                ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                    state[0]--;
+                    String keep = "0";
+                    if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
+                        final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) response;
+                        final MessagesController mc = MessagesController.getInstance(account);
+                        mc.putUsers(r.users, false);
+                        mc.putChats(r.chats, false);
+                        if (r.peer instanceof TLRPC.TL_peerChannel) {
+                            recResolved++;
+                            TLRPC.Chat chat = null;
+                            for (TLRPC.Chat c : r.chats) {
+                                if (c.id == r.peer.channel_id) {
+                                    chat = c;
+                                }
+                            }
+                            if (chat != null && chat.access_hash != 0 && goodRecommendation(chat, SolegramHiddenChats.idsFor(account))) {
+                                keep = chat.id + ":" + chat.access_hash;
+                                if (gen == recGeneration && !skip.contains(chat.id) && picked.size() < REC_CHANNELS) {
+                                    picked.add(new Target(chat.id, chat.access_hash, chat));
+                                    skip.add(chat.id);
+                                }
+                            }
+                        }
+                    } else if (error != null) {
+                        recLastError = "resolve " + error.text;
+                        if (error.text != null && error.text.startsWith("FLOOD_WAIT")) {
+                            state[1] = 0; // no more look-ups this round
+                            keep = null;
+                        }
+                    }
+                    if (keep != null) {
+                        final android.content.SharedPreferences.Editor e = recPrefs().edit().putString("res_" + name, keep);
+                        e.apply();
+                    }
+                    pump[0].run();
+                }));
+            }
+            if (state[0] == 0 && (queue.isEmpty() || state[1] <= 0 || picked.size() >= REC_CHANNELS)) {
+                recPicked = picked.size();
+                done.run();
+            }
+        };
+        pump[0].run();
+    }
+
+    // endregion
+
+    // region The channels the followed ones repost and mention (when Telegram and the AI give too few)
+
     private final HashMap<Long, Integer> sourceVotes = new HashMap<>();
     private final HashMap<Long, TLRPC.Chat> sourceChats = new HashMap<>();
     private final HashMap<String, Integer> mentionVotes = new HashMap<>();
-    /** Usernames already looked up (lower case → channel id, 0 = not a usable channel): never asked twice. */
-    private final HashMap<String, Long> resolvedNames = new HashMap<>();
-    private int recFromPosts, recResolved;
 
     private static final java.util.regex.Pattern TME = java.util.regex.Pattern.compile(
         "(?i)^(?:https?://)?(?:www\\.)?(?:t\\.me|telegram\\.me|telegram\\.dog)/([a-z0-9_]{5,32})(?:[/?#].*)?$");
@@ -814,216 +1011,158 @@ public class FeedController {
         }
     }
 
-    private static final class Candidate {
-        long id;
-        TLRPC.Chat chat;
-        String username;
-        int votes;
-    }
-
-    private void addFromPosts(int gen, ArrayList<TLRPC.Chat> picked) {
-        final MessagesController mc = MessagesController.getInstance(account);
-        final HashSet<Long> skip = new HashSet<>();
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
-            if (DialogObject.isChatDialog(d.id)) {
-                skip.add(-d.id);
-            }
-        }
-        for (TLRPC.Chat c : picked) {
-            skip.add(c.id);
-        }
-        final HashSet<String> skipNames = new HashSet<>();
-        for (TLRPC.Dialog d : channelDialogs()) {
-            final String u = ChatObject.getPublicUsername(mc.getChat(-d.id));
-            if (u != null) {
-                skipNames.add(u.toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        final HashMap<String, Candidate> byName = new HashMap<>();
-        final ArrayList<Candidate> list = new ArrayList<>();
-        for (java.util.Map.Entry<Long, Integer> en : sourceVotes.entrySet()) {
-            if (skip.contains(en.getKey())) {
-                continue;
-            }
-            final Candidate c = new Candidate();
-            c.id = en.getKey();
-            c.votes = en.getValue();
-            c.chat = sourceChats.get(c.id);
-            final String u = c.chat != null ? ChatObject.getPublicUsername(c.chat) : null;
-            c.username = u != null ? u.toLowerCase(java.util.Locale.ROOT) : null;
-            if (c.username != null) {
-                if (skipNames.contains(c.username)) {
-                    continue;
-                }
-                byName.put(c.username, c);
-            }
-            list.add(c);
-        }
-        for (java.util.Map.Entry<String, Integer> en : mentionVotes.entrySet()) {
-            if (skipNames.contains(en.getKey())) {
-                continue;
-            }
-            final Candidate known = byName.get(en.getKey());
-            if (known != null) {
-                known.votes += en.getValue();
-                continue;
-            }
-            final Candidate c = new Candidate();
-            c.username = en.getKey();
-            c.votes = en.getValue();
-            list.add(c);
-        }
-        Collections.sort(list, (a, b) -> Integer.compare(b.votes, a.votes));
-        recFromPosts = list.size();
-        recResolved = 0;
-        resolveBudget = MAX_RESOLVES;
-        resolveNext(gen, list, 0, picked, 0, skip);
-    }
-
-    /** One candidate after another: a full channel goes in as it is, a username is looked up (few, each only once). */
-    private void resolveNext(int gen, ArrayList<Candidate> list, int index, ArrayList<TLRPC.Chat> picked, int resolves, HashSet<Long> skip) {
-        if (gen != recGeneration) {
-            return;
+    private void fromPosts(int gen, ArrayList<Target> picked) {
+        recStage = "reposts";
+        final HashSet<Long> skip = knownChatIds();
+        for (Target t : picked) {
+            skip.add(t.id);
         }
         final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
-        final MessagesController mc = MessagesController.getInstance(account);
-        int i = index;
-        while (i < list.size() && picked.size() < REC_CHANNELS) {
-            final Candidate c = list.get(i++);
-            TLRPC.Chat chat = c.chat != null && !c.chat.min && c.chat.access_hash != 0 ? c.chat : null;
-            if (chat == null && c.username != null && resolvedNames.containsKey(c.username)) {
-                final long id = resolvedNames.get(c.username);
-                chat = id != 0 ? mc.getChat(id) : null;
-                if (chat == null) {
-                    continue;
-                }
-            }
-            if (chat != null) {
-                if (!skip.contains(chat.id) && goodRecommendation(chat, hiddenIds)) {
-                    picked.add(chat);
-                    skip.add(chat.id);
-                }
+        final HashMap<String, Integer> byName = new HashMap<>(mentionVotes);
+        // reposted channels known in full go in directly; the others by their username
+        final ArrayList<Long> ids = new ArrayList<>(sourceVotes.keySet());
+        Collections.sort(ids, (a, b) -> Integer.compare(sourceVotes.get(b), sourceVotes.get(a)));
+        for (Long id : ids) {
+            if (skip.contains(id)) {
                 continue;
             }
-            if (c.username == null || resolves >= resolveBudget) {
+            final TLRPC.Chat c = sourceChats.get(id);
+            if (c == null) {
                 continue;
             }
-            final int next = i;
-            final int nextResolves = resolves + 1;
-            final String username = c.username;
-            final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
-            req.username = username;
-            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                long found = 0;
-                if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                    final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) response;
-                    mc.putUsers(r.users, false);
-                    mc.putChats(r.chats, false);
-                    if (r.peer instanceof TLRPC.TL_peerChannel) {
-                        found = r.peer.channel_id;
-                        recResolved++;
-                    }
-                } else if (error != null) {
-                    recLastError = "resolve " + error.text;
-                    if (error.text != null && error.text.startsWith("FLOOD_WAIT")) {
-                        // no more look-ups this round
-                        resolvedNames.put(username, 0L);
-                        AndroidUtilities.runOnUIThread(() -> resolveNext(gen, list, next, picked, resolveBudget, skip), 300);
-                        return;
-                    }
+            if (!c.min && c.access_hash != 0) {
+                if (picked.size() < REC_CHANNELS && goodRecommendation(c, hiddenIds)) {
+                    picked.add(new Target(c.id, c.access_hash, c));
+                    skip.add(c.id);
                 }
-                resolvedNames.put(username, found);
-                if (gen != recGeneration) {
-                    return;
+            } else {
+                final String u = ChatObject.getPublicUsername(c);
+                if (u != null) {
+                    final String key = u.toLowerCase(java.util.Locale.ROOT);
+                    byName.put(key, (byName.containsKey(key) ? byName.get(key) : 0) + sourceVotes.get(id));
                 }
-                if (found != 0) {
-                    final TLRPC.Chat got = mc.getChat(found);
-                    if (got != null && !skip.contains(got.id) && goodRecommendation(got, SolegramHiddenChats.idsFor(account))) {
-                        picked.add(got);
-                        skip.add(got.id);
-                    }
-                }
-                AndroidUtilities.runOnUIThread(() -> resolveNext(gen, list, next, picked, nextResolves, skip), 300);
-            }));
+            }
+        }
+        final ArrayList<String> names = new ArrayList<>(byName.keySet());
+        Collections.sort(names, (a, b) -> Integer.compare(byName.get(b), byName.get(a)));
+        if (picked.size() >= REC_CHANNELS || names.isEmpty()) {
+            finishDiscovery(gen, picked);
             return;
         }
-        recPicked = picked.size();
-        startRecommendedPosts(gen, picked);
+        resolveNames(gen, picked, names, MAX_POST_RESOLVES, () -> finishDiscovery(gen, picked));
     }
 
     // endregion
 
-    /** The picked channels' last posts, one channel after another (a light load next to the followed ones). */
-    private void requestRecommended(int gen, ArrayList<TLRPC.Chat> channels, int index, HashMap<Long, ArrayList<Post>> fresh) {
+    private void finishDiscovery(int gen, ArrayList<Target> picked) {
         if (gen != recGeneration) {
             return;
         }
-        if (index >= channels.size()) {
+        recPicked = picked.size();
+        if (!picked.isEmpty()) {
+            saveTargets(picked);
+        }
+        loadPosts(gen, picked, true);
+    }
+
+    /** The channels' last posts, a few at a time; each channel's posts show as soon as they come. */
+    private void loadPosts(int gen, ArrayList<Target> targets, boolean discovered) {
+        recStage = "posts";
+        if (targets.isEmpty()) {
             recsLoading = false;
             recsLoadedAt = System.currentTimeMillis();
-            recommendedByChannel.clear();
-            recommendedByChannel.putAll(fresh);
-            rebuild();
+            recStage = "done";
             return;
         }
-        // waits while a message is going out, but not for ever (a message stuck in sending kept the posts away for good)
-        if (SendMessagesHelper.getInstance(account).isSendingAnyMessage()) {
-            final long now = SystemClock.elapsedRealtime();
-            if (recWaitingSince == 0) {
-                recWaitingSince = now;
-            }
-            if (now - recWaitingSince < 8000) {
-                AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index, fresh), 600);
-                return;
-            }
-        } else {
-            recWaitingSince = 0;
-        }
-        final TLRPC.Chat chat = channels.get(index);
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
-        req.peer = MessagesController.getInputPeer(chat);
-        req.limit = 6;
-        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        final java.util.ArrayDeque<Target> queue = new java.util.ArrayDeque<>(targets);
+        final HashSet<Long> round = new HashSet<>();
+        final int[] inFlight = {0};
+        final Runnable[] pump = new Runnable[1];
+        pump[0] = () -> {
             if (gen != recGeneration) {
                 return;
             }
-            if (response instanceof TLRPC.messages_Messages) {
-                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
-                MessagesController.getInstance(account).putUsers(res.users, false);
-                MessagesController.getInstance(account).putChats(res.chats, false);
-                final int now = ConnectionsManager.getInstance(account).getCurrentTime();
-                final ArrayList<TLRPC.Message> list = new ArrayList<>();
-                recPostsSeen += res.messages.size();
-                for (TLRPC.Message m : res.messages) {
-                    if (m instanceof TLRPC.TL_message && now - m.date < REC_MAX_AGE) {
-                        list.add(m);
+            while (inFlight[0] < REC_PARALLEL && !queue.isEmpty()) {
+                final Target t = queue.poll();
+                inFlight[0]++;
+                final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+                final TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+                peer.channel_id = t.id;
+                peer.access_hash = t.hash;
+                req.peer = peer;
+                req.limit = 6;
+                ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                    inFlight[0]--;
+                    if (gen != recGeneration) {
+                        return;
                     }
-                }
-                final ArrayList<Post> posts = buildChannelPosts(chat, list);
-                while (posts.size() > REC_POSTS) {
-                    posts.remove(posts.size() - 1);
-                }
-                for (Post p : posts) {
-                    p.recommended = true;
-                }
-                if (!posts.isEmpty()) {
-                    fresh.put(chat.id, posts);
-                    recWithPosts++;
-                }
-            } else if (error != null) {
-                recLastError = "history " + error.text;
+                    if (response instanceof TLRPC.messages_Messages) {
+                        final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        final MessagesController mc = MessagesController.getInstance(account);
+                        mc.putUsers(res.users, false);
+                        mc.putChats(res.chats, false);
+                        TLRPC.Chat chat = null;
+                        for (TLRPC.Chat c : res.chats) {
+                            if (c.id == t.id) {
+                                chat = c;
+                            }
+                        }
+                        if (chat == null) {
+                            chat = t.chat != null ? t.chat : mc.getChat(t.id);
+                        }
+                        // a saved channel the user has joined since is no longer a recommendation
+                        if (chat != null && ChatObject.isNotInChat(chat)) {
+                            final int now = ConnectionsManager.getInstance(account).getCurrentTime();
+                            final ArrayList<TLRPC.Message> list = new ArrayList<>();
+                            recPostsSeen += res.messages.size();
+                            for (TLRPC.Message m : res.messages) {
+                                if (m instanceof TLRPC.TL_message && now - m.date < REC_MAX_AGE) {
+                                    list.add(m);
+                                }
+                            }
+                            final ArrayList<Post> posts = buildChannelPosts(chat, list);
+                            while (posts.size() > REC_POSTS) {
+                                posts.remove(posts.size() - 1);
+                            }
+                            for (Post p : posts) {
+                                p.recommended = true;
+                            }
+                            if (!posts.isEmpty()) {
+                                recommendedByChannel.put(chat.id, posts);
+                                round.add(chat.id);
+                                recWithPosts++;
+                                scheduleRebuild();
+                            }
+                        }
+                    } else if (error != null) {
+                        recLastError = "history " + error.text;
+                    }
+                    pump[0].run();
+                }));
             }
-            AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index + 1, fresh), 250);
-        }));
+            if (inFlight[0] == 0 && queue.isEmpty()) {
+                // what this round did not bring goes
+                recommendedByChannel.keySet().retainAll(round);
+                recsLoading = false;
+                recsLoadedAt = System.currentTimeMillis();
+                recStage = "done";
+                if (round.isEmpty() && !discovered) {
+                    // the saved channels gave nothing (no new posts in a week): find others next time
+                    recPrefs().edit().remove("peersAt").apply();
+                }
+                rebuild();
+            }
+        };
+        pump[0].run();
     }
 
-    /** Loads the recommendations again now (the betas' report). */
+    /** Loads the recommendations again now, finding channels anew (the betas' report). */
     public void forceRecommendations() {
         if (recsLoading) {
             return;
         }
         recsLoadedAt = 0;
-        recommendedByChannel.clear();
+        recPrefs().edit().remove("peersAt").apply();
         aiMayAsk = true;
         maybeLoadRecommendations();
     }

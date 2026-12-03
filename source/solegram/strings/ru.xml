@@ -2432,6 +2432,4 @@
     <string name="SG_SystemColorsActive">Включено: тема следует цветам системы</string>
     <string name="SG_SystemColorsOn">Тема теперь в цветах системы</string>
     <string name="SG_FeedRecsReport">Отчёт о похожих каналах</string>
-    <string name="SG_GlassBubbles">Сообщения из стекла</string>
-    <string name="SG_GlassBubblesInfo">Пузыри сообщений — стекло поверх обоев чата, с этими же настройками стекла</string>
 </resources>

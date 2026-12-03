@@ -168,6 +168,12 @@ public final class MonetTheme {
         apply(activity);
     }
 
+    /** Turns the system colours off now (the theme settings' switch): the theme's own colours come back. */
+    public static void disable(Activity activity) {
+        SolegramConfig.putBoolean("monetAccent", false);
+        apply(activity);
+    }
+
     /** The person picked a colour of their own (theme editor, an accent): the system colours step back, keeping it. */
     public static void userPickedColors() {
         if (SolegramConfig.monetAccent) {

@@ -175,8 +175,6 @@ public class SolegramConfig {
     public static boolean nameEmojiShare = true;
     /** The call screen with the glass sheet (controls at the bottom in the app's glass). */
     public static boolean glassCallScreen = true;
-    /** «Сообщения из стекла»: message bubbles as glass with the glass settings (off by default). */
-    public static boolean glassBubbles = false;
     // endregion
 
     // region Liquid motion
@@ -604,7 +602,6 @@ public class SolegramConfig {
         nameEmoji = readLong(p, "nameEmoji");
         nameEmojiShare = p.getBoolean("nameEmojiShare", true);
         glassCallScreen = p.getBoolean("glassCallScreen", true);
-        glassBubbles = p.getBoolean("glassBubbles", false);
         if (!glassOn) {
             // glass switched off on the Glass page: off everywhere, the separate switches keep their values for later
             glassMenus = glassDialogs = glassSheets = liquidControls = frostedHeaders = glassHeaderButtons = glassCallScreen = false;
@@ -1140,8 +1137,7 @@ public class SolegramConfig {
             .putBoolean("glassMenus", true)
             .putBoolean("glassDialogs", true)
             .putBoolean("glassSheets", true)
-            .putBoolean("glassCallScreen", true)
-            .putBoolean("glassBubbles", false);
+            .putBoolean("glassCallScreen", true);
     }
 
     /** Once after the update that brought the new look: every user gets it, later changes are theirs to keep. */

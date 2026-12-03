@@ -342,8 +342,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
-            // Solegram: the glass messages refract this background: it changed, their picture is made again
-            com.solegram.messenger.SolegramBubbleGlass.backgroundDrawn(this);
         }
 
         @Override

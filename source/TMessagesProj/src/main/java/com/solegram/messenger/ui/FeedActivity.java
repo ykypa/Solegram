@@ -203,18 +203,27 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     if (!fc.isLoading()) {
                         fc.forceRecommendations();
                     }
-                    org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    // the report waits for the round to end (up to 45 s), so it tells what came of it
+                    final long askedAt = android.os.SystemClock.elapsedRealtime();
+                    final Runnable[] show = new Runnable[1];
+                    show[0] = () -> {
                         if (getParentActivity() == null) {
                             return;
                         }
-                        final String report = FeedController.getInstance(currentAccount).recommendationsReport();
+                        final FeedController controller = FeedController.getInstance(currentAccount);
+                        if (controller.isRecommendationsLoading() && android.os.SystemClock.elapsedRealtime() - askedAt < 45000) {
+                            org.telegram.messenger.AndroidUtilities.runOnUIThread(show[0], 500);
+                            return;
+                        }
+                        final String report = controller.recommendationsReport();
                         new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
                             .setTitle(getString(R.string.SG_FeedRecsReport))
                             .setMessage(report)
                             .setPositiveButton(getString(R.string.Copy), (d, w) -> org.telegram.messenger.AndroidUtilities.addToClipboard(report))
                             .setNegativeButton(getString(R.string.Close), null)
                             .show();
-                    }, 6000);
+                    };
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread(show[0], 1500);
                 } else if (id == MENU_CONTACTS) {
                     openContacts(FeedActivity.this);
                 }
