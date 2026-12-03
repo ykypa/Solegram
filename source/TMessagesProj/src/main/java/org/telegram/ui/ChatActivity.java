@@ -3489,6 +3489,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onFragmentDestroy() {
         com.solegram.messenger.SolegramBubbleGlass.clearSource(navbarContentSourceWallpaper);
+        if (contentView != null) {
+            com.solegram.messenger.SolegramBubbleGlass.detach(contentView.backgroundView);
+        }
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
@@ -31636,10 +31639,24 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
+    /** Solegram: the glass messages' picture of the background is new: the visible messages are drawn again. */
+    private void solegramRedrawGlassMessages() {
+        if (chatListView == null) {
+            return;
+        }
+        for (int i = 0, n = chatListView.getChildCount(); i < n; i++) {
+            chatListView.getChildAt(i).invalidate();
+        }
+    }
+
     @Override
     public void onResume() {
         if (!inPreviewMode) {
-            com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
+            if (contentView != null && contentView.backgroundView != null) {
+                com.solegram.messenger.SolegramBubbleGlass.attach(contentView.backgroundView, chatListView, navbarContentSourceWallpaper, this::solegramRedrawGlassMessages);
+            } else {
+                com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
+            }
         }
         super.onResume();
         solegramWatchScreenshots(true);

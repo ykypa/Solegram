@@ -660,7 +660,7 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
-        if (sgGlass && sgDrawGlass(canvas, path, bounds, padding, rad)) {
+        if (sgGlass && sgDrawGlass(canvas, path, bounds, padding, rad, nearRad)) {
             return;
         }
         canvas.drawPath(path, p);
@@ -674,13 +674,26 @@ public class MessageDrawable extends Drawable {
     // Solegram: where y = 0 of this drawable is on the chat screen (the cell's top there), for the glass messages
     private int sgScreenTop;
     private final android.graphics.RectF sgBody = new android.graphics.RectF();
+    private final float[] sgRadii = new float[4];
 
-    private boolean sgDrawGlass(Canvas canvas, Path path, Rect bounds, int padding, int rad) {
-        final int tail = currentType == TYPE_MEDIA ? padding : dp(8);
+    private boolean sgDrawGlass(Canvas canvas, Path path, Rect bounds, int padding, int rad, int nearRad) {
+        // the lens' shape is the whole bubble, its tail too (the tail's corner square): the glass reaches the tail's tip
+        final boolean tail = currentType != TYPE_MEDIA;
+        final int tailTip = dp(2.6f);
+        final float topTail = isTopNear ? nearRad : rad;
         if (isOut) {
-            sgBody.set(bounds.left + padding, bounds.top + padding, bounds.right - tail, bounds.bottom - padding);
+            sgBody.set(bounds.left + padding, bounds.top + padding, bounds.right - (tail ? tailTip : padding), bounds.bottom - padding);
+            // right-bottom, right-top, left-bottom, left-top
+            sgRadii[0] = tail ? 0 : (isBottomNear ? nearRad : rad);
+            sgRadii[1] = topTail;
+            sgRadii[2] = botButtonsBottom ? nearRad : rad;
+            sgRadii[3] = rad;
         } else {
-            sgBody.set(bounds.left + tail, bounds.top + padding, bounds.right - padding, bounds.bottom - padding);
+            sgBody.set(bounds.left + (tail ? tailTip : padding), bounds.top + padding, bounds.right - padding, bounds.bottom - padding);
+            sgRadii[0] = botButtonsBottom ? nearRad : rad;
+            sgRadii[1] = rad;
+            sgRadii[2] = tail ? 0 : (isBottomNear ? nearRad : rad);
+            sgRadii[3] = topTail;
         }
         if (sgBody.width() <= 0 || sgBody.height() <= 0) {
             return false;
@@ -693,7 +706,7 @@ public class MessageDrawable extends Drawable {
         } else {
             color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
         }
-        return com.solegram.messenger.SolegramBubbleGlass.draw(canvas, path, sgBody, rad, 0, sgScreenTop, color, alpha);
+        return com.solegram.messenger.SolegramBubbleGlass.draw(canvas, path, sgBody, sgRadii, 0, sgScreenTop, color, alpha);
     }
 
     public Path makePath() {
