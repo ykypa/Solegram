@@ -16991,6 +16991,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void updateMessagesVisiblePart(boolean inLayout) {
+        final boolean sgGlassBubbles = com.solegram.messenger.SolegramBubbleGlass.active();
         if (chatListView == null || fragmentView == null) {
             return;
         }
@@ -17138,6 +17139,11 @@ public class ChatActivity extends BaseFragment implements
                     blurredViewBottomOffset,
                     top - (int) chatListViewPaddingTop
                 );
+                if (sgGlassBubbles) {
+                    // Solegram: a glass bubble shows the background where it is NOW: while the list moves, the cell is
+                    // drawn again (a moved cell keeps its old picture, so the background under it jumped)
+                    messageCell.invalidate();
+                }
 
                 if (messageObject.isSponsored()) {
                     final float rTop = ViewPositionWatcher.computeYCoordinateInParent(messageCell, contentView);

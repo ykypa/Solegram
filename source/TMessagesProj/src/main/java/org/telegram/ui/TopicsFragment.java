@@ -826,6 +826,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             }
         });
         ActionBarMenu menu = actionBar.createMenu();
+        actionBar.solegramOnMenuOverlayChanged = () -> {
+            if (fragmentView != null && fragmentView.getMeasuredHeight() > 0) {
+                blur3_InvalidateBlur();
+                fragmentView.invalidate();
+            }
+        };
 
         if (parentDialogsActivity != null) {
             searchItem = menu.addItem(0, R.drawable.outline_header_search);
@@ -4230,6 +4236,10 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
 
         iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), actionBar.getMeasuredHeight() + additionalList + additionalSearch );
+        if (actionBar instanceof ActionBar && ((ActionBar) actionBar).getOpenMenuOverlay() != null) {
+            // Solegram: an open header menu reaches far below the header: its glass needs the whole screen's picture
+            iBlur3PositionActionBar.bottom = fragmentView.getMeasuredHeight();
+        }
         iBlur3PositionMainTabs.set(0, mainTabTop, fragmentView.getMeasuredWidth(), mainTabBottom);
         iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
 

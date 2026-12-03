@@ -227,6 +227,12 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         other.addSubItem(MENU_CONTACTS, R.drawable.msg_contacts, getString(R.string.Contacts));
         skipMutedItem = other.addSubItem(MENU_SKIP_MUTED, R.drawable.msg_mute, "");
         recommendedItem = other.addSubItem(MENU_RECOMMENDED, R.drawable.msg_channel, "");
+        actionBar.solegramOnMenuOverlayChanged = () -> {
+            if (fragmentView != null && fragmentView.getMeasuredHeight() > 0) {
+                blur3_InvalidateBlur();
+                fragmentView.invalidate();
+            }
+        };
         if (org.telegram.messenger.BuildConfig.SOLEGRAM_VERSION_NAME.contains("beta")) {
             other.addSubItem(MENU_RECS_REPORT, R.drawable.msg_info, getString(R.string.SG_FeedRecsReport));
         }
@@ -665,6 +671,11 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         final int mainTabBottom = fragmentView.getMeasuredHeight() - navigationBarHeight - dp(DialogsActivity.MAIN_TABS_MARGIN + DialogsActivity.MAIN_TABS_LIFT);
         final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
         iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), actionBar.getMeasuredHeight() + additionalList);
+        if (actionBar.getOpenMenuOverlay() != null) {
+            // a menu growing out of the header's buttons reaches far below the header: its glass needs the whole screen's
+            // picture while it is open (only the header's strip was captured: the menu's lower part showed no glass)
+            iBlur3PositionActionBar.bottom = fragmentView.getMeasuredHeight();
+        }
         iBlur3PositionMainTabs.set(0, mainTabTop, fragmentView.getMeasuredWidth(), mainTabBottom);
         iBlur3PositionMainTabs.inset(0, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0 : -dp(48));
         scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, hasMainTabs ? 2 : 1);

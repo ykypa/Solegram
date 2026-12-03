@@ -233,11 +233,12 @@ public final class SolegramBubbleGlass {
     }
 
     /**
-     * Draws the bubble as glass. {@code body} is the bubble's rect with its tail, {@code radii} its corners (right-bottom,
+     * Draws the bubble as glass. {@code body} is the bubble without its tail (as the path draws it), {@code tail} the tail
+     * joined to it in the shader (see MessageDrawable.sgDrawGlass; null = none), {@code radii} its corners (right-bottom,
      * right-top, left-bottom, left-top; the tail's corner 0), {@code screenX/Y} where the drawable's 0, 0 is over the
      * chat's background. Returns false when there is nothing to draw glass from (the caller draws the bubble as usual).
      */
-    public static boolean draw(Canvas canvas, Path path, RectF body, float[] radii, float screenX, float screenY, int bubbleColor, int alpha) {
+    public static boolean draw(Canvas canvas, Path path, RectF body, float[] radii, float[] tail, float screenX, float screenY, int bubbleColor, int alpha) {
         Shader backdrop = null;
         int flat = 0;
         if (!capturing && ensureCapture() && captureShader != null) {
@@ -277,7 +278,7 @@ public final class SolegramBubbleGlass {
 
         boolean drawn = false;
         if (Build.VERSION.SDK_INT >= 33 && !runtimeFailed && SolegramConfig.glassRefraction > 0) {
-            drawn = drawLiquid(canvas, path, body, radii, backdrop, flat, fg, alpha);
+            drawn = drawLiquid(canvas, path, body, radii, tail, backdrop, flat, fg, alpha);
         }
         if (!drawn) {
             // the frosted way: the background under the bubble and the bubble's colour over it
@@ -307,7 +308,7 @@ public final class SolegramBubbleGlass {
         return true;
     }
 
-    private static boolean drawLiquid(Canvas canvas, Path path, RectF body, float[] radii, Shader backdrop, int flat, int fg, int alpha) {
+    private static boolean drawLiquid(Canvas canvas, Path path, RectF body, float[] radii, float[] tail, Shader backdrop, int flat, int fg, int alpha) {
         try {
             android.graphics.RuntimeShader shader = (android.graphics.RuntimeShader) runtimeShader;
             if (shader == null) {
@@ -332,6 +333,15 @@ public final class SolegramBubbleGlass {
             shader.setFloatUniform("rim", SolegramGlass.rim());
             shader.setFloatUniform("squircle", 0, 0, 0, 0);
             shader.setFloatUniform("squircle_r", 1, 1, 2);
+            if (tail != null) {
+                shader.setFloatUniform("tail_box", tail[0], tail[1], tail[2], tail[3]);
+                shader.setFloatUniform("tail_ellipse", tail[4], tail[5], tail[6], tail[7]);
+                shader.setFloatUniform("tail_mirror", tail[8], tail[9]);
+            } else {
+                shader.setFloatUniform("tail_box", 0, 0, 0, 0);
+                shader.setFloatUniform("tail_ellipse", 0, 0, 0, 0);
+                shader.setFloatUniform("tail_mirror", 1, 0);
+            }
             glassPaint.setShader(shader);
             glassPaint.setAlpha(alpha);
             canvas.drawPath(path, glassPaint);

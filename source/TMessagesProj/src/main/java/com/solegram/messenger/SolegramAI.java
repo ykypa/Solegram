@@ -291,6 +291,31 @@ public final class SolegramAI {
         run(task, transcript(context, message), "", appLanguage(), 350, true, new SolegramSummarizer.ChatOptions(null, "medium"), result);
     }
 
+    /**
+     * Channels like the user's: the model is given the followed channels (title, @username, a bit of their latest posts)
+     * and names public channels on the same topics, one @username per line. The app checks every name itself (it must
+     * exist, be a public channel, big enough, not followed), so a made-up one does no harm.
+     *
+     * @param mayAskConsent the user tapped something (the free service may ask for consent now)
+     */
+    public static void similarChannels(String followed, boolean mayAskConsent, Result result) {
+        final String task = "You know Telegram's public channels well. Below are the Telegram channels the user follows, one per line: "
+            + "\"Title (@username): the beginning of a few of its latest posts\".\n"
+            + "Name up to 20 OTHER existing, public, popular Telegram channels (tens of thousands of subscribers or more) that this user "
+            + "would most likely enjoy: the same topics and the same languages as their channels, a good mix across their interests. "
+            + "Only real channels you are sure exist with exactly that username; no channels from the list, no groups, no bots, "
+            + "no adult, gambling, scam or piracy channels.\n"
+            + "Output only the usernames, one per line, each as @username, nothing else.";
+        SolegramSummarizer.compose(task, followed, "", "English", 400, mayAskConsent,
+            R.string.SG_AiTitle, R.string.SG_AiConsentAssistant, true, new SolegramSummarizer.ChatOptions(null, "low"), (answer, code) -> {
+                if (answer != null) {
+                    result.done(answer, null, code);
+                } else {
+                    result.done(null, "code " + code, code);
+                }
+            });
+    }
+
     /** A short summary of one message (long posts). */
     public static void summarizeMessage(MessageObject message, Result result) {
         final String task = BASE + "\nSum up this message from a Telegram chat or channel for the user: its main points in 2 to 5 short "

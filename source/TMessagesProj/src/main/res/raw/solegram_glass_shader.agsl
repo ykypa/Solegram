@@ -17,6 +17,12 @@ uniform float rim;
 uniform float4 squircle;
 // the corners: their radii along x and y, and their superellipse exponent (2: an ellipse's quarter)
 uniform float3 squircle_r;
+// a message bubble's tail joined to the shape (glass messages; all 0 = none): the tail's box (left, top, right, bottom)
+// and the ellipse its curve is a quarter of (centre x, y, radii x, y), for a tail on the right; tail_mirror = (-1, sum)
+// mirrors x (x' = sum - x) for a tail on the left
+uniform float4 tail_box;
+uniform float4 tail_ellipse;
+uniform float2 tail_mirror;
 
 half sdfRect(half2 p, half4 r) {
   r.xy = (p.x > 0.0) ? r.xy : r.zw;
@@ -59,6 +65,30 @@ float sdfShape(float2 p, half4 r) {
   return max(corner, straight);
 }
 
+float sdfTail(float2 frag) {
+  float2 f = frag;
+  if (tail_mirror.x < 0.0) {
+    f.x = tail_mirror.y - f.x;
+  }
+  float2 bc = (tail_box.xy + tail_box.zw) * 0.5;
+  float2 bh = (tail_box.zw - tail_box.xy) * 0.5;
+  float2 d = abs(f - bc) - bh;
+  float box = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+  float2 q = (f - tail_ellipse.xy) / tail_ellipse.zw;
+  float ell = (length(q) - 1.0) * min(tail_ellipse.z, tail_ellipse.w);
+  // the tail is the box outside the ellipse (its curve is the ellipse's lower quarter)
+  return max(box, -ell);
+}
+
+// the shape with the tail joined (one outline, no seam where they meet)
+float sdfAll(float2 pf, half4 r) {
+  float s = sdfShape(pf, r);
+  if (tail_ellipse.z > 0.0) {
+    s = min(s, sdfTail(pf + center));
+  }
+  return s;
+}
+
 half4 srcOver(half4 src, half4 dst) {
     half3 outRGB = (src.rgb + dst.rgb * (1.0 - src.a));
     float outA = src.a + (1.0 - src.a) * dst.a;
@@ -68,7 +98,7 @@ half4 srcOver(half4 src, half4 dst) {
 half4 main(in float2 fragCoord) {
   float2 pf = fragCoord - center;
   half2 p = pf;
-  half sdRaw = sdfShape(pf, radius);
+  half sdRaw = sdfAll(pf, radius);
   // past the edge the lens goes on as at the edge: the outline clips it, but a downsampled glass is upscaled over it
   half sd = min(sdRaw, 0.0);
   float2 uv = fragCoord;
@@ -77,8 +107,8 @@ half4 main(in float2 fragCoord) {
   half sdX = 0.0;
   half sdY = 0.0;
   {
-    sdX = sdfShape(pf + float2(1.0, 0.0), radius);
-    sdY = sdfShape(pf + float2(0.0, 1.0), radius);
+    sdX = sdfAll(pf + float2(1.0, 0.0), radius);
+    sdY = sdfAll(pf + float2(0.0, 1.0), radius);
 
     half n_cos = max(thickness + sd, 0.0) / thickness;
     half n_cos2 = n_cos * n_cos;

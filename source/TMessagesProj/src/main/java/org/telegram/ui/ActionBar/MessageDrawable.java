@@ -675,21 +675,24 @@ public class MessageDrawable extends Drawable {
     private int sgScreenTop;
     private final android.graphics.RectF sgBody = new android.graphics.RectF();
     private final float[] sgRadii = new float[4];
+    private final float[] sgTail = new float[10];
 
     private boolean sgDrawGlass(Canvas canvas, Path path, Rect bounds, int padding, int rad, int nearRad) {
-        // the lens' shape is the whole bubble, its tail too (the tail's corner square): the glass reaches the tail's tip
+        // the lens' shape is the bubble's body exactly as the path draws it (its edge 8dp in on the tail side, the corner
+        // over the tail square) and the tail joined to it in the shader, so the glass and its edge light follow the
+        // whole outline (beta5 stretched the body to the tail's tip: on that side its edge lay outside the bubble)
         final boolean tail = currentType != TYPE_MEDIA;
-        final int tailTip = dp(2.6f);
+        final int tailInset = dp(8);
         final float topTail = isTopNear ? nearRad : rad;
         if (isOut) {
-            sgBody.set(bounds.left + padding, bounds.top + padding, bounds.right - (tail ? tailTip : padding), bounds.bottom - padding);
+            sgBody.set(bounds.left + padding, bounds.top + padding, bounds.right - (tail ? tailInset : padding), bounds.bottom - padding);
             // right-bottom, right-top, left-bottom, left-top
             sgRadii[0] = tail ? 0 : (isBottomNear ? nearRad : rad);
             sgRadii[1] = topTail;
             sgRadii[2] = botButtonsBottom ? nearRad : rad;
             sgRadii[3] = rad;
         } else {
-            sgBody.set(bounds.left + (tail ? tailTip : padding), bounds.top + padding, bounds.right - padding, bounds.bottom - padding);
+            sgBody.set(bounds.left + (tail ? tailInset : padding), bounds.top + padding, bounds.right - padding, bounds.bottom - padding);
             sgRadii[0] = botButtonsBottom ? nearRad : rad;
             sgRadii[1] = rad;
             sgRadii[2] = tail ? 0 : (isBottomNear ? nearRad : rad);
@@ -697,6 +700,26 @@ public class MessageDrawable extends Drawable {
         }
         if (sgBody.width() <= 0 || sgBody.height() <= 0) {
             return false;
+        }
+        float[] tailShape = null;
+        if (tail) {
+            // the tail as generatePath draws it for a bubble on the right (mirrored in the shader for one on the left):
+            // the body's edge down to the ellipse's left point, the ellipse's lower-left quarter, then to the tip
+            final int smallRad = dp(6);
+            final float bottom = bounds.bottom - padding;
+            final float el = bounds.right - dp(8), er = bounds.right - dp(7) + smallRad * 2;
+            final float et = bottom - smallRad * 2 - dp(9), eb = bottom - dp(1);
+            sgTail[0] = el - dp(10);
+            sgTail[1] = (et + eb) / 2f;
+            sgTail[2] = bounds.right - dp(2.6f);
+            sgTail[3] = bottom;
+            sgTail[4] = (el + er) / 2f;
+            sgTail[5] = (et + eb) / 2f;
+            sgTail[6] = (er - el) / 2f;
+            sgTail[7] = (eb - et) / 2f;
+            sgTail[8] = isOut ? 1 : -1;
+            sgTail[9] = bounds.left + bounds.right;
+            tailShape = sgTail;
         }
         int color;
         if (overrideColor != null) {
@@ -706,7 +729,7 @@ public class MessageDrawable extends Drawable {
         } else {
             color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
         }
-        return com.solegram.messenger.SolegramBubbleGlass.draw(canvas, path, sgBody, sgRadii, 0, sgScreenTop, color, alpha);
+        return com.solegram.messenger.SolegramBubbleGlass.draw(canvas, path, sgBody, sgRadii, tailShape, 0, sgScreenTop, color, alpha);
     }
 
     public Path makePath() {
