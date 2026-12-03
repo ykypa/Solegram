@@ -3488,6 +3488,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        com.solegram.messenger.SolegramBubbleGlass.clearSource(navbarContentSourceWallpaper);
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
@@ -18651,6 +18652,9 @@ public class ChatActivity extends BaseFragment implements
             shouldHaveLightNavigationBarIcons = navigationBarBrightness <= 0.9f;
 
             navbarContentSourceWallpaper.setSource(source);
+            if (!inPreviewMode && !isPaused()) {
+                com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
+            }
             invalidateGlassSources();
             if (chatActivityFadeView != null) {
                 chatActivityFadeView.setOverlayColor(isCompactMode() ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
@@ -31634,6 +31638,9 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onResume() {
+        if (!inPreviewMode) {
+            com.solegram.messenger.SolegramBubbleGlass.setSource(navbarContentSourceWallpaper);
+        }
         super.onResume();
         solegramWatchScreenshots(true);
         checkShowBlur(false);

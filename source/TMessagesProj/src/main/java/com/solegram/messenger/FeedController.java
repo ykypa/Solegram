@@ -475,10 +475,49 @@ public class FeedController {
      * restriction (Telegram marks adult and banned content with one), not followed and not hidden.
      */
     private boolean goodRecommendation(TLRPC.Chat chat, long[] hiddenIds) {
-        return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && ChatObject.isNotInChat(chat) && ChatObject.isPublic(chat)
-            && !chat.scam && !chat.fake && !chat.restricted && (chat.restriction_reason == null || chat.restriction_reason.isEmpty())
-            && (chat.participants_count >= REC_MIN_SUBSCRIBERS || chat.participants_count == 0 && chat.verified)
-            && !SolegramHiddenChats.contains(hiddenIds, -chat.id);
+        if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat)) {
+            recDropped[0]++;
+            return false;
+        }
+        if (!ChatObject.isNotInChat(chat)) {
+            recDropped[1]++;
+            return false;
+        }
+        if (!ChatObject.isPublic(chat)) {
+            recDropped[2]++;
+            return false;
+        }
+        if (chat.scam || chat.fake || chat.restricted || chat.restriction_reason != null && !chat.restriction_reason.isEmpty()) {
+            recDropped[3]++;
+            return false;
+        }
+        // a count the server did not send (0) is not taken for a small channel: Telegram suggests known channels anyway
+        if (chat.participants_count > 0 && chat.participants_count < REC_MIN_SUBSCRIBERS) {
+            recDropped[4]++;
+            return false;
+        }
+        if (SolegramHiddenChats.contains(hiddenIds, -chat.id)) {
+            recDropped[5]++;
+            return false;
+        }
+        return true;
+    }
+
+    // what the last recommendations round did (shown on request in betas, to find out why nothing shows)
+    private final int[] recDropped = new int[6];
+    private int recAsked, recAnswered, recFound, recPicked, recWithPosts, recPostsSeen;
+    private String recLastError;
+
+    /** A short report of the last recommendations round. */
+    public String recommendationsReport() {
+        return "on=" + SolegramConfig.feedRecommendations + " loading=" + recsLoading
+            + " age=" + (recsLoadedAt == 0 ? "-" : ((System.currentTimeMillis() - recsLoadedAt) / 1000) + "s")
+            + "\nasked=" + recAsked + " answered=" + recAnswered + " err=" + recLastError
+            + "\nfound=" + recFound + " picked=" + recPicked
+            + "\ndropped: type=" + recDropped[0] + " followed=" + recDropped[1] + " private=" + recDropped[2]
+            + " restricted=" + recDropped[3] + " small=" + recDropped[4] + " hidden=" + recDropped[5]
+            + "\nchannels with posts=" + recWithPosts + " posts seen=" + recPostsSeen
+            + "\nshown now=" + recommendedByChannel.size();
     }
 
     private void maybeLoadRecommendations() {
@@ -510,6 +549,11 @@ public class FeedController {
         final HashMap<Long, Integer> votes = new HashMap<>();
         final HashMap<Long, TLRPC.Chat> found = new HashMap<>();
         final int[] left = {seeds.size()};
+        recAsked = seeds.size();
+        recAnswered = 0;
+        recLastError = null;
+        recFound = recPicked = recWithPosts = recPostsSeen = 0;
+        java.util.Arrays.fill(recDropped, 0);
         for (TLRPC.Chat seed : seeds) {
             final TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
             if (seed != null) {
@@ -521,9 +565,11 @@ public class FeedController {
                     return;
                 }
                 if (error != null) {
+                    recLastError = error.text;
                     FileLog.d("feed recs: " + (seed != null ? seed.id : 0) + " " + error.text);
                 }
                 if (response instanceof TLRPC.messages_Chats) {
+                    recAnswered++;
                     final ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) response).chats;
                     MessagesController.getInstance(account).putChats(chats, false);
                     for (TLRPC.Chat chat : chats) {
@@ -541,6 +587,7 @@ public class FeedController {
     private void pickRecommended(int gen, HashMap<Long, TLRPC.Chat> found, HashMap<Long, Integer> votes) {
         final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
         final ArrayList<TLRPC.Chat> picked = new ArrayList<>();
+        recFound = found.size();
         for (TLRPC.Chat chat : found.values()) {
             if (goodRecommendation(chat, hiddenIds)) {
                 picked.add(chat);
@@ -554,6 +601,7 @@ public class FeedController {
         while (picked.size() > REC_CHANNELS) {
             picked.remove(picked.size() - 1);
         }
+        recPicked = picked.size();
         if (picked.isEmpty()) {
             recsLoading = false;
             recsLoadedAt = System.currentTimeMillis();
@@ -603,6 +651,7 @@ public class FeedController {
                 MessagesController.getInstance(account).putChats(res.chats, false);
                 final int now = ConnectionsManager.getInstance(account).getCurrentTime();
                 final ArrayList<TLRPC.Message> list = new ArrayList<>();
+                recPostsSeen += res.messages.size();
                 for (TLRPC.Message m : res.messages) {
                     if (m instanceof TLRPC.TL_message && now - m.date < REC_MAX_AGE) {
                         list.add(m);
@@ -617,10 +666,23 @@ public class FeedController {
                 }
                 if (!posts.isEmpty()) {
                     fresh.put(chat.id, posts);
+                    recWithPosts++;
                 }
+            } else if (error != null) {
+                recLastError = "history " + error.text;
             }
             AndroidUtilities.runOnUIThread(() -> requestRecommended(gen, channels, index + 1, fresh), 250);
         }));
+    }
+
+    /** Loads the recommendations again now (the betas' report). */
+    public void forceRecommendations() {
+        if (recsLoading) {
+            return;
+        }
+        recsLoadedAt = 0;
+        recommendedByChannel.clear();
+        maybeLoadRecommendations();
     }
 
     /** The setting was switched: show or drop the recommendations at once. */

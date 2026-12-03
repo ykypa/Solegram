@@ -33,6 +33,8 @@ public class VectorAvatarThumbDrawable extends Drawable implements AnimatedEmoji
     public final GradientTools gradientTools = new GradientTools();
     private final int type;
     float roundRadius;
+    private android.graphics.Path sgPath;
+    private android.graphics.Matrix sgMatrix;
     boolean isPremium;
 
     ImageReceiver currentParent;
@@ -115,9 +117,18 @@ public class VectorAvatarThumbDrawable extends Drawable implements AnimatedEmoji
         gradientTools.setBounds(getBounds().left, getBounds().top, getBounds().right, getBounds().bottom);
 
         if (currentParent != null) {
-            roundRadius = currentParent.getRoundRadius()[0];
+            roundRadius = currentParent.solegramAvatarRadius(currentParent.getRoundRadius()[0]);
         }
-        if (roundRadius == 0) {
+        // Solegram: an emoji avatar made in Telegram takes the chosen avatar shape (and the corners slider) too
+        final int sgForm = currentParent != null ? currentParent.solegramAvatarForm() : -1;
+        if (sgForm >= 0) {
+            if (sgPath == null) {
+                sgPath = new android.graphics.Path();
+                sgMatrix = new android.graphics.Matrix();
+            }
+            com.solegram.messenger.SolegramAvatarShape.fill(sgForm, gradientTools.bounds, sgMatrix, sgPath);
+            canvas.drawPath(sgPath, gradientTools.paint);
+        } else if (roundRadius == 0) {
             canvas.drawRect(getBounds(), gradientTools.paint);
         } else {
             canvas.drawRoundRect(gradientTools.bounds, roundRadius, roundRadius, gradientTools.paint);

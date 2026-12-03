@@ -301,7 +301,7 @@ public class TextSettingsCell extends FrameLayout {
             } else {
                 imageView.setImageResource(resId);
             }
-            imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+            imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(tc[0]), PorterDuff.Mode.SRC_IN));
             imageView.setVisibility(VISIBLE);
             if (LocaleController.isRTL) {
                 params.rightMargin = AndroidUtilities.dp(58);

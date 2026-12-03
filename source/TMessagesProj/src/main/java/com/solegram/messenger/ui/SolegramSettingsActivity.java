@@ -185,6 +185,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     // glass
     private static final int ID_GLASS_TINT = 120;
     private static final int ID_GLASS_SHADOW = 121;
+    private static final int ID_GLASS_BUBBLES = 4483;
     private static final int ID_GLASS_VIBRANCY = 122;
     private static final int ID_GLASS_RESTART = 123;
     private static final int ID_GLASS_MENUS = 129;
@@ -747,6 +748,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             items.add(UItem.asButtonCheck(ID_FROSTED_HEADERS, getString(R.string.SG_FrostedHeaders), getString(R.string.SG_FrostedHeadersInfo)).setChecked(SolegramConfig.frostedHeaders));
             items.add(UItem.asButtonCheck(ID_GLASS_MENUS, getString(R.string.SG_GlassMenus), getString(R.string.SG_GlassMenusInfo)).setChecked(SolegramConfig.glassMenus));
             items.add(UItem.asButtonCheck(ID_GLASS_CALL, getString(R.string.SG_GlassCallScreen), getString(R.string.SG_GlassCallScreenInfo)).setChecked(SolegramConfig.glassCallScreen));
+            items.add(UItem.asButtonCheck(ID_GLASS_BUBBLES, getString(R.string.SG_GlassBubbles), getString(R.string.SG_GlassBubblesInfo)).setChecked(SolegramConfig.glassBubbles));
             items.add(UItem.asShadow(getString(windowBlur ? R.string.SG_GlassElsewhereInfo : R.string.SG_GlassElsewhereUnavailable)));
 
             items.add(UItem.asHeader(getString(R.string.SG_GlassTint)));
@@ -2848,6 +2850,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 if (glassPreview != null) {
                     glassPreview.refresh();
                 }
+                redrawEverything();
+                return;
+            case ID_GLASS_BUBBLES:
+                toggleCheck(view, "glassBubbles");
                 redrawEverything();
                 return;
             case ID_GLASS_SHADOW:

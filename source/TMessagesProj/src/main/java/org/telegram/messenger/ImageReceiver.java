@@ -352,6 +352,25 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return solegramShapePath;
     }
 
+    /**
+     * Solegram: for drawables that draw their own background inside an avatar receiver (letter placeholders, Telegram's
+     * emoji avatars): the chosen avatar shape id (-1 = none), and the corner radius after the corners slider.
+     */
+    public int solegramAvatarForm() {
+        final int[] r = roundRadius;
+        if (!solegramAvatar || r == null || r[0] <= 0 || r[0] != r[1] || r[0] != r[2] || r[0] != r[3]) {
+            return -1;
+        }
+        return com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+    }
+
+    public float solegramAvatarRadius(float radius) {
+        if (!solegramAvatar) {
+            return radius;
+        }
+        return radius * Math.min(100, com.solegram.messenger.SolegramUi.avatarPercent(solegramShape)) / 100f;
+    }
+
     private int[] solegramAdjustRadius(int[] r) {
         solegramShapeNow = -1;
         if (solegramAvatar && r != null && r[0] > 0 && r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
@@ -1127,6 +1146,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         } else if ((hasRoundRadius() || gradientShader != null) && (drawable instanceof BitmapDrawable || drawable instanceof AvatarDrawable)) {
             if (drawable instanceof AvatarDrawable) {
                 ((AvatarDrawable) drawable).setRoundRadius(r[0]);
+                ((AvatarDrawable) drawable).solegramForcedForm = solegramAvatarForm();
             } else {
                 BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
                 if (bitmapDrawable instanceof RLottieDrawable) {

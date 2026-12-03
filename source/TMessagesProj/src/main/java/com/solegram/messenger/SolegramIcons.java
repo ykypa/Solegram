@@ -168,6 +168,26 @@ public final class SolegramIcons {
         return hsv[1] * hsv[2];
     }
 
+    /**
+     * The glyph's colour on a tile: white, but on a tile too light for white (yellow, pastel accents, light system
+     * colours) a deep shade of the tile's own hue, so the icon stays readable.
+     */
+    public static int glyphOn(int tile) {
+        final double l = androidx.core.graphics.ColorUtils.calculateLuminance(tile | 0xFF000000);
+        if (1.05 / (l + 0.05) >= 2.0) {
+            return 0xFFFFFFFF;
+        }
+        final float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(tile, hsv);
+        hsv[1] = hsv[1] < 0.12f ? hsv[1] : Math.min(1f, hsv[1] * 1.15f + 0.1f);
+        hsv[2] = 0.26f;
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
+    public static int glyphOn(int top, int bottom, org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider) {
+        return glyphOn(tileColors(top, bottom, resourcesProvider)[0]);
+    }
+
     /** Brighter and more colourful, so tiles are not dull (greys stay grey). */
     public static int vivid(int color) {
         final float[] hsv = new float[3];

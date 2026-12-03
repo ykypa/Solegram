@@ -66,6 +66,8 @@ public class AvatarDrawable extends Drawable {
     private android.graphics.Matrix solegramFormMatrix;
     /** Solegram: see {@link com.solegram.messenger.SolegramUi#avatarPercent(int)}. */
     public int solegramShape;
+    /** Solegram: the avatar shape its ImageReceiver asks for (a receiver hands it a radius, which otherwise means "no shape"). */
+    public int solegramForcedForm = -1;
 
     private int gradientTop, gradientBottom;
     private int gradientColor1, gradientColor2;
@@ -662,7 +664,8 @@ public class AvatarDrawable extends Drawable {
             }
             // Solegram: avatar corners apply to letter placeholders too.
             final int solegramPercent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
-            final int solegramForm = roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+            final int solegramForm = solegramForcedForm >= 0 ? solegramForcedForm
+                : roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
             if (solegramForm >= 0) {
                 // Solegram: the chosen avatar shape
                 if (solegramFormPath == null) {

@@ -1425,7 +1425,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 } else {
                     iconView.setImageResource(icon);
                 }
-                iconView.setColorFilter(new android.graphics.PorterDuffColorFilter(appTile ? appColors[1] : 0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+                iconView.setColorFilter(new android.graphics.PorterDuffColorFilter(appTile ? appColors[1] : com.solegram.messenger.SolegramIcons.glyphOn(tileColors[0]), android.graphics.PorterDuff.Mode.SRC_IN));
                 iconView.setScaleX(1f);
                 iconView.setScaleY(1f);
             } else {

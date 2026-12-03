@@ -710,7 +710,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             imageView.setImageResource(resId);
         }
         iconKeyColors = false;
-        imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+        imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(colorTop, colorBottom, resourcesProvider), PorterDuff.Mode.SRC_IN));
         imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(colorTop, colorBottom, resourcesProvider));
     }
 

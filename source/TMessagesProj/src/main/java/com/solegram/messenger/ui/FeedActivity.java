@@ -70,6 +70,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
     private static final int MENU_SKIP_MUTED = 2;
     private static final int MENU_CONTACTS = 3;
     private static final int MENU_RECOMMENDED = 4;
+    private static final int MENU_RECS_REPORT = 5;
 
     private final int ADDITIONAL_LIST_HEIGHT_DP = Build.VERSION.SDK_INT >= 31 ? 48 : 0;
 
@@ -197,6 +198,23 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                     SolegramConfig.putBoolean("feedRecommendations", !SolegramConfig.feedRecommendations);
                     updateSkipMutedText();
                     FeedController.getInstance(currentAccount).onRecommendationsSwitched();
+                } else if (id == MENU_RECS_REPORT) {
+                    final FeedController fc = FeedController.getInstance(currentAccount);
+                    if (!fc.isLoading()) {
+                        fc.forceRecommendations();
+                    }
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                        if (getParentActivity() == null) {
+                            return;
+                        }
+                        final String report = FeedController.getInstance(currentAccount).recommendationsReport();
+                        new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                            .setTitle(getString(R.string.SG_FeedRecsReport))
+                            .setMessage(report)
+                            .setPositiveButton(getString(R.string.Copy), (d, w) -> org.telegram.messenger.AndroidUtilities.addToClipboard(report))
+                            .setNegativeButton(getString(R.string.Close), null)
+                            .show();
+                    }, 6000);
                 } else if (id == MENU_CONTACTS) {
                     openContacts(FeedActivity.this);
                 }
@@ -209,6 +227,9 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
         other.addSubItem(MENU_CONTACTS, R.drawable.msg_contacts, getString(R.string.Contacts));
         skipMutedItem = other.addSubItem(MENU_SKIP_MUTED, R.drawable.msg_mute, "");
         recommendedItem = other.addSubItem(MENU_RECOMMENDED, R.drawable.msg_channel, "");
+        if (org.telegram.messenger.BuildConfig.SOLEGRAM_VERSION_NAME.contains("beta")) {
+            other.addSubItem(MENU_RECS_REPORT, R.drawable.msg_info, getString(R.string.SG_FeedRecsReport));
+        }
         updateSkipMutedText();
 
         fragmentView = contentView = new SizeNotifierFrameLayout(context) {

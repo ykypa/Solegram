@@ -327,6 +327,7 @@ public class MessageDrawable extends Drawable {
         }
         currentBackgroundHeight = backgroundHeight;
 
+        sgScreenTop = top;
         topY = top - (gradientShader instanceof BitmapShader ? heightOffset : 0);
         isTopNear = topNear;
         isBottomNear = bottomNear;
@@ -482,7 +483,7 @@ public class MessageDrawable extends Drawable {
     }
 
     public Drawable getShadowDrawable() {
-        if (isCrossfadeBackground || isCompact()) {
+        if (isCrossfadeBackground || isCompact() || com.solegram.messenger.SolegramBubbleGlass.active()) {
             return null;
         }
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
@@ -598,7 +599,10 @@ public class MessageDrawable extends Drawable {
             return;
         }
         Rect bounds = getBounds();
-        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
+        // Solegram: «glass messages» — the bubble is glass over the wallpaper (not the cached nine-patch, no shadow)
+        final boolean sgGlass = paintToUse == null && !renderingBackgroundCache && currentType != TYPE_PREVIEW && !themePreview
+            && !isCompact() && paint.getStyle() == Paint.Style.FILL && com.solegram.messenger.SolegramBubbleGlass.active();
+        if (!sgGlass && paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
@@ -656,12 +660,40 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
+        if (sgGlass && sgDrawGlass(canvas, path, bounds, padding, rad)) {
+            return;
+        }
         canvas.drawPath(path, p);
         if (gradientShader != null && isSelected && paintToUse == null) {
             int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
             selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
             canvas.drawPath(path, selectedPaint);
         }
+    }
+
+    // Solegram: where y = 0 of this drawable is on the chat screen (the cell's top there), for the glass messages
+    private int sgScreenTop;
+    private final android.graphics.RectF sgBody = new android.graphics.RectF();
+
+    private boolean sgDrawGlass(Canvas canvas, Path path, Rect bounds, int padding, int rad) {
+        final int tail = currentType == TYPE_MEDIA ? padding : dp(8);
+        if (isOut) {
+            sgBody.set(bounds.left + padding, bounds.top + padding, bounds.right - tail, bounds.bottom - padding);
+        } else {
+            sgBody.set(bounds.left + tail, bounds.top + padding, bounds.right - padding, bounds.bottom - padding);
+        }
+        if (sgBody.width() <= 0 || sgBody.height() <= 0) {
+            return false;
+        }
+        int color;
+        if (overrideColor != null) {
+            color = overrideColor;
+        } else if (isSelected) {
+            color = getColor(isOut ? Theme.key_chat_outBubbleSelected : Theme.key_chat_inBubbleSelected);
+        } else {
+            color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
+        }
+        return com.solegram.messenger.SolegramBubbleGlass.draw(canvas, path, sgBody, rad, 0, sgScreenTop, color, alpha);
     }
 
     public Path makePath() {

@@ -498,8 +498,8 @@ public class TextCheckCell extends FrameLayout {
         } else {
             imageView.setImageResource(resId);
         }
-        imageView.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
         final int[] tc = com.solegram.messenger.SolegramIcons.tileColors(color, resourcesProvider);
+        imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(tc[0]), PorterDuff.Mode.SRC_IN));
         imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(tc[0], tc[1], resourcesProvider));
     }
 }
