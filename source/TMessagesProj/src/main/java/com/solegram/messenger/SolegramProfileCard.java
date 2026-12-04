@@ -349,6 +349,8 @@ public final class SolegramProfileCard {
         /** When the card (or that there is none) was last known, from this run or from the disk (wall time). */
         long knownAt;
         boolean loading;
+        /** The card came from Solegram's server (not the channel's pinned post). */
+        boolean cloud;
         final ArrayList<Runnable> waiting = new ArrayList<>();
     }
 
@@ -426,10 +428,17 @@ public final class SolegramProfileCard {
             e.waiting.add(changed);
             return;
         }
-        if (e.at != 0 && SystemClock.elapsedRealtime() - e.at < REFRESH_MS && (e.card == null) == (full.personal_channel_id == 0)) {
+        SolegramCloud.want(account, userId);
+        if (e.at != 0 && SystemClock.elapsedRealtime() - e.at < REFRESH_MS && (e.cloud || (e.card == null) == (full.personal_channel_id == 0))) {
             return;
         }
         final Entry entry = e;
+        // Solegram's server first: the card is there (newer versions), the channel's pinned post only holds the banner
+        final String cloud = SolegramCloud.cardOf(userId);
+        if (cloud != null && !cloud.isEmpty() && loadFromCloud(account, entry, full, cloud, changed)) {
+            return;
+        }
+        entry.cloud = false;
         if (full.personal_channel_id == 0) {
             final boolean had = entry.card != null;
             entry.card = null;
@@ -481,6 +490,11 @@ public final class SolegramProfileCard {
                     }
                 }
                 final Card result = card;
+                if (result != null && userId == UserConfig.getInstance(account).getClientUserId()) {
+                    // a card published by an older version: Solegram's server gets it now
+                    final String own = pinned + ";" + result.encode();
+                    AndroidUtilities.runOnUIThread(() -> SolegramCloud.setOwnCard(account, own));
+                }
                 if (result == null || result.posts.isEmpty()) {
                     AndroidUtilities.runOnUIThread(() -> finish(entry, result));
                     return;
@@ -508,6 +522,77 @@ public final class SolegramProfileCard {
                 });
             });
         });
+    }
+
+    /** A card from the server: "<post id>;<config>"; the banner post (if any) is read from the user's channel. */
+    private static boolean loadFromCloud(int account, Entry entry, TLRPC.UserFull full, String cloud, Runnable changed) {
+        final int semi = cloud.indexOf(';');
+        if (semi <= 0) {
+            return false;
+        }
+        final int postId = org.telegram.messenger.Utilities.parseInt(cloud.substring(0, semi));
+        final Card card = Card.decode(cloud.substring(semi + 1));
+        if (card == null) {
+            return false;
+        }
+        entry.cloud = true;
+        final MessagesController mc = MessagesController.getInstance(account);
+        final TLRPC.Chat channel = full.personal_channel_id != 0 ? mc.getChat(full.personal_channel_id) : null;
+        final ArrayList<Integer> ids = new ArrayList<>();
+        if (channel != null) {
+            if (postId > 0) {
+                ids.add(postId);
+            }
+            ids.addAll(card.posts);
+        }
+        entry.waiting.add(changed);
+        if (ids.isEmpty()) {
+            finish(entry, card);
+            return true;
+        }
+        entry.loading = true;
+        final TLRPC.TL_channels_getMessages get = new TLRPC.TL_channels_getMessages();
+        get.channel = mc.getInputChannel(channel);
+        get.id.addAll(ids);
+        ConnectionsManager.getInstance(account).sendRequest(get, (r, err) -> {
+            final ArrayList<MessageObject> found = new ArrayList<>();
+            MessageObject banner = null;
+            if (r instanceof TLRPC.messages_Messages) {
+                for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+                    if (m == null || m instanceof TLRPC.TL_messageEmpty) {
+                        continue;
+                    }
+                    m.dialog_id = -channel.id;
+                    if (m.id == postId) {
+                        banner = new MessageObject(account, m, false, false);
+                    }
+                }
+                for (int id : card.posts) {
+                    for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+                        if (m != null && m.id == id && !(m instanceof TLRPC.TL_messageEmpty)) {
+                            found.add(new MessageObject(account, m, false, false));
+                        }
+                    }
+                }
+            }
+            final MessageObject post = banner;
+            AndroidUtilities.runOnUIThread(() -> {
+                card.post = post;
+                card.featured.clear();
+                card.featured.addAll(found);
+                finish(entry, card);
+            });
+        });
+        return true;
+    }
+
+    /** The server's card for a user changed: what is known is dropped and their profile reads it again. */
+    public static void onCloudCard(int account, long userId) {
+        forget(userId);
+        final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
+        if (full != null) {
+            org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.userInfoDidLoad, userId, full);
+        }
     }
 
     private static void finish(Entry e, @Nullable Card card) {
@@ -856,6 +941,9 @@ public final class SolegramProfileCard {
                 }
                 AndroidUtilities.runOnUIThread(() -> {
                     forget(UserConfig.getInstance(account).getClientUserId());
+                    if (err == null) {
+                        SolegramCloud.setOwnCard(account, post.getId() + ";" + card.encode()); // Solegram's server gets it too
+                    }
                     done.run(err == null ? null : err.text);
                 });
             });
@@ -950,6 +1038,9 @@ public final class SolegramProfileCard {
                     mc.processUpdates((TLRPC.Updates) r, false);
                 }
                 forget(UserConfig.getInstance(account).getClientUserId());
+                if (error == null || "MESSAGE_NOT_MODIFIED".equals(error.text)) {
+                    SolegramCloud.setOwnCard(account, null);
+                }
                 done.run(error != null && !"MESSAGE_NOT_MODIFIED".equals(error.text) ? error.text : null);
             }));
         });

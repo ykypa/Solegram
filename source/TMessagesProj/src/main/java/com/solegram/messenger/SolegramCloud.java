@@ -65,7 +65,7 @@ public final class SolegramCloud {
 
     /** What the server holds for a user: look (U+2064 mark), name (U+2063 mark); none = the server has nothing. */
     private static final class Entry {
-        String look = "", name = "";
+        String look = "", name = "", card = "";
         boolean has;
         long fetched;
     }
@@ -93,6 +93,7 @@ public final class SolegramCloud {
                         final Entry e = new Entry();
                         e.look = v.optString("l", "");
                         e.name = v.optString("n", "");
+                        e.card = v.optString("c", "");
                         e.has = v.optBoolean("h", false);
                         e.fetched = v.optLong("f", 0);
                         cache.put(Long.parseLong(k), e);
@@ -130,6 +131,9 @@ public final class SolegramCloud {
                             v.put("h", true);
                             v.put("l", e.look);
                             v.put("n", e.name);
+                            if (!e.card.isEmpty()) {
+                                v.put("c", e.card);
+                            }
                         }
                         v.put("f", e.fetched);
                         o.put(String.valueOf(me.getKey()), v);
@@ -156,6 +160,21 @@ public final class SolegramCloud {
             return e.look + e.name;
         }
         return bio;
+    }
+
+    /**
+     * The profile card the server holds for a user: "<banner post id>;<card config>" (post id 0 = no banner post), ""
+     * when the server knows the user has none, null when the server has not answered about them (read the channel).
+     */
+    @Nullable
+    public static String cardOf(long userId) {
+        synchronized (SolegramCloud.class) {
+            final Entry e = cache().get(userId);
+            if (e == null || e.fetched == 0) {
+                return null;
+            }
+            return e.has ? e.card : "";
+        }
     }
 
     /** Someone is shown: their shared look is asked of the server (in batches) unless it was asked lately. */
@@ -214,6 +233,7 @@ public final class SolegramCloud {
             }
             final String body = http("GET", BASE + "/v1/profiles?ids=" + q, null, null);
             final ArrayList<Long> changed = new ArrayList<>();
+            final ArrayList<Long> cardChanged = new ArrayList<>();
             final long now = System.currentTimeMillis();
             synchronized (SolegramCloud.class) {
                 flushing = false;
@@ -227,7 +247,7 @@ public final class SolegramCloud {
                             final JSONObject p = profiles == null ? null : profiles.optJSONObject(String.valueOf(id));
                             Entry e = cache().get(id);
                             final boolean was = e != null && e.has;
-                            final String wasLook = e == null ? "" : e.look, wasName = e == null ? "" : e.name;
+                            final String wasLook = e == null ? "" : e.look, wasName = e == null ? "" : e.name, wasCard = e == null ? "" : e.card;
                             if (e == null) {
                                 e = new Entry();
                                 cache().put(id, e);
@@ -236,8 +256,13 @@ public final class SolegramCloud {
                             e.has = p != null;
                             e.look = p == null ? "" : safeMark(p.optString("look", ""));
                             e.name = p == null ? "" : safeMark(p.optString("name", ""));
+                            final String card = p == null ? "" : p.optString("card", "");
+                            e.card = card.length() <= 4096 ? card : "";
                             if (was != e.has || !wasLook.equals(e.look) || !wasName.equals(e.name)) {
                                 changed.add(id);
+                            }
+                            if (!wasCard.equals(e.card)) {
+                                cardChanged.add(id);
                             }
                         }
                     } catch (Throwable t) {
@@ -255,6 +280,14 @@ public final class SolegramCloud {
                     for (long id : changed) {
                         final Integer a = accounts.get(id);
                         SolegramNameEmojiShare.onCloud(a == null ? UserConfig.selectedAccount : a, id);
+                    }
+                });
+            }
+            if (!cardChanged.isEmpty()) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    for (long id : cardChanged) {
+                        final Integer a = accounts.get(id);
+                        SolegramProfileCard.onCloudCard(a == null ? UserConfig.selectedAccount : a, id);
                     }
                 });
             }
@@ -293,7 +326,9 @@ public final class SolegramCloud {
             }
             final String look = SolegramNameEmojiShare.ownProfileMark();
             final String name = SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "";
-            final String sent = look + "|" + name;
+            final long selfId = UserConfig.getInstance(account).getClientUserId();
+            final String card = prefs().getString("card_" + selfId, "");
+            final String sent = look + "|" + name + "|" + card;
             final long self = UserConfig.getInstance(account).getClientUserId();
             if (sent.equals(prefs().getString("sent_" + self, null))) {
                 return;
@@ -303,6 +338,9 @@ public final class SolegramCloud {
                     final JSONObject o = new JSONObject();
                     o.put("look", look);
                     o.put("name", name);
+                    if (!card.isEmpty()) {
+                        o.put("card", card);
+                    }
                     final int[] status = new int[1];
                     final String answer = http("PUT", BASE + "/v1/profile", o.toString(), token, status);
                     if (status[0] == 401) {
@@ -315,6 +353,16 @@ public final class SolegramCloud {
                 }
             }));
         }, 1500);
+    }
+    /** The own card was published ("<post id>;<config>") or removed (null): the server gets it with the look. */
+    public static void setOwnCard(int account, @Nullable String card) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (card == null || card.isEmpty()) {
+            prefs().edit().remove("card_" + self).apply();
+        } else {
+            prefs().edit().putString("card_" + self, card).apply();
+        }
+        pushOwn(account);
     }
     // endregion
 
