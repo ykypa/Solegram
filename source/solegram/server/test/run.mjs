@@ -94,4 +94,16 @@ r = await call("POST", "/v1/auth/claim", {nonce});
 check(r.status === 404, "nonce used once");
 r = await call("PUT", "/v1/profile", {look: "x"}, botTok);
 check(r.status === 200, "write with bot token");
+// merge: a later write without "card" keeps it; "" removes one field
+await new Promise(r => setTimeout(r, 2100));
+r = await call("PUT", "/v1/profile", {look: "L", card: "5;v1|o=a", style: "v1|nc=3"}, botTok);
+check(r.status === 200, "merge write 1");
+await new Promise(r => setTimeout(r, 2100));
+r = await call("PUT", "/v1/profile", {name: "N"}, botTok);
+r = await call("GET", "/v1/profiles?ids=444");
+check(r.body.profiles["444"].card === "5;v1|o=a" && r.body.profiles["444"].name === "N" && r.body.profiles["444"].style === "v1|nc=3", "merge keeps card/style");
+await new Promise(r => setTimeout(r, 2100));
+r = await call("PUT", "/v1/profile", {card: ""}, botTok);
+r = await call("GET", "/v1/profiles?ids=444");
+check(!r.body.profiles["444"].card && r.body.profiles["444"].look === "L", "empty removes only that field");
 console.log("SERVER_TESTS_OK");

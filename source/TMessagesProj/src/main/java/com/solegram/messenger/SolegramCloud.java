@@ -49,8 +49,13 @@ public final class SolegramCloud {
     private static final String LOGIN_URL = BASE + "/login";
 
     private static final String PREFS = "solegram_cloud";
-    private static final long FRESH_MS = 6 * 60 * 60 * 1000L;       // a user's shared look is asked again after 6 h
-    private static final long RETRY_MS = 10 * 60 * 1000L;           // after a failed request
+    private static final long FRESH_MS = 60 * 60 * 1000L;           // a user's shared look is asked again after 1 h
+    private static final long EMPTY_FRESH_MS = 15 * 60 * 1000L;     // "has nothing" is asked again after 15 min
+    private static final long OPEN_FRESH_MS = 30 * 1000L;           // an opened profile is asked again after 30 s
+    private static final long RETRY_MS = 10 * 60 * 1000L;           // after a failed login
+    private static final long FETCH_RETRY_MS = 2 * 60 * 1000L;      // after a failed profiles request
+    /** Solegram's own thread for these requests (they may wait up to ~25 s; Telegram's shared queue must not). */
+    private static final org.telegram.messenger.DispatchQueue queue = new org.telegram.messenger.DispatchQueue("solegramCloud");
     private static final int BATCH = 100;
     private static final int KEEP = 3000;
 
@@ -65,7 +70,7 @@ public final class SolegramCloud {
 
     /** What the server holds for a user: look (U+2064 mark), name (U+2063 mark); none = the server has nothing. */
     private static final class Entry {
-        String look = "", name = "", card = "";
+        String look = "", name = "", card = "", style = "";
         boolean has;
         long fetched;
     }
@@ -94,6 +99,7 @@ public final class SolegramCloud {
                         e.look = v.optString("l", "");
                         e.name = v.optString("n", "");
                         e.card = v.optString("c", "");
+                        e.style = v.optString("s", "");
                         e.has = v.optBoolean("h", false);
                         e.fetched = v.optLong("f", 0);
                         cache.put(Long.parseLong(k), e);
@@ -111,7 +117,7 @@ public final class SolegramCloud {
             return;
         }
         saveScheduled = true;
-        Utilities.globalQueue.postRunnable(() -> {
+        queue.postRunnable(() -> {
             final JSONObject o = new JSONObject();
             synchronized (SolegramCloud.class) {
                 saveScheduled = false;
@@ -133,6 +139,9 @@ public final class SolegramCloud {
                             v.put("n", e.name);
                             if (!e.card.isEmpty()) {
                                 v.put("c", e.card);
+                            }
+                            if (!e.style.isEmpty()) {
+                                v.put("s", e.style);
                             }
                         }
                         v.put("f", e.fetched);
@@ -182,18 +191,44 @@ public final class SolegramCloud {
         }
     }
 
+    /**
+     * The name colour / reply emoji / own colours someone keeps in the cloud (a Card config "v1|…" with only the style
+     * fields), or null. For the own account: what this phone would send.
+     */
+    @Nullable
+    public static String styleOf(long userId) {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated() && UserConfig.getInstance(a).getClientUserId() == userId) {
+                return null; // the own colours come from the local settings
+            }
+        }
+        synchronized (SolegramCloud.class) {
+            final Entry e = cache().get(userId);
+            return e != null && e.has && !e.style.isEmpty() ? e.style : null;
+        }
+    }
+
     /** Someone is shown: their shared look is asked of the server (in batches) unless it was asked lately. */
     public static void want(int account, long userId) {
+        want(account, userId, false);
+    }
+
+    /**
+     * {@code opened}: the user's profile (or chat) was just opened — what the server holds is asked again unless it was
+     * asked in the last 30 s, so a fresh change shows at once instead of after the list's cache runs out.
+     */
+    public static void want(int account, long userId, boolean opened) {
         if (userId <= 0) {
             return;
         }
         final long now = System.currentTimeMillis();
         synchronized (SolegramCloud.class) {
             final Entry e = cache().get(userId);
-            if (e != null && now - e.fetched < FRESH_MS || pending.contains(userId)) {
+            final long fresh = opened ? OPEN_FRESH_MS : e != null && e.has ? FRESH_MS : EMPTY_FRESH_MS;
+            if (e != null && now - e.fetched < fresh || pending.contains(userId)) {
                 return;
             }
-            if (failedAt != 0 && now - failedAt < RETRY_MS) {
+            if (failedAt != 0 && now - failedAt < FETCH_RETRY_MS) {
                 return;
             }
             pending.add(userId);
@@ -228,7 +263,7 @@ public final class SolegramCloud {
             }
             flushing = true;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        queue.postRunnable(() -> {
             final StringBuilder q = new StringBuilder();
             for (long id : ids) {
                 if (q.length() > 0) {
@@ -252,7 +287,7 @@ public final class SolegramCloud {
                             final JSONObject p = profiles == null ? null : profiles.optJSONObject(String.valueOf(id));
                             Entry e = cache().get(id);
                             final boolean was = e != null && e.has;
-                            final String wasLook = e == null ? "" : e.look, wasName = e == null ? "" : e.name, wasCard = e == null ? "" : e.card;
+                            final String wasLook = e == null ? "" : e.look, wasName = e == null ? "" : e.name, wasCard = e == null ? "" : e.card, wasStyle = e == null ? "" : e.style;
                             if (e == null) {
                                 e = new Entry();
                                 cache().put(id, e);
@@ -263,7 +298,9 @@ public final class SolegramCloud {
                             e.name = p == null ? "" : safeMark(p.optString("name", ""));
                             final String card = p == null ? "" : p.optString("card", "");
                             e.card = card.length() <= 4096 ? card : "";
-                            if (was != e.has || !wasLook.equals(e.look) || !wasName.equals(e.name)) {
+                            final String style = p == null ? "" : p.optString("style", "");
+                            e.style = style.length() <= 2048 ? style : "";
+                            if (was != e.has || !wasLook.equals(e.look) || !wasName.equals(e.name) || !wasStyle.equals(e.style)) {
                                 changed.add(id);
                             }
                             if (!wasCard.equals(e.card)) {
@@ -282,9 +319,17 @@ public final class SolegramCloud {
             }
             if (!changed.isEmpty()) {
                 AndroidUtilities.runOnUIThread(() -> {
+                    final HashSet<Integer> redraw = new HashSet<>();
                     for (long id : changed) {
                         final Integer a = accounts.get(id);
-                        SolegramNameEmojiShare.onCloud(a == null ? UserConfig.selectedAccount : a, id);
+                        final int acc = a == null ? UserConfig.selectedAccount : a;
+                        SolegramNameEmojiShare.onCloud(acc, id);
+                        redraw.add(acc);
+                    }
+                    // the name colour / reply emoji ("style") may have changed too: names and profiles drawn again, once
+                    for (int acc : redraw) {
+                        org.telegram.messenger.NotificationCenter.getInstance(acc).postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces,
+                            org.telegram.messenger.MessagesController.UPDATE_MASK_NAME | org.telegram.messenger.MessagesController.UPDATE_MASK_EMOJI_STATUS);
                     }
                 });
             }
@@ -330,20 +375,51 @@ public final class SolegramCloud {
         }, 1500);
     }
 
-    /** Sends the own look, name mark and card to the server now; {@code done} (UI thread) gets null or an error. */
+    /**
+     * Sends what changed of the own look, name mark, style and card to the server now (the server MERGES: fields not
+     * sent keep their value, so a second phone or a fresh install never wipes what another one saved). A field this
+     * phone never sent goes only when it holds something; the card only after this phone set or removed one.
+     * {@code done} (UI thread) gets null or an error. A busy login or a too-early write is retried a few times.
+     */
     public static void pushNow(int account, @Nullable Utilities.Callback<String> done) {
+        pushNow(account, done, 0);
+    }
+
+    private static void pushNow(int account, @Nullable Utilities.Callback<String> done, int attempt) {
         if (!UserConfig.getInstance(account).isClientActivated()) {
             if (done != null) {
                 done.run("NO_ACCOUNT");
             }
             return;
         }
-        final String look = SolegramNameEmojiShare.ownProfileMark();
-        final String name = SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "";
         final long self = UserConfig.getInstance(account).getClientUserId();
-        final String card = prefs().getString("card_" + self, "");
-        final String sent = look + "|" + name + "|" + card;
-        if (sent.equals(prefs().getString("sent_" + self, null))) {
+        final SharedPreferences p = prefs();
+        final String[] keys = {"look", "name", "style", "card"};
+        final String[] values = {
+            SolegramNameEmojiShare.ownProfileMark(),
+            SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "",
+            SolegramProfileCard.ownStyle(),
+            p.getString("card_" + self, "")
+        };
+        final JSONObject o = new JSONObject();
+        try {
+            for (int i = 0; i < keys.length; i++) {
+                String last = p.getString("sent_" + keys[i] + "_" + self, null);
+                if (last == null && p.contains("sent_" + self)) {
+                    last = "\u0000"; // an older version sent a look before: the current value goes, even when empty
+                }
+                final boolean known = i != 3 || p.getBoolean("cardSet_" + self, false) || p.contains("card_" + self);
+                if (!known) {
+                    continue; // this phone never set or removed a card: the server keeps whatever another one saved
+                }
+                if (last == null ? !values[i].isEmpty() : !last.equals(values[i])) {
+                    o.put(keys[i], values[i]);
+                }
+            }
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
+        if (o.length() == 0) {
             if (done != null) {
                 done.run(null);
             }
@@ -351,27 +427,34 @@ public final class SolegramCloud {
         }
         withToken(account, token -> {
             if (token == null) {
-                if (done != null) {
+                if (loggingIn[account] && attempt < 4) {
+                    // another push is logging in right now: try again when it is done
+                    AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 3000);
+                } else if (done != null) {
                     done.run("LOGIN_FAILED");
                 }
                 return;
             }
-            Utilities.globalQueue.postRunnable(() -> {
+            queue.postRunnable(() -> {
                 String error = null;
+                boolean again = false;
                 try {
-                    final JSONObject o = new JSONObject();
-                    o.put("look", look);
-                    o.put("name", name);
-                    if (!card.isEmpty()) {
-                        o.put("card", card);
-                    }
                     final int[] status = new int[1];
                     final String answer = http("PUT", BASE + "/v1/profile", o.toString(), token, status);
                     if (status[0] == 401) {
                         forgetToken(self);
                         error = "LOGIN_EXPIRED";
+                        again = attempt < 2;
+                    } else if (status[0] == 429) {
+                        error = "TOO_OFTEN";
+                        again = attempt < 4;
                     } else if (answer != null) {
-                        prefs().edit().putString("sent_" + self, sent).apply();
+                        final SharedPreferences.Editor e = p.edit();
+                        for (Iterator<String> it = o.keys(); it.hasNext(); ) {
+                            final String k = it.next();
+                            e.putString("sent_" + k + "_" + self, o.optString(k, ""));
+                        }
+                        e.apply();
                     } else {
                         error = status[0] == 0 ? "NETWORK" : "HTTP_" + status[0];
                     }
@@ -380,12 +463,19 @@ public final class SolegramCloud {
                     error = t.getClass().getSimpleName();
                 }
                 final String err = error;
-                if (done != null) {
-                    AndroidUtilities.runOnUIThread(() -> done.run(err));
-                }
+                final boolean retry = again;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (retry) {
+                        // the values are read again then: whatever changed meanwhile goes too
+                        AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 2500);
+                    } else if (done != null) {
+                        done.run(err);
+                    }
+                });
             });
         });
     }
+
     /** The own card was published ("<post id>;<config>") or removed (null): the server gets it with the look. */
     public static void setOwnCard(int account, @Nullable String card) {
         setOwnCard(account, card, null);
@@ -395,9 +485,9 @@ public final class SolegramCloud {
     public static void setOwnCard(int account, @Nullable String card, @Nullable Utilities.Callback<String> done) {
         final long self = UserConfig.getInstance(account).getClientUserId();
         if (card == null || card.isEmpty()) {
-            prefs().edit().remove("card_" + self).apply();
+            prefs().edit().remove("card_" + self).putBoolean("cardSet_" + self, true).apply();
         } else {
-            prefs().edit().putString("card_" + self, card).apply();
+            prefs().edit().putString("card_" + self, card).putBoolean("cardSet_" + self, true).apply();
         }
         pushNow(account, done);
     }
@@ -412,7 +502,7 @@ public final class SolegramCloud {
 
     /** The badges list from the server (any thread; the callback runs on the UI thread). */
     public static void fetchBadges(BadgesCallback done) {
-        Utilities.globalQueue.postRunnable(() -> {
+        queue.postRunnable(() -> {
             final String body = http("GET", BASE + "/v1/badges", null, null);
             Map<Long, Integer> list = null;
             long v = 0;
@@ -451,7 +541,7 @@ public final class SolegramCloud {
                 done.run(false, "LOGIN_FAILED");
                 return;
             }
-            Utilities.globalQueue.postRunnable(() -> {
+            queue.postRunnable(() -> {
                 String error = null;
                 try {
                     final JSONArray a = new JSONArray();
@@ -484,7 +574,9 @@ public final class SolegramCloud {
     }
 
     private static void forgetToken(long userId) {
-        prefs().edit().remove("tok_" + userId).remove("sent_" + userId).apply();
+        // logged in again later: everything is sent again (the server may have lost it)
+        prefs().edit().remove("tok_" + userId).remove("sent_" + userId).remove("sent_look_" + userId).remove("sent_name_" + userId)
+            .remove("sent_style_" + userId).remove("sent_card_" + userId).apply();
     }
 
     private static final boolean[] loggingIn = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
@@ -549,7 +641,7 @@ public final class SolegramCloud {
             return;
         }
         final String query = signedUrl.substring(at + 1);
-        Utilities.globalQueue.postRunnable(() -> {
+        queue.postRunnable(() -> {
             String token = null;
             try {
                 final String answer = http("POST", BASE + "/v1/auth", new JSONObject().put("query", query).toString(), null);
@@ -579,6 +671,23 @@ public final class SolegramCloud {
 
     // region HTTP
 
+    /**
+     * Telegram's in-app proxy for these requests too when it is a plain SOCKS5 proxy without a password (where Telegram
+     * itself only works through one, workers.dev may be blocked as well). MTProto proxies can't carry HTTPS: direct.
+     */
+    private static java.net.Proxy proxyForRequests() {
+        try {
+            final org.telegram.messenger.SharedConfig.ProxyInfo info = org.telegram.messenger.SharedConfig.currentProxy;
+            final org.telegram.utils.proxy.ProxySettings ps = info != null ? info.settings : null;
+            if (org.telegram.messenger.SharedConfig.isProxyEnabled() && ps != null && ps.getType() == org.telegram.utils.proxy.ProxySettings.Type.SOCKS5 && TextUtils.isEmpty(ps.getSecret())
+                && TextUtils.isEmpty(ps.getUser()) && TextUtils.isEmpty(ps.getPassword()) && !TextUtils.isEmpty(ps.getAddress()) && ps.getPort() > 0) {
+                return new java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress.createUnresolved(ps.getAddress(), ps.getPort()));
+            }
+        } catch (Throwable ignore) {
+        }
+        return java.net.Proxy.NO_PROXY;
+    }
+
     @Nullable
     private static String http(String method, String url, @Nullable String json, @Nullable String token) {
         return http(method, url, json, token, null);
@@ -589,7 +698,7 @@ public final class SolegramCloud {
     private static String http(String method, String url, @Nullable String json, @Nullable String token, @Nullable int[] status) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
+            c = (HttpURLConnection) new URL(url).openConnection(proxyForRequests());
             c.setRequestMethod(method);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);

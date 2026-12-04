@@ -428,7 +428,7 @@ public final class SolegramProfileCard {
             e.waiting.add(changed);
             return;
         }
-        SolegramCloud.want(account, userId);
+        SolegramCloud.want(account, userId, true);
         if (e.at != 0 && SystemClock.elapsedRealtime() - e.at < REFRESH_MS && (e.cloud || (e.card == null) == (full.personal_channel_id == 0))) {
             return;
         }
@@ -810,10 +810,46 @@ public final class SolegramProfileCard {
             return null;
         }
         try {
-            return get(userId);
+            final Card card = get(userId);
+            if (card != null) {
+                return card;
+            }
+            // no banner card: the name colour / reply emoji / own colours kept in the cloud ("style")
+            final String style = SolegramCloud.styleOf(userId);
+            if (TextUtils.isEmpty(style)) {
+                return null;
+            }
+            Card c = styleCache.get(style);
+            if (c == null) {
+                c = Card.decode(style);
+                if (c == null) {
+                    return null;
+                }
+                if (styleCache.size() > 300) {
+                    styleCache.clear();
+                }
+                styleCache.put(style, c);
+            }
+            return c;
         } catch (Throwable e) {
             return null;
         }
+    }
+
+    private static final java.util.HashMap<String, Card> styleCache = new java.util.HashMap<>();
+
+    /**
+     * The own name colour, reply emoji and own colours as a style-only card config for the cloud ("" when nothing is
+     * chosen), so others see them without a banner card.
+     */
+    public static String ownStyle() {
+        final Card c = new Card();
+        applyLocalStyle(c);
+        if (c.profileColor < 0 && c.profileEmoji == 0 && c.customColor1 == 0 && c.customColor2 == 0
+            && c.nameColor < 0 && c.nameEmoji == 0 && c.nameCustom1 == 0 && c.nameCustom2 == 0) {
+            return "";
+        }
+        return c.encode();
     }
 
     /** The profile colour someone published on their card (-1: none, or the card is not read yet). */

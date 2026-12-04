@@ -440,7 +440,7 @@ public final class SolegramNameEmojiShare {
         if (user == null || full == null || user.self || user.bot) {
             return;
         }
-        SolegramCloud.want(account, user.id);
+        SolegramCloud.want(account, user.id, true); // a profile / chat was opened: the server is asked again
         onMarks(account, user, SolegramCloud.marksOr(user.id, full.about));
     }
 
@@ -452,10 +452,9 @@ public final class SolegramNameEmojiShare {
         }
         final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
         final String about = SolegramCloud.marksOr(userId, full != null ? full.about : null);
-        if (about == null) {
-            return; // nothing on the server and the bio not loaded yet: the bio is read when it comes
-        }
-        onMarks(account, user, about);
+        // null: the server dropped what it held and the bio is not loaded — nothing is shown (the bio is read when
+        // it comes)
+        onMarks(account, user, about == null ? "" : about); // (SolegramCloud.flush redraws once per batch after this)
     }
 
     /** The marks of a user (from the server, or the bio of an older Solegram): noted, and the user drawn with them. */
@@ -501,10 +500,13 @@ public final class SolegramNameEmojiShare {
      * after their profile or chat had been opened once.
      */
     public static void want(int account, TLRPC.User user) {
-        if (!enabled() || user == null || user.self || user.bot || user.id == 0 || user.deleted || UserConfig.getInstance(account).getClientUserId() == user.id) {
+        if (user == null || user.self || user.bot || user.id == 0 || user.deleted || UserConfig.getInstance(account).getClientUserId() == user.id) {
             return;
         }
-        SolegramCloud.want(account, user.id); // the server answers for many people at once, long before the profile queue
+        SolegramCloud.want(account, user.id); // the server answers for many people at once (also with own sharing off)
+        if (!enabled()) {
+            return;
+        }
 
         final long now = System.currentTimeMillis();
         synchronized (SolegramNameEmojiShare.class) {

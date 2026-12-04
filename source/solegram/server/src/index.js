@@ -20,7 +20,7 @@
 
 const LOGIN_PATH = "/login";
 /** Profile fields the app may store; each is a string the app's own parsers read (same format as the old marks). */
-const FIELDS = ["card", "look", "name"];
+const FIELDS = ["card", "look", "name", "style"];
 const FIELD_MAX = 4096;
 const BODY_MAX = 16384;
 const IDS_MAX = 100;
@@ -231,21 +231,47 @@ async function putProfile(request, env) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({error: "bad_request"}, 400);
   }
-  const data = {};
+  // a MERGE: fields left out keep their value, "" (or null) removes one — so one device or one change never wipes the
+  // fields it does not know about (e.g. a second phone without the banner card)
+  const changes = {};
   for (const f of FIELDS) {
+    if (!(f in body)) {
+      continue;
+    }
     const v = body[f];
-    if (v === undefined || v === null || v === "") {
+    if (v === null || v === "") {
+      changes[f] = null;
       continue;
     }
     if (typeof v !== "string" || v.length > FIELD_MAX) {
       return json({error: "bad_field", field: f}, 400);
     }
-    data[f] = v;
+    changes[f] = v;
   }
   const now = Date.now();
-  const last = await env.DB.prepare("SELECT updated FROM profiles WHERE user_id = ?").bind(user).first();
+  const last = await env.DB.prepare("SELECT data, updated FROM profiles WHERE user_id = ?").bind(user).first();
   if (last && now - last.updated < WRITE_GAP_MS) {
     return json({error: "too_often"}, 429);
+  }
+  let data = {};
+  if (last) {
+    try {
+      data = JSON.parse(last.data) || {};
+    } catch (e) {
+      data = {};
+    }
+  }
+  for (const f of Object.keys(changes)) {
+    if (changes[f] === null) {
+      delete data[f];
+    } else {
+      data[f] = changes[f];
+    }
+  }
+  for (const k of Object.keys(data)) {
+    if (!FIELDS.includes(k)) {
+      delete data[k];
+    }
   }
   if (Object.keys(data).length === 0) {
     await env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user).run();
