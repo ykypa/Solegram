@@ -110,11 +110,53 @@ public class ProfileGooeyView extends FrameLayout {
      * 0 shown, 1 gone. The caller moves and scales the avatar towards the cutout.
      */
     public void setHideProgress(float progress) {
+        sgFitIntensity(progress);
         setPullProgress(progress);
         setBlurIntensity(Math.min((MathUtils.clamp(progress, 0.2f, 0.7f) - 0.2f) / 0.5f, 0.75f));
         setGooeyEnabled(progress > 0 && progress < 1);
         setVisibility(progress >= 1.0f ? View.GONE : View.VISIBLE);
     }
+
+    // region Solegram: an avatar in a custom shape (star, heart, Material shapes…)
+    //
+    // The liquid comes from blurring the avatar and cutting it at half alpha: round with a circle, but round a star or a
+    // heart it filled their points and dips with a blob, all at once at the first pixel of the scroll. With a custom
+    // shape the liquid now fades in over the first part of the way, and its blur grows from almost none, so it starts as
+    // the shape itself and melts into a drop step by step; the drop towards the camera starts inside the shape.
+
+    private static final float SG_FULL_INTENSITY = 15f;
+    private float sgIntensitySet = SG_FULL_INTENSITY;
+
+    private static boolean sgShaped() {
+        return com.solegram.messenger.SolegramAvatarShape.active();
+    }
+
+    private static float sgSmooth(float t) {
+        t = MathUtils.clamp(t, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    private void sgFitIntensity(float progress) {
+        float target = SG_FULL_INTENSITY;
+        if (sgShaped()) {
+            target = lerp(2f, SG_FULL_INTENSITY, sgSmooth(progress / 0.45f));
+            target = Math.round(target * 2f) / 2f; // a new blur only every half step
+        }
+        if (target != sgIntensitySet) {
+            sgIntensitySet = target;
+            setIntensity(target);
+        }
+    }
+
+    /** How much of the liquid shows (0–255): with a custom shape it fades in over the first quarter of the way. */
+    private int sgLiquidAlpha() {
+        if (!sgShaped()) {
+            return 255;
+        }
+        return Math.round(255 * sgSmooth(pullProgress / 0.25f));
+    }
+
+    // endregion
 
     public void setIntensity(float intensity) {
         this.intensity = intensity;
@@ -253,12 +295,15 @@ public class ProfileGooeyView extends FrameLayout {
 
 
                 // Blur buffer
-                Utilities.stackBlurBitmap(bitmap, (int) (intensity * 2 / scaleConst));
+                final int sgRadius = (int) (intensity * 2 / scaleConst);
+                if (sgRadius >= 1) {
+                    Utilities.stackBlurBitmap(bitmap, sgRadius);
+                }
 
                 // Filter alpha + fade, then draw
                 canvas.save();
                 canvas.translate(optimizedOffsetX, 0);
-                canvas.saveLayer(0, 0, bitmapOrigW, bitmapOrigH, null);
+                canvas.saveLayerAlpha(0, 0, bitmapOrigW, bitmapOrigH, sgLiquidAlpha());
                 canvas.scale((float) bitmapOrigW / bitmap.getWidth(), (float) bitmapOrigH / bitmap.getHeight());
                 canvas.drawBitmap(bitmap, 0, 0, bitmapPaint);
                 canvas.drawBitmap(bitmap, 0, 0, bitmapPaint2);
@@ -399,9 +444,16 @@ public class ProfileGooeyView extends FrameLayout {
                 final float r = child.getWidth() / 2.0f * child.getScaleX();
 
                 path.rewind();
-                path.moveTo(cx - r, cy - (float) Math.cos(Math.PI / 4) * r);
-                path.lineTo(cx, cy - r - h * 0.25f);
-                path.lineTo(cx + r, cy - (float) Math.cos(Math.PI / 4) * r);
+                if (sgShaped()) {
+                    // Solegram: a shape has no circle's top: the drop starts inside its body, narrower
+                    path.moveTo(cx - r * 0.35f, cy - r * 0.4f);
+                    path.lineTo(cx, cy - r - h * 0.25f);
+                    path.lineTo(cx + r * 0.35f, cy - r * 0.4f);
+                } else {
+                    path.moveTo(cx - r, cy - (float) Math.cos(Math.PI / 4) * r);
+                    path.lineTo(cx, cy - r - h * 0.25f);
+                    path.lineTo(cx + r, cy - (float) Math.cos(Math.PI / 4) * r);
+                }
                 path.close();
                 c.drawPath(path, blackPaint);
             }
@@ -467,11 +519,16 @@ public class ProfileGooeyView extends FrameLayout {
             }
 
             // Filter alpha + fade, then draw
-            canvas.saveLayer(wholeOptimized, filter);
-            canvas.scale(gooScaleFactor, gooScaleFactor);
-            canvas.drawRenderNode(effectNotchNode);
-            canvas.drawRenderNode(effectNode);
-            canvas.restore();
+            final int sgLiquid = sgLiquidAlpha();
+            if (sgLiquid > 0) {
+                filter.setAlpha(sgLiquid);
+                canvas.saveLayer(wholeOptimized, filter);
+                canvas.scale(gooScaleFactor, gooScaleFactor);
+                canvas.drawRenderNode(effectNotchNode);
+                canvas.drawRenderNode(effectNode);
+                canvas.restore();
+                filter.setAlpha(255);
+            }
 
             // Fade, draw blurred
             final int blurImageAlpha = MathUtils.clamp(imageAlphaNoClamp * 3 / 4, 0, 255);
