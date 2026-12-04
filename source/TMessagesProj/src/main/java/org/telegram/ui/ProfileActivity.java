@@ -11760,7 +11760,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (!com.solegram.messenger.SolegramConfig.profileLinks || userId == 0 || TextUtils.isEmpty(about)) {
             return about;
         }
-        return com.solegram.messenger.SolegramProfileLinks.parse(about).text;
+        // every link that has a button is shown only as the button (also one inside a sentence)
+        return com.solegram.messenger.SolegramProfileLinks.parse(about).shown;
     }
 
     /** The links to profiles on other platforms in this profile's bio, or null when there are none to show. */
@@ -15380,13 +15381,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         aboutLinkCell.setTextAndValue(text, LocaleController.getString(R.string.DescriptionPlaceholder), ChatObject.isChannel(currentChat) && !currentChat.megagroup);
                     } else if (position == bioRow) {
                         String value;
-                        if (userInfo == null || !TextUtils.isEmpty(userInfo.about)) {
-                            value = userInfo == null ? LocaleController.getString(R.string.Loading) : userInfo.about;
+                        // Solegram: the own bio as others see it — the links are the buttons below, not text too
+                        final String shownBio = userInfo == null ? null : sgAbout();
+                        if (userInfo == null || !TextUtils.isEmpty(shownBio)) {
+                            value = userInfo == null ? LocaleController.getString(R.string.Loading) : shownBio;
                             aboutLinkCell.setTextAndValue(value, LocaleController.getString(R.string.UserBio), getUserConfig().isPremium());
                             currentBio = userInfo != null ? userInfo.about : null;
                         } else {
                             aboutLinkCell.setTextAndValue(LocaleController.getString(R.string.UserBio), LocaleController.getString(R.string.UserBioDetail), false);
-                            currentBio = null;
+                            currentBio = userInfo.about;
                         }
                         aboutLinkCell.setMoreButtonDisabled(true);
                     }

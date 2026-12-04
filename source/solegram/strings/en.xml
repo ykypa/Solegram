@@ -1282,7 +1282,7 @@
     <string name="SG_SkipSilenceInfo">Pauses are skipped while a voice message plays</string>
     <string name="SG_PremiumSoundsInfo">Notification sounds of any length: chat or notification settings, Sound, Sound from the phone.</string>
     <string name="SG_NameEmojiShare">Show my emoji to Solegram users</string>
-    <string name="SG_NameEmojiShareInfo">An invisible mark at the end of your bio: Solegram shows the emoji next to your name, other apps show nothing</string>
+    <string name="SG_NameEmojiShareInfo">Kept in the Solegram cloud: other Solegram users see the emoji and effect next to your name, other apps show nothing</string>
     <string name="SG_NameEmojiShareTooLong">Your bio is too long for the mark: shorten it by a few characters</string>
     <string name="SG_SettingsIcons">Settings icons</string>
     <string name="SG_SettingsIconsLines">Thin lines</string>
@@ -2429,4 +2429,16 @@
     <string name="SG_FeedHideRecommended">Hide similar channels</string>
     <string name="SG_SystemColors">System colours</string>
     <string name="SG_SystemColorsInfo">Theme in the phone\'s system colours</string>
+    <string name="SG_Cloud">Solegram cloud</string>
+    <string name="SG_CloudSub">Your look for other Solegram users. Tap to send it again</string>
+    <string name="SG_CloudSynced">Synced %1$s</string>
+    <string name="SG_CloudNever">Not synced yet</string>
+    <string name="SG_CloudNothing">Nothing to share</string>
+    <string name="SG_CloudFailed">Error</string>
+    <string name="SG_CloudSyncing">Sending your look…</string>
+    <string name="SG_CloudDone">Your look is in the cloud: other Solegram users will see it</string>
+    <string name="SG_CloudNothingInfo">Nothing chosen in Solegram yet: pick your colours, a banner or a name effect first</string>
+    <string name="SG_CloudErrorInfo">Could not send: %1$s</string>
+    <string name="SG_CloudErrLogin">could not log in (%1$s)</string>
+    <string name="SG_CloudErrNetwork">no connection to the server — try without VPN or with another network</string>
 </resources>

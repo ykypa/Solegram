@@ -1536,7 +1536,7 @@
     <string name="SG_SkipSilenceInfo">Паузы пропускаются при прослушивании</string>
     <string name="SG_PremiumSoundsInfo">Звуки уведомлений любой длины: настройки уведомлений чата → Звук → «Звук с телефона».</string>
     <string name="SG_NameEmojiShare">Показывать моё эмодзи пользователям Solegram</string>
-    <string name="SG_NameEmojiShareInfo">Невидимая метка в конце описания профиля: Solegram покажет эмодзи у вашего имени, другие приложения ничего не увидят</string>
+    <string name="SG_NameEmojiShareInfo">Хранится в облаке Solegram: другие пользователи Solegram увидят эмодзи и эффект у вашего имени, другие приложения — ничего</string>
     <string name="SG_NameEmojiShareTooLong">Описание профиля слишком длинное для метки: сократите его на несколько символов</string>
     <string name="SG_SettingsIcons">Иконки в настройках</string>
     <string name="SG_SettingsIconsLines">Тонкие линии</string>
@@ -2683,5 +2683,17 @@
     <string name="SG_FeedHideRecommended">Скрыть похожие каналы</string>
     <string name="SG_SystemColors">Цвета системы</string>
     <string name="SG_SystemColorsInfo">Тема в цветах системы телефона</string>
+    <string name="SG_Cloud">Облако Solegram</string>
+    <string name="SG_CloudSub">Ваше оформление для других пользователей Solegram. Нажмите, чтобы отправить заново</string>
+    <string name="SG_CloudSynced">Синхронизировано %1$s</string>
+    <string name="SG_CloudNever">Ещё не синхронизировано</string>
+    <string name="SG_CloudNothing">Нечего отправлять</string>
+    <string name="SG_CloudFailed">Ошибка</string>
+    <string name="SG_CloudSyncing">Отправляю оформление…</string>
+    <string name="SG_CloudDone">Оформление в облаке: другие пользователи Solegram его увидят</string>
+    <string name="SG_CloudNothingInfo">В Solegram ещё ничего не выбрано: сначала выберите свои цвета, баннер или эффект ника</string>
+    <string name="SG_CloudErrorInfo">Не удалось отправить: %1$s</string>
+    <string name="SG_CloudErrLogin">не удалось войти (%1$s)</string>
+    <string name="SG_CloudErrNetwork">нет связи с сервером — попробуйте без VPN или через другую сеть</string>
     <!-- SOLEGRAM END -->
 </resources>

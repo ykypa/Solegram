@@ -52,7 +52,7 @@ public final class SolegramCloud {
     private static final long FRESH_MS = 60 * 60 * 1000L;           // a user's shared look is asked again after 1 h
     private static final long EMPTY_FRESH_MS = 15 * 60 * 1000L;     // "has nothing" is asked again after 15 min
     private static final long OPEN_FRESH_MS = 30 * 1000L;           // an opened profile is asked again after 30 s
-    private static final long RETRY_MS = 10 * 60 * 1000L;           // after a failed login
+    private static final long RETRY_MS = 90 * 1000L;                // after a failed login (others wait that long)
     private static final long FETCH_RETRY_MS = 2 * 60 * 1000L;      // after a failed profiles request
     /** Solegram's own thread for these requests (they may wait up to ~25 s; Telegram's shared queue must not). */
     private static final org.telegram.messenger.DispatchQueue queue = new org.telegram.messenger.DispatchQueue("solegramCloud");
@@ -371,8 +371,98 @@ public final class SolegramCloud {
         pushScheduled[account] = true;
         AndroidUtilities.runOnUIThread(() -> {
             pushScheduled[account] = false;
-            pushNow(account, null);
+            pushNow(account, err -> afterAutoPush(account, err));
         }, 1500);
+    }
+
+    // a push that failed for a passing reason (login, network, server busy) is tried again by itself: 2, 10, 30, 60 min
+    private static final long[] AUTO_RETRY_MS = {2 * 60_000L, 10 * 60_000L, 30 * 60_000L, 60 * 60_000L};
+    private static final Runnable[] autoRetry = new Runnable[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final int[] autoRetryStep = new int[UserConfig.MAX_ACCOUNT_COUNT];
+
+    private static void afterAutoPush(int account, @Nullable String err) {
+        if (autoRetry[account] != null) {
+            AndroidUtilities.cancelRunOnUIThread(autoRetry[account]);
+            autoRetry[account] = null;
+        }
+        if (err == null || "NO_ACCOUNT".equals(err) || err.startsWith("HTTP_4") && !"HTTP_429".equals(err)) {
+            autoRetryStep[account] = 0;
+            return;
+        }
+        final long delay = AUTO_RETRY_MS[Math.min(autoRetryStep[account], AUTO_RETRY_MS.length - 1)];
+        autoRetryStep[account]++;
+        final Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                if (autoRetry[account] == this) {
+                    autoRetry[account] = null;
+                }
+                pushNow(account, e -> afterAutoPush(account, e));
+            }
+        };
+        autoRetry[account] = r;
+        AndroidUtilities.runOnUIThread(r, delay);
+    }
+
+    /**
+     * «Synchronise now» (settings): the login is tried again at once and everything this phone holds is sent again
+     * (the server merges, so nothing another phone saved is lost). {@code done} (UI thread) gets null or an error.
+     */
+    public static void syncNow(int account, Utilities.Callback<String> done) {
+        if (!UserConfig.getInstance(account).isClientActivated()) {
+            done.run("NO_ACCOUNT");
+            return;
+        }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        loginFailedAt[account] = 0;
+        // "\u0000" = send the current value even when it is empty (so a look switched off is deleted on the server too)
+        prefs().edit().remove("sent_" + self).putString("sent_look_" + self, "\u0000").putString("sent_name_" + self, "\u0000")
+            .putString("sent_style_" + self, "\u0000").putString("sent_card_" + self, "\u0000").apply();
+        pushNow(account, err -> {
+            afterAutoPush(account, err);
+            done.run(err);
+        });
+    }
+
+    /** What the last attempt to share the own look did, for the settings row. */
+    public static final class Status {
+        /** When the server last took the own look (0: never on this phone). */
+        public long okAt;
+        /** The last error (null: none since the last success). */
+        @Nullable
+        public String error;
+        /** Why the last login failed (Telegram's answer), or null. */
+        @Nullable
+        public String loginWhy;
+        /** Nothing chosen in Solegram to share (the last attempt had nothing to send). */
+        public boolean nothing;
+        public boolean loggedIn;
+    }
+
+    public static Status status(int account) {
+        final Status st = new Status();
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final SharedPreferences p = prefs();
+        st.okAt = p.getLong("okAt_" + self, 0);
+        st.error = p.getString("err_" + self, null);
+        st.loginWhy = p.getString("loginWhy_" + self, null);
+        st.nothing = p.getBoolean("nothing_" + self, false);
+        st.loggedIn = p.contains("tok_" + self);
+        return st;
+    }
+
+    private static void noteResult(long self, @Nullable String error, boolean nothing) {
+        final SharedPreferences.Editor e = prefs().edit();
+        e.putBoolean("nothing_" + self, nothing);
+        if (error == null) {
+            if (!nothing) {
+                e.putLong("okAt_" + self, System.currentTimeMillis());
+            }
+            e.remove("err_" + self);
+        } else {
+            e.putString("err_" + self, error);
+        }
+        e.apply();
     }
 
     /**
@@ -420,6 +510,13 @@ public final class SolegramCloud {
             FileLog.e(t);
         }
         if (o.length() == 0) {
+            // nothing new to send: "nothing" only when this phone has nothing of its own to share at all
+            boolean any = false;
+            for (int i = 0; i < 3; i++) {
+                any |= !values[i].isEmpty();
+            }
+            any |= !values[3].isEmpty();
+            noteResult(self, null, !any); // (an old error goes either way)
             if (done != null) {
                 done.run(null);
             }
@@ -430,8 +527,11 @@ public final class SolegramCloud {
                 if (loggingIn[account] && attempt < 4) {
                     // another push is logging in right now: try again when it is done
                     AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 3000);
-                } else if (done != null) {
-                    done.run("LOGIN_FAILED");
+                } else {
+                    noteResult(self, "LOGIN_FAILED", false);
+                    if (done != null) {
+                        done.run("LOGIN_FAILED");
+                    }
                 }
                 return;
             }
@@ -468,7 +568,10 @@ public final class SolegramCloud {
                     if (retry) {
                         // the values are read again then: whatever changed meanwhile goes too
                         AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 2500);
-                    } else if (done != null) {
+                        return;
+                    }
+                    noteResult(self, err, false);
+                    if (done != null) {
                         done.run(err);
                     }
                 });
@@ -580,7 +683,7 @@ public final class SolegramCloud {
     }
 
     private static final boolean[] loggingIn = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
-    private static long loginFailedAt;
+    private static final long[] loginFailedAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
 
     private static void withToken(int account, TokenCallback done) {
         final long self = UserConfig.getInstance(account).getClientUserId();
@@ -589,7 +692,7 @@ public final class SolegramCloud {
             done.run(saved);
             return;
         }
-        if (loggingIn[account] || loginFailedAt != 0 && System.currentTimeMillis() - loginFailedAt < RETRY_MS) {
+        if (loggingIn[account] || loginFailedAt[account] != 0 && System.currentTimeMillis() - loginFailedAt[account] < RETRY_MS) {
             done.run(null);
             return;
         }
@@ -621,8 +724,9 @@ public final class SolegramCloud {
 
     private static void loginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud login: " + why);
+        prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), why.length() > 120 ? why.substring(0, 120) : why).apply();
         loggingIn[account] = false;
-        loginFailedAt = System.currentTimeMillis();
+        loginFailedAt[account] = System.currentTimeMillis();
         done.run(null);
     }
 
@@ -643,8 +747,9 @@ public final class SolegramCloud {
         final String query = signedUrl.substring(at + 1);
         queue.postRunnable(() -> {
             String token = null;
+            final int[] status = new int[1];
             try {
-                final String answer = http("POST", BASE + "/v1/auth", new JSONObject().put("query", query).toString(), null);
+                final String answer = http("POST", BASE + "/v1/auth", new JSONObject().put("query", query).toString(), null, status);
                 if (answer != null) {
                     final JSONObject o = new JSONObject(answer);
                     if (String.valueOf(self).equals(o.optString("user_id"))) {
@@ -657,12 +762,13 @@ public final class SolegramCloud {
             final String result = token;
             AndroidUtilities.runOnUIThread(() -> {
                 if (result == null) {
-                    loginFailed(account, "exchange", done);
+                    // 0 = the server could not be reached (network, VPN, a blocked workers.dev), else its HTTP status
+                    loginFailed(account, status[0] == 0 ? "server unreachable" : "server " + status[0], done);
                     return;
                 }
                 loggingIn[account] = false;
-                loginFailedAt = 0;
-                prefs().edit().putString("tok_" + self, result).apply();
+                loginFailedAt[account] = 0;
+                prefs().edit().putString("tok_" + self, result).remove("loginWhy_" + self).apply();
                 done.run(result);
             });
         });

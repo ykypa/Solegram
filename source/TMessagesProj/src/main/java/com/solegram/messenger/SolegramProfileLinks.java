@@ -182,11 +182,17 @@ public final class SolegramProfileLinks {
         public final List<Link> links;
         /** Of {@link #links}, those the text no longer shows: the editor's list (the rest stays in the text). */
         public final List<Link> removed;
+        /**
+         * What the profile shows above the buttons: {@link #text} without ANY link that has a button (also ones inside
+         * a sentence) — a link is shown once, as its button. The editor keeps working with {@link #text}.
+         */
+        public final String shown;
 
-        Parsed(String text, List<Link> links, List<Link> removed) {
+        Parsed(String text, List<Link> links, List<Link> removed, String shown) {
             this.text = text;
             this.links = links;
             this.removed = removed;
+            this.shown = shown;
         }
     }
 
@@ -230,6 +236,7 @@ public final class SolegramProfileLinks {
         final ArrayList<Link> links = new ArrayList<>();
         final ArrayList<Link> removed = new ArrayList<>();
         final StringBuilder kept = new StringBuilder();
+        final StringBuilder shown = new StringBuilder();
         int lineStart = 0;
         while (lineStart <= about.length()) {
             int lineEnd = about.indexOf('\n', lineStart);
@@ -265,14 +272,68 @@ public final class SolegramProfileLinks {
                     kept.append('\n');
                 }
                 kept.append(keep);
+                // the profile shows the line without the links the buttons already show
+                final String plain = withoutLinks(keep, lineStart, found);
+                if (plain != null) {
+                    if (shown.length() > 0) {
+                        shown.append('\n');
+                    }
+                    shown.append(plain);
+                }
             }
             lineStart = lineEnd + 1;
         }
-        String text = kept.toString();
+        return new Parsed(collapse(kept.toString()), links, removed, collapse(shown.toString()));
+    }
+
+    private static String collapse(String text) {
         while (text.contains("\n\n\n")) {
             text = text.replace("\n\n\n", "\n\n");
         }
-        return new Parsed(text.trim(), links, removed);
+        return text.trim();
+    }
+
+    /**
+     * A kept line without the links in it (they are buttons): the gaps are closed and separators left dangling at the
+     * ends go. Null when nothing but separators is left (a line that only held links), "" for a line that was empty.
+     */
+    @Nullable
+    static String withoutLinks(String keep, int lineStart, List<Link> found) {
+        if (found.isEmpty() || keep.isEmpty()) {
+            return keep;
+        }
+        final StringBuilder out = new StringBuilder(keep.length());
+        int pos = 0;
+        for (Link l : found) {
+            final int s = l.start - lineStart, e = l.end - lineStart;
+            if (s < pos || e > keep.length()) {
+                continue;
+            }
+            out.append(keep, pos, s);
+            pos = e;
+        }
+        if (pos == 0) {
+            return keep;
+        }
+        out.append(keep, pos, keep.length());
+        // spaces closed up, separators at the ends dropped ("Designer · " → "Designer", "Write me: " → "Write me")
+        String line = out.toString().replaceAll("[ \\t]{2,}", " ").replaceAll(" +([,.;:!?])", "$1");
+        int a = 0, b = line.length();
+        while (a < b && isEdgeSeparator(line.charAt(a))) {
+            a++;
+        }
+        while (b > a && isEdgeSeparator(line.charAt(b - 1))) {
+            b--;
+        }
+        line = line.substring(a, b);
+        if (line.isEmpty()) {
+            return null;
+        }
+        return line;
+    }
+
+    private static boolean isEdgeSeparator(char c) {
+        return Character.isWhitespace(c) || "·•|,;/–—-:+".indexOf(c) >= 0;
     }
 
     private static void addAll(List<Link> to, List<Link> from) {

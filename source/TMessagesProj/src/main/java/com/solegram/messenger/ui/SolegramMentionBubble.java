@@ -429,7 +429,7 @@ public class SolegramMentionBubble {
         if (!TextUtils.isEmpty(about)) {
             about = SolegramProfileCard.strip(SolegramNameEmojiShare.strip(about));
             final SolegramProfileLinks.Parsed parsed = SolegramProfileLinks.parse(about);
-            final String bio = parsed.text != null ? parsed.text.trim() : "";
+            final String bio = parsed.shown != null ? parsed.shown.trim() : ""; // links only as their chips
             if (!bio.isEmpty()) {
                 final int bioWidth = width - dp(SIDE * 2);
                 final CharSequence bioText = Emoji.replaceEmoji(bio, bioPaint.getFontMetricsInt(), false);

@@ -307,6 +307,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_CONTACTS_SWIPE = 415;
     private static final int ID_FEED_SKIP_MUTED = 416;
     private static final int ID_FEED_RECOMMENDED = 4482;
+    private static final int ID_CLOUD = 4484;
     private static final int ID_OPEN_FEED = 417;
     private static final int ID_ADD_ACCOUNT = 418;
 
@@ -1229,6 +1230,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_PREMIUM, ID_SELF_COLORS, R.string.SG_SelfColors, -1},
         {PAGE_PREMIUM, ID_ANIMATED_AVATARS, R.string.SG_AnimatedAvatars, -1},
         {PAGE_PREMIUM, ID_NAME_EMOJI_SHARE, R.string.SG_NameEmojiShare, -1},
+        {PAGE_PREMIUM, ID_CLOUD, R.string.SG_Cloud, -1},
         {PAGE_CHATS, ID_LOCAL_PINS, R.string.SG_LocalPins, -1},
         {PAGE_CHATS, ID_SAVED_TAGS, R.string.SG_SavedTags, -1},
         {PAGE_CHATS, ID_FAVORITE_REACTIONS, R.string.SG_FavoriteReactions, -1},
@@ -1477,6 +1479,72 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     // region Premium without Premium
 
     /** What Premium has that Solegram does on the phone: in one place, each with its switch. */
+    /** The cloud row's value: when the own look last reached the server, or what went wrong. */
+    private String cloudValue() {
+        final com.solegram.messenger.SolegramCloud.Status st = com.solegram.messenger.SolegramCloud.status(currentAccount);
+        if (st.error != null) {
+            return getString(R.string.SG_CloudFailed);
+        }
+        if (st.nothing && st.okAt == 0) {
+            return getString(R.string.SG_CloudNothing);
+        }
+        if (st.okAt == 0) {
+            return getString(R.string.SG_CloudNever);
+        }
+        return LocaleController.formatString(R.string.SG_CloudSynced, LocaleController.stringForMessageListDate(st.okAt / 1000));
+    }
+
+    /** What an error code means, in words (the code stays for reports). */
+    private String cloudError(String code) {
+        final com.solegram.messenger.SolegramCloud.Status st = com.solegram.messenger.SolegramCloud.status(currentAccount);
+        if ("LOGIN_FAILED".equals(code)) {
+            final String why = st.loginWhy != null ? st.loginWhy : code;
+            if (why.contains("unreachable")) {
+                return getString(R.string.SG_CloudErrNetwork);
+            }
+            return LocaleController.formatString(R.string.SG_CloudErrLogin, why);
+        }
+        if ("NETWORK".equals(code)) {
+            return getString(R.string.SG_CloudErrNetwork);
+        }
+        return code;
+    }
+
+    private boolean cloudSyncing;
+
+    /** «Solegram cloud»: the login is tried again at once and the own look sent again; the result in a bulletin. */
+    private void syncCloudNow() {
+        if (cloudSyncing) {
+            return;
+        }
+        cloudSyncing = true;
+        BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.forward, getString(R.string.SG_CloudSyncing)).show();
+        // a banner card an older version kept only in the channel's pinned post is read (and sent) too
+        final long self = getUserConfig().getClientUserId();
+        final org.telegram.tgnet.TLRPC.UserFull full = getMessagesController().getUserFull(self);
+        if (full != null && TextUtils.isEmpty(com.solegram.messenger.SolegramCloud.cardOf(self))) {
+            com.solegram.messenger.SolegramProfileCard.forget(self);
+            com.solegram.messenger.SolegramProfileCard.load(currentAccount, self, full, () -> { });
+        }
+        com.solegram.messenger.SolegramCloud.syncNow(currentAccount, err -> {
+            cloudSyncing = false;
+            if (fragmentView == null || isFinishing()) {
+                return;
+            }
+            if (listView != null && listView.adapter != null) {
+                listView.adapter.update(true);
+            }
+            final com.solegram.messenger.SolegramCloud.Status st = com.solegram.messenger.SolegramCloud.status(currentAccount);
+            if (err != null) {
+                BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.error, LocaleController.formatString(R.string.SG_CloudErrorInfo, cloudError(err))).show();
+            } else if (st.nothing && st.okAt == 0) {
+                BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.chats_infotip, getString(R.string.SG_CloudNothingInfo)).show();
+            } else {
+                BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_CloudDone)).show();
+            }
+        });
+    }
+
     private void fillPremium(ArrayList<UItem> items) {
         pageHeader(items, R.raw.wallet_diamond_blue, null, R.string.SG_HdrPremium);
         items.add(UItem.asHeader(getString(R.string.SG_PremiumLook)));
@@ -1492,6 +1560,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             getString(com.solegram.messenger.SolegramNameEffect.nameOf(com.solegram.messenger.SolegramNameEffect.kindOf(nameEffect)))), TILE_PURPLE));
         items.add(UItem.asButtonCheck(ID_NAME_EMOJI_SHARE, getString(R.string.SG_NameEmojiShare), getString(R.string.SG_NameEmojiShareInfo)).setChecked(SolegramConfig.nameEmojiShare));
         items.add(UItem.asButtonCheck(ID_CARD_SHOW_OTHERS, getString(R.string.SG_CardShowOthers), getString(R.string.SG_CardShowOthersInfo)).setChecked(SolegramConfig.profileCards));
+        items.add(tile(UItem.asButton(ID_CLOUD, R.drawable.msg_retry, getString(R.string.SG_Cloud), cloudValue()), TILE_BLUE)
+            .setSolegramSubtitle(getString(R.string.SG_CloudSub)));
         items.add(UItem.asButtonCheck(ID_GIFTS_ORBIT, getString(R.string.SG_GiftsOrbit), getString(R.string.SG_GiftsOrbitInfo)).setChecked(SolegramConfig.profileGiftsOrbit));
         if (org.telegram.messenger.BuildConfig.SOLEGRAM_VERSION_NAME.contains("beta")) {
             // betas only: the developer checks how gifts look without having them
@@ -3191,6 +3261,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_CARD_SHOW_OTHERS:
                 toggleCheck(view, "profileCards");
+                return;
+            case ID_CLOUD:
+                syncCloudNow();
                 return;
             case ID_GIFTS_ORBIT:
                 toggleCheck(view, "profileGiftsOrbit");
