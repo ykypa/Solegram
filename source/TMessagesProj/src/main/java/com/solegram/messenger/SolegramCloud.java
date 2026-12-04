@@ -492,9 +492,131 @@ public final class SolegramCloud {
 
     private static void loginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud login: " + why);
+        if (why != null && (why.startsWith("request") || why.startsWith("accept"))) {
+            // the site login needs the bot's domain (BotFather /setdomain): log in through the bot itself instead
+            botLogin(account, UserConfig.getInstance(account).getClientUserId(), done);
+            return;
+        }
         loggingIn[account] = false;
         loginFailedAt = System.currentTimeMillis();
         done.run(null);
+    }
+
+    private static void botLoginFailed(int account, String why, TokenCallback done) {
+        FileLog.e("solegram cloud bot login: " + why);
+        loggingIn[account] = false;
+        loginFailedAt = System.currentTimeMillis();
+        done.run(null);
+    }
+
+    /**
+     * Login through @Solegram_bot (works without /setdomain): the server gives a one-time code, this account starts the
+     * bot with it (messages.startBot = "/start <code>"), Telegram tells the server who sent it (the bot's webhook), and the
+     * code is traded for a token. The bot's chat is deleted afterwards unless the user had it before.
+     */
+    private static void botLogin(int account, long self, TokenCallback done) {
+        Utilities.globalQueue.postRunnable(() -> {
+            String nonce = null, bot = null;
+            try {
+                final String answer = http("POST", BASE + "/v1/auth/start", "{}", null);
+                if (answer != null) {
+                    final JSONObject o = new JSONObject(answer);
+                    nonce = o.optString("nonce", null);
+                    bot = o.optString("bot", "Solegram_bot");
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final String code = nonce, botName = bot;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (code == null || !code.matches("[0-9a-f]{32}") || botName == null || !botName.matches("[A-Za-z0-9_]{5,32}")) {
+                    botLoginFailed(account, "start", done);
+                    return;
+                }
+                final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+                final TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
+                resolve.username = botName;
+                ConnectionsManager.getInstance(account).sendRequest(resolve, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
+                    TLRPC.User botUser = null;
+                    if (r instanceof TLRPC.TL_contacts_resolvedPeer) {
+                        mc.putUsers(((TLRPC.TL_contacts_resolvedPeer) r).users, false);
+                        mc.putChats(((TLRPC.TL_contacts_resolvedPeer) r).chats, false);
+                        for (TLRPC.User u : ((TLRPC.TL_contacts_resolvedPeer) r).users) {
+                            if (u != null && u.bot && botName.equalsIgnoreCase(org.telegram.messenger.UserObject.getPublicUsername(u))) {
+                                botUser = u;
+                            }
+                        }
+                    }
+                    if (botUser == null) {
+                        botLoginFailed(account, "resolve " + (e != null ? e.text : ""), done);
+                        return;
+                    }
+                    final TLRPC.User b = botUser;
+                    final boolean hadChat = mc.dialogs_dict.get(b.id) != null;
+                    final TLRPC.TL_messages_startBot start = new TLRPC.TL_messages_startBot();
+                    start.bot = mc.getInputUser(b);
+                    start.peer = mc.getInputPeer(b.id);
+                    start.random_id = Utilities.random.nextLong();
+                    start.start_param = code;
+                    ConnectionsManager.getInstance(account).sendRequest(start, (r2, e2) -> {
+                        if (r2 instanceof TLRPC.Updates) {
+                            mc.processUpdates((TLRPC.Updates) r2, false);
+                        }
+                        if (e2 != null) {
+                            AndroidUtilities.runOnUIThread(() -> botLoginFailed(account, "startBot " + e2.text, done));
+                            return;
+                        }
+                        claim(account, self, code, b.id, hadChat, 0, done);
+                    });
+                }));
+            });
+        });
+    }
+
+    /** Asks the server whether the bot saw the code yet (up to ~20 s). */
+    private static void claim(int account, long self, String code, long botId, boolean hadChat, int attempt, TokenCallback done) {
+        Utilities.globalQueue.postRunnable(() -> {
+            String token = null;
+            boolean pending = false;
+            try {
+                final int[] status = new int[1];
+                final String answer = http("POST", BASE + "/v1/auth/claim", new JSONObject().put("nonce", code).toString(), null, status);
+                if (status[0] == 202) {
+                    pending = true;
+                } else if (answer != null) {
+                    final JSONObject o = new JSONObject(answer);
+                    if (String.valueOf(self).equals(o.optString("user_id"))) {
+                        token = o.optString("token", null);
+                    }
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final String result = token;
+            final boolean wait = pending && attempt < 14;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (wait) {
+                    AndroidUtilities.runOnUIThread(() -> claim(account, self, code, botId, hadChat, attempt + 1, done), 1500);
+                    return;
+                }
+                if (!hadChat) {
+                    // the bot's chat existed only for this: it goes away
+                    try {
+                        org.telegram.messenger.MessagesController.getInstance(account).deleteDialog(botId, 0);
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                    }
+                }
+                if (result == null) {
+                    botLoginFailed(account, "claim", done);
+                    return;
+                }
+                loggingIn[account] = false;
+                loginFailedAt = 0;
+                prefs().edit().putString("tok_" + self, result).apply();
+                done.run(result);
+            });
+        }, attempt == 0 ? 1200 : 0);
     }
 
     /** The signed login Telegram returned (the url with the fields after '?' or '#') → a token from the server. */

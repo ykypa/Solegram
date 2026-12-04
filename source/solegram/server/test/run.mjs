@@ -20,7 +20,7 @@ const D1 = {
   async batch(list) { for (const s of list) { await s.run(); } return []; },
 };
 const BOT = "123456:TEST_TOKEN_not_real";
-const env = {DB: D1, BOT_TOKEN: BOT, ADMIN_IDS: "111"};
+const env = {DB: D1, BOT_TOKEN: BOT, ADMIN_IDS: "111", WEBHOOK_SECRET: "whsecret"};
 
 function signed(fields) {
   const lines = Object.entries(fields).map(([k, v]) => k + "=" + v).sort();
@@ -72,4 +72,26 @@ check(r.status === 400, "bad role refused");
 r = await call("DELETE", "/v1/profile", undefined, user);
 r = await call("GET", "/v1/profiles?ids=222");
 check(!r.body.profiles["222"], "profile deleted");
+// login through the bot
+async function hook(update, secret) {
+  const r = await worker.fetch(new Request("https://x.workers.dev/tg/webhook", {method: "POST", headers: {"content-type": "application/json", "x-telegram-bot-api-secret-token": secret}, body: JSON.stringify(update)}), env);
+  return r.status;
+}
+r = await call("POST", "/v1/auth/start", {});
+check(r.status === 200 && /^[0-9a-f]{32}$/.test(r.body.nonce), "nonce");
+const nonce = r.body.nonce;
+r = await call("POST", "/v1/auth/claim", {nonce});
+check(r.status === 202, "pending before the bot");
+check(await hook({message: {text: "/start " + nonce, from: {id: 444, is_bot: false}, chat: {type: "private", id: 444}}}, "wrong") === 403, "webhook secret");
+r = await call("POST", "/v1/auth/claim", {nonce});
+check(r.status === 202, "forged webhook ignored");
+check(await hook({message: {text: "/start " + nonce, from: {id: 444, is_bot: false}, chat: {type: "private", id: 444}}}, "whsecret") === 200, "webhook ok");
+await hook({message: {text: "/start " + nonce, from: {id: 555, is_bot: false}, chat: {type: "private", id: 555}}}, "whsecret");
+r = await call("POST", "/v1/auth/claim", {nonce});
+check(r.status === 200 && r.body.user_id === "444" && r.body.token, "claimed by the first sender");
+const botTok = r.body.token;
+r = await call("POST", "/v1/auth/claim", {nonce});
+check(r.status === 404, "nonce used once");
+r = await call("PUT", "/v1/profile", {look: "x"}, botTok);
+check(r.status === 200, "write with bot token");
 console.log("SERVER_TESTS_OK");

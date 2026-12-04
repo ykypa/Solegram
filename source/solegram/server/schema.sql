@@ -22,3 +22,11 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Login through the bot: the app gets a nonce, starts @Solegram_bot with it (/start <nonce>), Telegram tells the server
+-- (webhook) who sent it, the app claims a token for the nonce.
+CREATE TABLE IF NOT EXISTS nonces (
+  nonce TEXT PRIMARY KEY,
+  user_id TEXT,                     -- set by the bot's webhook
+  created INTEGER NOT NULL          -- unix seconds
+);

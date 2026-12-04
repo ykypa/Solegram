@@ -52,6 +52,15 @@ async function route(request, env) {
   if (path === "/v1/auth" && method === "POST") {
     return auth(request, env);
   }
+  if (path === "/v1/auth/start" && method === "POST") {
+    return authStart(env);
+  }
+  if (path === "/v1/auth/claim" && method === "POST") {
+    return authClaim(request, env);
+  }
+  if (path === "/tg/webhook" && method === "POST") {
+    return webhook(request, env);
+  }
   if (path === "/v1/profiles" && method === "GET") {
     return getProfiles(url, env);
   }
@@ -112,6 +121,61 @@ async function auth(request, env) {
     env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, id, now),
   ]);
   return json({token, user_id: id});
+}
+
+// Login through the bot (works without BotFather /setdomain): nonce → the app starts the bot with it → webhook → claim.
+
+const NONCE_RE = /^[0-9a-f]{32}$/;
+const NONCE_TTL = 10 * 60;
+
+async function authStart(env) {
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM nonces WHERE created < ?").bind(now - NONCE_TTL),
+    env.DB.prepare("INSERT INTO nonces (nonce, user_id, created) VALUES (?, NULL, ?)").bind(nonce, now),
+  ]);
+  return json({nonce, bot: env.BOT_USERNAME || "Solegram_bot"});
+}
+
+async function webhook(request, env) {
+  // only Telegram knows this secret (setWebhook secret_token)
+  if (!env.WEBHOOK_SECRET || !sameString(request.headers.get("x-telegram-bot-api-secret-token") || "", env.WEBHOOK_SECRET)) {
+    return new Response("forbidden", {status: 403});
+  }
+  const update = await readJson(request);
+  const msg = update && (update.message || update.edited_message);
+  const text = msg && typeof msg.text === "string" ? msg.text.trim() : "";
+  const from = msg && msg.from;
+  const m = /^\/start(?:@\w+)?\s+([0-9a-f]{32})$/.exec(text);
+  if (m && from && !from.is_bot && Number.isSafeInteger(from.id) && msg.chat && msg.chat.type === "private") {
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("UPDATE nonces SET user_id = ? WHERE nonce = ? AND user_id IS NULL AND created >= ?")
+      .bind(String(from.id), m[1], now - NONCE_TTL).run();
+  }
+  return new Response("ok");
+}
+
+async function authClaim(request, env) {
+  const body = await readJson(request);
+  if (!body || typeof body.nonce !== "string" || !NONCE_RE.test(body.nonce)) {
+    return json({error: "bad_request"}, 400);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare("SELECT user_id, created FROM nonces WHERE nonce = ?").bind(body.nonce).first();
+  if (!row || now - row.created > NONCE_TTL) {
+    return json({error: "unknown_nonce"}, 404);
+  }
+  if (!row.user_id) {
+    return json({pending: true}, 202);
+  }
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM nonces WHERE nonce = ?").bind(body.nonce),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, row.user_id, now),
+  ]);
+  return json({token, user_id: row.user_id});
 }
 
 /** The user id behind the request's Bearer token, or null. */
