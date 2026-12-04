@@ -553,7 +553,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
         if (vectorImageMarkup != null && vectorType != 0) {
             VectorAvatarThumbDrawable drawable = new VectorAvatarThumbDrawable(vectorImageMarkup, isPremium, vectorType);
+            solegramAvatar = true; // Solegram: an avatar made from an emoji / animated sticker takes the avatar shape too
             setImageBitmap(drawable);
+            solegramAvatar = true;
         } else {
             ImageLocation location;
             String filter;
@@ -638,7 +640,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {
         // Solegram: remember whether this receiver shows a profile photo (affected by "avatar corners").
-        solegramAvatar = (imageLocation != null && imageLocation.photoPeer != null) || (mediaLocation != null && mediaLocation.photoPeer != null) || (thumbLocation != null && thumbLocation.photoPeer != null);
+        // (or a letters placeholder / Telegram's emoji avatar with no photo file: those are avatars too)
+        solegramAvatar = (imageLocation != null && imageLocation.photoPeer != null) || (mediaLocation != null && mediaLocation.photoPeer != null) || (thumbLocation != null && thumbLocation.photoPeer != null)
+            || thumb instanceof AvatarDrawable || thumb instanceof org.telegram.ui.Components.VectorAvatarThumbDrawable;
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();
@@ -1847,7 +1851,26 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
+    private static final int[] SOLEGRAM_NO_RADIUS = new int[4];
+    private final RectF solegramClipRect = new RectF();
+
     private void drawBitmapDrawable(Canvas canvas, BitmapDrawable bitmapDrawable, BackgroundThreadDrawHolder backgroundThreadDrawHolder, int alpha) {
+        if (backgroundThreadDrawHolder == null && solegramShapeNow >= 0 && bitmapDrawable instanceof AnimatedFileDrawable && imageW > 0 && imageH > 0) {
+            // Solegram: a video avatar in the chosen avatar shape
+            solegramClipRect.set(imageX, imageY, imageX + imageW, imageY + imageH);
+            final Path shape = solegramShapePath(solegramClipRect);
+            if (shape != null) {
+                canvas.save();
+                canvas.clipPath(shape);
+                solegramDrawBitmapDrawable(canvas, bitmapDrawable, null, alpha);
+                canvas.restore();
+                return;
+            }
+        }
+        solegramDrawBitmapDrawable(canvas, bitmapDrawable, backgroundThreadDrawHolder, alpha);
+    }
+
+    private void solegramDrawBitmapDrawable(Canvas canvas, BitmapDrawable bitmapDrawable, BackgroundThreadDrawHolder backgroundThreadDrawHolder, int alpha) {
         if (backgroundThreadDrawHolder != null) {
             if (bitmapDrawable instanceof RLottieDrawable) {
                 ((RLottieDrawable) bitmapDrawable).drawInBackground(canvas, backgroundThreadDrawHolder.imageX, backgroundThreadDrawHolder.imageY, backgroundThreadDrawHolder.imageW, backgroundThreadDrawHolder.imageH, alpha, backgroundThreadDrawHolder.colorFilter, backgroundThreadDrawHolder.threadIndex);
@@ -2045,7 +2068,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             roundRadius = solegramAdjustRadius(roundRadius);
 
             if (animation != null) {
-                animation.setRoundRadius(roundRadius);
+                // Solegram: with an avatar shape a video avatar (incl. ones made from animated stickers) is drawn square and
+                // clipped to the shape in drawBitmapDrawable
+                animation.setRoundRadius(solegramShapeNow >= 0 && !drawInBackground ? SOLEGRAM_NO_RADIUS : roundRadius);
             }
             if ((animation != null || lottieDrawable != null) && !animationNotReady && !animationReadySent && !drawInBackground) {
                 animationReadySent = true;

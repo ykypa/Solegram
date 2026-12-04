@@ -133,7 +133,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         container.addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.BOTTOM, 18, 0, 18, 10));
 
         bottomShadow = new FrameLayout(context);
-        Drawable shadowDrawable = context.getResources().getDrawable(R.drawable.gradient_bottom).mutate();
+        Drawable shadowDrawable = sgShadowDrawable = context.getResources().getDrawable(R.drawable.gradient_bottom).mutate();
         ThemeBind.drawableColorFilter(this, shadowDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.SRC_ATOP);
         bottomShadow.setBackground(shadowDrawable);
         addView(bottomShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 12, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
@@ -194,6 +194,29 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
     protected int processColor(int color) {
         return color;
+    }
+
+    private Drawable sgShadowDrawable;
+
+    /**
+     * Solegram: re-reads the colours from the provider. A profile's page colour (its banner's tone) arrives after the
+     * cell was made; the fades at the bottom and behind «more» kept the theme's colour and showed as a band.
+     */
+    public void solegramRefreshColors() {
+        final int bg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        if (sgShadowDrawable != null) {
+            sgShadowDrawable.setColorFilter(new PorterDuffColorFilter(bg, PorterDuff.Mode.SRC_ATOP));
+        }
+        if (showMoreBackgroundDrawable != null) {
+            showMoreBackgroundDrawable.setColorFilter(new PorterDuffColorFilter(bg, PorterDuff.Mode.MULTIPLY));
+        }
+        valueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        showMoreTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
+        updateColors();
+        if (bottomShadow != null) {
+            bottomShadow.invalidate();
+        }
+        invalidate();
     }
 
     private int lastRippleColor;

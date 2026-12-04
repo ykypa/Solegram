@@ -14107,6 +14107,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (listView != null) {
             ThemeBind.backgroundColor(listView, Theme.key_windowBackgroundGray, resourcesProvider);
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                if (listView.getChildAt(i) instanceof AboutLinkCell) {
+                    ((AboutLinkCell) listView.getChildAt(i)).solegramRefreshColors();
+                }
+            }
         }
         if (topView != null && !topView.hasColorById) {
             topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
@@ -15362,6 +15367,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_ABOUT_LINK:
                     AboutLinkCell aboutLinkCell = (AboutLinkCell) holder.itemView;
+                    aboutLinkCell.solegramRefreshColors(); // the page colour (banner tone) may have changed since it was made
                     if (position == userInfoRow) {
                         TLRPC.User user = userInfo.user != null ? userInfo.user : getMessagesController().getUser(userInfo.id);
                         boolean addlinks = isBot || (user != null && user.premium && userInfo.about != null);

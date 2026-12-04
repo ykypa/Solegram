@@ -266,10 +266,9 @@ public final class SolegramNameEffect {
         private static final java.util.WeakHashMap<View, Long> due = new java.util.WeakHashMap<>();
 
         private static void later(View view, long ms) {
-            final long nowMs = SystemClock.uptimeMillis();
-            // on a shared grid of the same step: several names on a screen (a chat list) redraw in ONE frame, not each
-            // at its own moment (every redraw of a cell redraws the whole window)
-            final long at = ms <= 16 ? nowMs + ms : ((nowMs + ms / 2) / ms + 1) * ms;
+            // exact times (beta10 put these on a shared grid; the effects' own wake-ups — flicker steps, typing, the
+            // shimmer's rest — then came up to 1.5 steps late and the effects broke)
+            final long nowMs = SystemClock.uptimeMillis(), at = nowMs + ms;
             final Long was = due.get(view);
             if (was != null && was > nowMs && was <= at + 4) {
                 return; // a redraw no later than this one is coming
@@ -278,7 +277,7 @@ public final class SolegramNameEffect {
             if (ms <= 16) {
                 view.postInvalidateOnAnimation();
             } else {
-                view.postInvalidateDelayed(Math.max(1, at - nowMs));
+                view.postInvalidateDelayed(ms);
             }
         }
 
