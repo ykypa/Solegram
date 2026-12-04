@@ -904,48 +904,55 @@ public final class SolegramProfileCard {
      * is pinned (silently). {@code done} gets null on success, or Telegram's error. UI thread.
      */
     public static void publish(int account, TLRPC.Chat channel, MessageObject post, Card card, org.telegram.messenger.Utilities.Callback<String> done) {
+        card.musicEmoji = SolegramConfig.profileMusicEmoji; // the music's pattern goes with the card
+        card.statsFm = SolegramStatsFm.clean(SolegramConfig.statsFmUser); // and the linked stats.fm
+        applyLocalStyle(card); // and the profile's colour and pattern emoji chosen without Premium
+        // the banner stays a post of the own channel; WHICH post and the card's settings live in Solegram's cloud only
+        // (nothing is written into the caption, the post is not pinned)
+        final String cloud = post.getId() + ";" + card.encode();
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        cleanCaption(account, channel, post, false, () -> SolegramCloud.setOwnCard(account, cloud, error -> {
+            forget(self);
+            done.run(error);
+        }));
+    }
+
+    /** An older version's mark in the post's caption is taken out (once), and its pin too when asked. UI thread. */
+    private static void cleanCaption(int account, TLRPC.Chat channel, MessageObject post, boolean unpin, Runnable then) {
+        final String caption = post.messageOwner != null ? post.messageOwner.message : null;
+        final String clean = strip(caption);
+        if (caption == null || TextUtils.equals(caption, clean)) {
+            then.run();
+            return;
+        }
         final MessagesController mc = MessagesController.getInstance(account);
         final TLRPC.TL_messages_editMessage edit = new TLRPC.TL_messages_editMessage();
         edit.peer = mc.getInputPeer(-channel.id);
         edit.id = post.getId();
-        final String caption = strip(post.messageOwner.message);
-        card.musicEmoji = SolegramConfig.profileMusicEmoji; // the music's pattern goes with the card
-        card.statsFm = SolegramStatsFm.clean(SolegramConfig.statsFmUser); // and the linked stats.fm
-        applyLocalStyle(card); // and the profile's colour and pattern emoji chosen without Premium
-        final String mark = mark(card.encode());
-        if (caption.length() + mark.length() > mc.maxCaptionLength) {
-            done.run("CAPTION_TOO_LONG");
-            return;
-        }
-        edit.message = caption + mark;
+        edit.message = clean;
         edit.flags |= 2048;
         if (post.messageOwner.entities != null && !post.messageOwner.entities.isEmpty()) {
             edit.entities = post.messageOwner.entities;
             edit.flags |= 8;
         }
         ConnectionsManager.getInstance(account).sendRequest(edit, (response, error) -> {
-            if (error != null && !"MESSAGE_NOT_MODIFIED".equals(error.text)) {
-                AndroidUtilities.runOnUIThread(() -> done.run(error.text));
-                return;
-            }
             if (response instanceof TLRPC.Updates) {
                 mc.processUpdates((TLRPC.Updates) response, false);
+            }
+            if (!unpin) {
+                AndroidUtilities.runOnUIThread(then);
+                return;
             }
             final TLRPC.TL_messages_updatePinnedMessage pin = new TLRPC.TL_messages_updatePinnedMessage();
             pin.peer = mc.getInputPeer(-channel.id);
             pin.id = post.getId();
+            pin.unpin = true;
             pin.silent = true;
             ConnectionsManager.getInstance(account).sendRequest(pin, (r, err) -> {
                 if (r instanceof TLRPC.Updates) {
                     mc.processUpdates((TLRPC.Updates) r, false);
                 }
-                AndroidUtilities.runOnUIThread(() -> {
-                    forget(UserConfig.getInstance(account).getClientUserId());
-                    if (err == null) {
-                        SolegramCloud.setOwnCard(account, post.getId() + ";" + card.encode()); // Solegram's server gets it too
-                    }
-                    done.run(err == null ? null : err.text);
-                });
+                AndroidUtilities.runOnUIThread(then);
             });
         });
     }
@@ -1014,36 +1021,17 @@ public final class SolegramProfileCard {
 
     /** Takes the card off a post (its caption loses the mark) and unpins it. */
     public static void remove(int account, TLRPC.Chat channel, MessageObject post, org.telegram.messenger.Utilities.Callback<String> done) {
-        final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.TL_messages_editMessage edit = new TLRPC.TL_messages_editMessage();
-        edit.peer = mc.getInputPeer(-channel.id);
-        edit.id = post.getId();
-        edit.message = strip(post.messageOwner.message);
-        edit.flags |= 2048;
-        if (post.messageOwner.entities != null && !post.messageOwner.entities.isEmpty()) {
-            edit.entities = post.messageOwner.entities;
-            edit.flags |= 8;
-        }
-        ConnectionsManager.getInstance(account).sendRequest(edit, (response, error) -> {
-            if (response instanceof TLRPC.Updates) {
-                mc.processUpdates((TLRPC.Updates) response, false);
-            }
-            final TLRPC.TL_messages_updatePinnedMessage pin = new TLRPC.TL_messages_updatePinnedMessage();
-            pin.peer = mc.getInputPeer(-channel.id);
-            pin.id = post.getId();
-            pin.unpin = true;
-            pin.silent = true;
-            ConnectionsManager.getInstance(account).sendRequest(pin, (r, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (r instanceof TLRPC.Updates) {
-                    mc.processUpdates((TLRPC.Updates) r, false);
-                }
-                forget(UserConfig.getInstance(account).getClientUserId());
-                if (error == null || "MESSAGE_NOT_MODIFIED".equals(error.text)) {
-                    SolegramCloud.setOwnCard(account, null);
-                }
-                done.run(error != null && !"MESSAGE_NOT_MODIFIED".equals(error.text) ? error.text : null);
-            }));
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        // the cloud forgets the card; a mark an older version left in the caption goes too (with the pin it made)
+        final Runnable drop = () -> SolegramCloud.setOwnCard(account, null, error -> {
+            forget(self);
+            done.run(error);
         });
+        if (channel != null && post != null) {
+            cleanCaption(account, channel, post, true, drop);
+        } else {
+            drop.run();
+        }
     }
     // endregion
 }
