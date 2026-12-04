@@ -533,15 +533,13 @@ public final class SolegramBadges {
         // the server first (it has no size limit); the channel's mark is still written for older versions
         SolegramCloud.putBadges(account, list, (cloudOk, cloudError) -> {
             if (cloudOk) {
+                // the server has it: nothing is written into the channel's description any more (owner's call)
                 applyCloud(list, System.currentTimeMillis());
+                done.run(true, null);
+                return;
             }
-            writeChannel(account, list, (ok, error) -> {
-                if (cloudOk) {
-                    done.run(true, null); // the channel may refuse a long list: the server has it anyway
-                } else {
-                    done.run(ok, ok ? null : (error != null ? error : cloudError));
-                }
-            });
+            // the server could not be reached: the old way, so the list can still be changed
+            writeChannel(account, list, (ok, error) -> done.run(ok, ok ? null : (error != null ? error : cloudError)));
         });
     }
 

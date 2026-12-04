@@ -176,7 +176,7 @@ public final class SolegramNowPlayingBio {
             prefs().edit().putString(KEY_ORIGINAL + user, own).apply();
             // the track goes after the bio as invisible characters: the bio reads the same everywhere, only
             // Solegram shows the music
-            final String nameMark = SolegramNameEmojiShare.ownMark();
+            final String nameMark = ""; // the name's mark no longer goes into the bio (Solegram's server has it)
             final int limit = MessagesController.getInstance(account).getAboutLimit();
             String block = SolegramNowPlaying.hiddenBlock(track, limit - own.codePointCount(0, own.length()) - nameMark.length());
             boolean replace = false;

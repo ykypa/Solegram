@@ -353,8 +353,18 @@ public final class SolegramNameEmojiShare {
         return enabled() && (id != 0 || effect != 0) ? mark(id, effect) : "";
     }
 
-    /** A bio the user wrote, with the marks put back when they fit the account's limit (the profile's look first). */
+    /**
+     * The bio to save: since 3.5.5-beta14 WITHOUT any marks (the owner's call) — the look and the name's emoji/effect
+     * live on Solegram's server (SolegramCloud), so the bio stays exactly what the user wrote. Saving it also takes out
+     * marks an older version left there. Older Solegram versions no longer see these from the bio.
+     */
     public static String withMark(int account, String bio) {
+        return strip(bio == null ? "" : bio);
+    }
+
+    /** The old way (marks after the bio, kept for reference; not used). */
+    @SuppressWarnings("unused")
+    private static String withMarkOld(int account, String bio) {
         final String base = strip(bio == null ? "" : bio);
         final String mark = ownMark();
         final String look = ownProfileMark();
@@ -374,6 +384,9 @@ public final class SolegramNameEmojiShare {
 
     /** Whether the mark does not fit after this bio. */
     public static boolean tooLong(int account, String bio) {
+        if (true) {
+            return false; // nothing goes into the bio any more
+        }
         final String base = strip(bio == null ? "" : bio);
         return base.codePointCount(0, base.length()) + Math.max(LENGTH, ownMark().length()) > MessagesController.getInstance(account).getAboutLimit();
     }
@@ -574,9 +587,8 @@ public final class SolegramNameEmojiShare {
             return;
         }
         startSynced = true;
-        if (!ownProfileMark().isEmpty() || !ownMark().isEmpty()) {
-            scheduleSync();
-        }
+        // every start: the server gets the look, and marks an older version left in the bio are taken out (once)
+        scheduleSync();
     }
 
     /** After the emoji or the setting changed (and when the app starts): the bio of every account gets its mark. */
@@ -601,6 +613,9 @@ public final class SolegramNameEmojiShare {
         if (self == null || SolegramNowPlayingBio.writesNow(self.id)) {
             return; // the music line stands in the bio now; it carries the mark and gives the bio back with it
         }
+        if (SolegramConfig.prefs().getBoolean("bioClean_" + self.id, false)) {
+            return; // the bio was already checked for old marks (nothing writes them any more)
+        }
         final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
         req.id = MessagesController.getInstance(account).getInputUser(self);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
@@ -612,6 +627,7 @@ public final class SolegramNameEmojiShare {
                 final String about = full.about == null ? "" : full.about;
                 final String target = withMark(account, about);
                 if (TextUtils.equals(about, target)) {
+                    SolegramConfig.prefs().edit().putBoolean("bioClean_" + self.id, true).apply();
                     return;
                 }
                 final TL_account.updateProfile up = new TL_account.updateProfile();
