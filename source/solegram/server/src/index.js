@@ -1,0 +1,289 @@
+/*
+ * Solegram server (Cloudflare Worker + D1).
+ *
+ * Holds what Solegram users share with each other — the profile look (card, name emoji / effect, colours) and the
+ * badges list — instead of invisible marks in bios and the official channel's description.
+ *
+ * Who is who: Telegram itself signs the user's id with our bot's token (Telegram Login, the bot's domain is this
+ * server). The app asks Telegram for that signed login (messages.requestUrlAuth / acceptUrlAuth on LOGIN_PATH) and
+ * trades it here for a token. Only the token's owner can change their own profile; only ADMIN_IDS can change badges.
+ *
+ * Endpoints (JSON):
+ *   POST /v1/auth            {query: "<the signed query string Telegram returned>"} -> {token, user_id}
+ *   GET  /v1/profiles?ids=1,2 (<= 100 ids)                                         -> {profiles: {id: {...fields, u}}}
+ *   PUT  /v1/profile         (Bearer token) {fields}                              -> {ok, u}
+ *   DELETE /v1/profile       (Bearer token)                                        -> {ok}
+ *   GET  /v1/badges                                                                -> {v, list: [[id, role], ...]}
+ *   PUT  /v1/badges          (Bearer token of an admin) {list: [[id, role], ...]}  -> {ok, v}
+ *   GET  /login              the bot's login page (Telegram appends the signed fields; the app reads them itself)
+ */
+
+const LOGIN_PATH = "/login";
+/** Profile fields the app may store; each is a string the app's own parsers read (same format as the old marks). */
+const FIELDS = ["card", "look", "name"];
+const FIELD_MAX = 4096;
+const BODY_MAX = 16384;
+const IDS_MAX = 100;
+const AUTH_MAX_AGE = 24 * 3600;          // a signed login older than a day is refused
+const TOKEN_DAYS = 365;
+const WRITE_GAP_MS = 2000;               // one profile write per user every 2 s
+const BADGE_ROLES = new Set([1, 2, 3, 4]);
+const BADGES_MAX = 2000;
+const ID_RE = /^-?\d{1,20}$/;
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (e) {
+      return json({error: "internal"}, 500);
+    }
+  },
+};
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method;
+
+  if (path === LOGIN_PATH && method === "GET") {
+    return new Response("Solegram", {headers: {"content-type": "text/plain; charset=utf-8", "cache-control": "no-store"}});
+  }
+  if (path === "/v1/auth" && method === "POST") {
+    return auth(request, env);
+  }
+  if (path === "/v1/profiles" && method === "GET") {
+    return getProfiles(url, env);
+  }
+  if (path === "/v1/profile" && (method === "PUT" || method === "POST")) {
+    return putProfile(request, env);
+  }
+  if (path === "/v1/profile" && method === "DELETE") {
+    return deleteProfile(request, env);
+  }
+  if (path === "/v1/badges" && method === "GET") {
+    return getBadges(env);
+  }
+  if (path === "/v1/badges" && method === "PUT") {
+    return putBadges(request, env);
+  }
+  return json({error: "not_found"}, 404);
+}
+
+// region auth
+
+async function auth(request, env) {
+  if (!env.BOT_TOKEN) {
+    return json({error: "not_configured"}, 503);
+  }
+  const body = await readJson(request);
+  if (!body || typeof body.query !== "string" || body.query.length > 2048) {
+    return json({error: "bad_request"}, 400);
+  }
+  const params = new URLSearchParams(body.query.startsWith("?") ? body.query.slice(1) : body.query);
+  const hash = params.get("hash");
+  const id = params.get("id");
+  const authDate = parseInt(params.get("auth_date") || "0", 10);
+  if (!hash || !/^[0-9a-f]{64}$/.test(hash) || !id || !ID_RE.test(id) || !authDate) {
+    return json({error: "bad_login"}, 400);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (authDate > now + 300 || now - authDate > AUTH_MAX_AGE) {
+    return json({error: "login_expired"}, 401);
+  }
+  // Telegram Login check: data-check-string = sorted "key=value" lines without hash; key = SHA-256(bot token)
+  const lines = [];
+  for (const [k, v] of params) {
+    if (k !== "hash") {
+      lines.push(k + "=" + v);
+    }
+  }
+  lines.sort();
+  const secret = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.BOT_TOKEN));
+  const key = await crypto.subtle.importKey("raw", secret, {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+  const sig = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(lines.join("\n"))));
+  if (!sameString(sig, hash)) {
+    return json({error: "bad_signature"}, 401);
+  }
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND created < ?").bind(id, now - TOKEN_DAYS * 86400),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, id, now),
+  ]);
+  return json({token, user_id: id});
+}
+
+/** The user id behind the request's Bearer token, or null. */
+async function userOf(request, env) {
+  const h = request.headers.get("authorization") || "";
+  const m = /^Bearer ([0-9a-f]{64})$/.exec(h);
+  if (!m) {
+    return null;
+  }
+  const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1])));
+  const row = await env.DB.prepare("SELECT user_id, created FROM sessions WHERE token_hash = ?").bind(tokenHash).first();
+  if (!row || Math.floor(Date.now() / 1000) - row.created > TOKEN_DAYS * 86400) {
+    return null;
+  }
+  return row.user_id;
+}
+
+function isAdmin(env, userId) {
+  return (env.ADMIN_IDS || "").split(",").map(s => s.trim()).filter(Boolean).includes(userId);
+}
+
+// endregion
+
+// region profiles
+
+async function getProfiles(url, env) {
+  const ids = (url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (ids.length === 0 || ids.length > IDS_MAX || !ids.every(id => ID_RE.test(id))) {
+    return json({error: "bad_ids"}, 400);
+  }
+  const unique = [...new Set(ids)];
+  const marks = unique.map(() => "?").join(",");
+  const rows = await env.DB.prepare(`SELECT user_id, data, updated FROM profiles WHERE user_id IN (${marks})`).bind(...unique).all();
+  const profiles = {};
+  for (const row of rows.results || []) {
+    try {
+      const data = JSON.parse(row.data);
+      data.u = row.updated;
+      profiles[row.user_id] = data;
+    } catch (e) {
+      // a broken row is skipped
+    }
+  }
+  return json({profiles}, 200, {"cache-control": "public, max-age=60"});
+}
+
+async function putProfile(request, env) {
+  const user = await userOf(request, env);
+  if (!user) {
+    return json({error: "unauthorized"}, 401);
+  }
+  const body = await readJson(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({error: "bad_request"}, 400);
+  }
+  const data = {};
+  for (const f of FIELDS) {
+    const v = body[f];
+    if (v === undefined || v === null || v === "") {
+      continue;
+    }
+    if (typeof v !== "string" || v.length > FIELD_MAX) {
+      return json({error: "bad_field", field: f}, 400);
+    }
+    data[f] = v;
+  }
+  const now = Date.now();
+  const last = await env.DB.prepare("SELECT updated FROM profiles WHERE user_id = ?").bind(user).first();
+  if (last && now - last.updated < WRITE_GAP_MS) {
+    return json({error: "too_often"}, 429);
+  }
+  if (Object.keys(data).length === 0) {
+    await env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user).run();
+    return json({ok: true, u: now});
+  }
+  await env.DB.prepare("INSERT INTO profiles (user_id, data, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated = excluded.updated")
+    .bind(user, JSON.stringify(data), now).run();
+  return json({ok: true, u: now});
+}
+
+async function deleteProfile(request, env) {
+  const user = await userOf(request, env);
+  if (!user) {
+    return json({error: "unauthorized"}, 401);
+  }
+  await env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user).run();
+  return json({ok: true});
+}
+
+// endregion
+
+// region badges
+
+async function getBadges(env) {
+  const rows = await env.DB.prepare("SELECT id, role FROM badges").all();
+  const v = await env.DB.prepare("SELECT value FROM meta WHERE key = 'badges_v'").first();
+  const list = (rows.results || []).map(r => [r.id, r.role]);
+  return json({v: v ? parseInt(v.value, 10) : 0, list}, 200, {"cache-control": "public, max-age=120"});
+}
+
+async function putBadges(request, env) {
+  const user = await userOf(request, env);
+  if (!user) {
+    return json({error: "unauthorized"}, 401);
+  }
+  if (!isAdmin(env, user)) {
+    return json({error: "forbidden"}, 403);
+  }
+  const body = await readJson(request);
+  if (!body || !Array.isArray(body.list) || body.list.length > BADGES_MAX) {
+    return json({error: "bad_request"}, 400);
+  }
+  const seen = new Set();
+  const statements = [env.DB.prepare("DELETE FROM badges")];
+  for (const e of body.list) {
+    if (!Array.isArray(e) || e.length !== 2) {
+      return json({error: "bad_entry"}, 400);
+    }
+    const id = String(e[0]);
+    const role = e[1];
+    if (!ID_RE.test(id) || !BADGE_ROLES.has(role) || seen.has(id)) {
+      return json({error: "bad_entry", id}, 400);
+    }
+    seen.add(id);
+    statements.push(env.DB.prepare("INSERT INTO badges (id, role) VALUES (?, ?)").bind(id, role));
+  }
+  const v = Date.now();
+  statements.push(env.DB.prepare("INSERT INTO meta (key, value) VALUES ('badges_v', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(String(v)));
+  await env.DB.batch(statements);
+  return json({ok: true, v});
+}
+
+// endregion
+
+// region helpers
+
+async function readJson(request) {
+  const len = parseInt(request.headers.get("content-length") || "0", 10);
+  if (len > BODY_MAX) {
+    return null;
+  }
+  const text = await request.text();
+  if (text.length > BODY_MAX) {
+    return null;
+  }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+function json(obj, status = 200, headers = {}) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {"content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers},
+  });
+}
+
+function hex(buf) {
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sameString(a, b) {
+  if (a.length !== b.length) {
+    return false;
+  }
+  let d = 0;
+  for (let i = 0; i < a.length; i++) {
+    d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return d === 0;
+}
+
+// endregion

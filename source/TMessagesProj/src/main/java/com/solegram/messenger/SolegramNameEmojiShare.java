@@ -427,12 +427,32 @@ public final class SolegramNameEmojiShare {
         if (user == null || full == null || user.self || user.bot) {
             return;
         }
-        if (onProfileLook(user.id, full.about)) {
+        SolegramCloud.want(account, user.id);
+        onMarks(account, user, SolegramCloud.marksOr(user.id, full.about));
+    }
+
+    /** The server answered about a user: what it holds is read (it wins over the bio's marks). UI thread. */
+    public static void onCloud(int account, long userId) {
+        final TLRPC.User user = MessagesController.getInstance(account).getUser(userId);
+        if (user == null || user.self || user.bot) {
+            return;
+        }
+        final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
+        final String about = SolegramCloud.marksOr(userId, full != null ? full.about : null);
+        if (about == null) {
+            return; // nothing on the server and the bio not loaded yet: the bio is read when it comes
+        }
+        onMarks(account, user, about);
+    }
+
+    /** The marks of a user (from the server, or the bio of an older Solegram): noted, and the user drawn with them. */
+    private static void onMarks(int account, TLRPC.User user, String about) {
+        if (onProfileLook(user.id, about)) {
             // the profile's colour or background emoji is new or gone: profiles and lists draw it again
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME));
         }
-        final long id = read(full.about);
-        if (SolegramNameEffect.onRead(user.id, readEffect(full.about))) {
+        final long id = read(about);
+        if (SolegramNameEffect.onRead(user.id, readEffect(about))) {
             // the name's effect is new or gone: lists, headers and profiles draw it again
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME));
         }
@@ -471,6 +491,8 @@ public final class SolegramNameEmojiShare {
         if (!enabled() || user == null || user.self || user.bot || user.id == 0 || user.deleted || UserConfig.getInstance(account).getClientUserId() == user.id) {
             return;
         }
+        SolegramCloud.want(account, user.id); // the server answers for many people at once, long before the profile queue
+
         final long now = System.currentTimeMillis();
         synchronized (SolegramNameEmojiShare.class) {
             final Long at = asked.get(user.id);
@@ -567,6 +589,7 @@ public final class SolegramNameEmojiShare {
             syncScheduled = false;
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 if (UserConfig.getInstance(a).isClientActivated()) {
+                    SolegramCloud.pushOwn(a); // the server first: other Solegrams read it there
                     sync(a);
                 }
             }

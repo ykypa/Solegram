@@ -1,0 +1,16 @@
+# Solegram server: shared profile looks and badges (Cloudflare Workers + D1, free plan).
+# Deploy: see README.md. Secrets (BOT_TOKEN) are set in the Cloudflare dashboard or with `wrangler secret put`,
+# never in this file.
+name = "solegram-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Telegram user ids (comma separated) that may change the badges list.
+ADMIN_IDS = "1305828253"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "solegram"
+# created 2026-12-04
+database_id = "92071e09-1f30-42e5-a7e9-8e69bc667405"

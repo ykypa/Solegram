@@ -312,6 +312,12 @@ public final class SolegramBadges {
 
     /** Reads the official channel: the list in its description, its id, and whether each account may manage it. */
     public static void refresh(@Nullable Done done) {
+        // the server's list (no 255-character limit); the channel's description stays a fallback for older versions
+        SolegramCloud.fetchBadges((list, version) -> {
+            if (list != null && version > 0) {
+                applyCloud(list, version);
+            }
+        });
         AndroidUtilities.runOnUIThread(() -> {
             final int account = firstAccount();
             if (account < 0 || refreshing || TextUtils.isEmpty(officialUsername())) {
@@ -451,8 +457,40 @@ public final class SolegramBadges {
         }));
     }
 
+    /** Takes the server's list (newer than the channel's mark once the server has one). */
+    private static void applyCloud(Map<Long, Integer> list, long version) {
+        final SharedPreferences p = prefs();
+        final String encoded = encode(list);
+        final boolean changed = !encoded.equals(p.getString("list", ""));
+        p.edit().putString("list", encoded).putLong("cloudV", version).putLong("checked", System.currentTimeMillis()).apply();
+        synchronized (SolegramBadges.class) {
+            roles = new HashMap<>(list);
+        }
+        readThisRun = true;
+        forgetVerdicts();
+        if (changed) {
+            redraw();
+        }
+    }
+
     /** Takes a description just read from the channel as the list. */
     private static void apply(long channelId, String about) {
+        if (prefs().getLong("cloudV", 0) > 0) {
+            // the server holds the list: the channel only tells its id now
+            final boolean idChanged = prefs().getLong("official", 0) != channelId;
+            final SharedPreferences.Editor e = prefs().edit().putLong("official", channelId);
+            if (prefs().getLong("pinned", 0) == 0) {
+                e.putLong("pinned", channelId);
+            }
+            e.apply();
+            synchronized (SolegramBadges.class) {
+                officialChannelId = channelId;
+            }
+            if (idChanged) {
+                redraw();
+            }
+            return;
+        }
         final Map<Long, Integer> list = decode(about);
         final String encoded = encode(list);
         final SharedPreferences p = prefs();
@@ -492,6 +530,22 @@ public final class SolegramBadges {
      * may change the channel's info.
      */
     public static void write(int account, Map<Long, Integer> list, Done done) {
+        // the server first (it has no size limit); the channel's mark is still written for older versions
+        SolegramCloud.putBadges(account, list, (cloudOk, cloudError) -> {
+            if (cloudOk) {
+                applyCloud(list, System.currentTimeMillis());
+            }
+            writeChannel(account, list, (ok, error) -> {
+                if (cloudOk) {
+                    done.run(true, null); // the channel may refuse a long list: the server has it anyway
+                } else {
+                    done.run(ok, ok ? null : (error != null ? error : cloudError));
+                }
+            });
+        });
+    }
+
+    private static void writeChannel(int account, Map<Long, Integer> list, Done done) {
         resolve(account, (chat, error) -> {
             if (chat == null) {
                 done.run(false, error);
