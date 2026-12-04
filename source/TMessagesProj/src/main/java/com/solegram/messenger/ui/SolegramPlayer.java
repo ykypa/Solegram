@@ -1031,6 +1031,9 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
 
     private class CoverView extends View {
         final ImageReceiver image = new ImageReceiver(this);
+        private android.graphics.drawable.Drawable noteIcon;
+        private LinearGradient recordLight;
+        private final android.graphics.Matrix recordLightMatrix = new android.graphics.Matrix();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
         private final RectF rect = new RectF();
@@ -1086,8 +1089,16 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 }
                 paint.setStyle(Paint.Style.FILL);
                 // the light on the record
-                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    new int[]{0x00FFFFFF, 0x1AFFFFFF, 0x00FFFFFF, 0x14FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+                if (recordLight == null) {
+                    // one shader over the unit square, placed by its matrix (the record turns every frame)
+                    recordLight = new LinearGradient(0, 0, 1, 1,
+                        new int[]{0x00FFFFFF, 0x1AFFFFFF, 0x00FFFFFF, 0x14FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
+                }
+                recordLightMatrix.reset();
+                recordLightMatrix.postScale(rect.width(), rect.height());
+                recordLightMatrix.postTranslate(rect.left, rect.top);
+                recordLight.setLocalMatrix(recordLightMatrix);
+                paint.setShader(recordLight);
                 canvas.drawCircle(cx, cy, size / 2f, paint);
                 paint.setShader(null);
                 canvas.save();
@@ -1110,8 +1121,12 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                         canvas.drawRoundRect(rect, dp(18), dp(18), paint);
                     }
                     paint.setShader(null);
-                    final android.graphics.drawable.Drawable note = getContext().getResources().getDrawable(R.drawable.files_music).mutate();
-                    note.setColorFilter(new android.graphics.PorterDuffColorFilter(0x99FFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+                    if (noteIcon == null) {
+                        // made once: the record turns every frame while playing
+                        noteIcon = getContext().getResources().getDrawable(R.drawable.files_music).mutate();
+                        noteIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(0x99FFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+                    }
+                    final android.graphics.drawable.Drawable note = noteIcon;
                     final int ns = (int) (size * 0.3f);
                     note.setBounds((int) (cx - ns / 2f), (int) (cy - ns / 2f), (int) (cx + ns / 2f), (int) (cy + ns / 2f));
                     note.draw(canvas);
@@ -1120,7 +1135,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 }
             }
             if (again) {
-                postInvalidateOnAnimation();
+                com.solegram.messenger.SolegramPower.nextFrame(this);
             } else {
                 last = 0;
             }

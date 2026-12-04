@@ -852,7 +852,7 @@ public class ProfileMusicView extends View {
 
         canvas.restore();
         if (card != null && card.playing()) {
-            postInvalidateOnAnimation(); // the card's wave sways
+            com.solegram.messenger.SolegramPower.nextFrame(this); // the card's wave sways (ambient grid)
         } else if (state != null && state.playing()) {
             postInvalidateDelayed(66); // the pill's bars and its progress move
         }

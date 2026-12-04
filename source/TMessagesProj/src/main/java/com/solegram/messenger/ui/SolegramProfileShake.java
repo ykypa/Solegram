@@ -638,6 +638,30 @@ public class SolegramProfileShake extends View implements SensorEventListener {
         readRotation();
     }
 
+    /** The app went to the background (the window stays attached): the sensor stops, and comes back with the window. */
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (sensors == null) {
+            return;
+        }
+        try {
+            if (visibility == VISIBLE) {
+                Sensor s = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
+                if (s == null) {
+                    s = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                }
+                if (s != null) {
+                    sensors.unregisterListener(this);
+                    sensors.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+                }
+            } else {
+                sensors.unregisterListener(this);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
     private void readRotation() {
         try {
             final WindowManager wm = (WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);

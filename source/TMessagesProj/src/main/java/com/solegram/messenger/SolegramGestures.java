@@ -77,12 +77,12 @@ public final class SolegramGestures implements SensorEventListener {
     public static void addShakeHandler(ShakeHandler h) {
         shakeHandlers.remove(h);
         shakeHandlers.add(h);
-        get().update(true);
+        get().update(inForeground);
     }
 
     public static void removeShakeHandler(ShakeHandler h) {
         if (shakeHandlers.remove(h)) {
-            get().update(true);
+            get().update(inForeground); // a screen closing in the background must not turn the sensors back on
         }
     }
 
@@ -227,16 +227,21 @@ public final class SolegramGestures implements SensorEventListener {
 
     /** The app came to the screen or the settings changed: listen if there is anything to do. */
     public static void onResume() {
+        inForeground = true;
         get().update(true);
     }
 
     public static void onPause() {
+        inForeground = false;
         get().update(false);
     }
 
+    /** Between onResume and onPause of the app's screen. */
+    private static boolean inForeground = true;
+
     public static void setTester(Tester t) {
         tester = t;
-        get().update(true);
+        get().update(inForeground);
     }
 
     private void update(boolean foreground) {
@@ -257,12 +262,14 @@ public final class SolegramGestures implements SensorEventListener {
             if (want && !registered) {
                 final Sensor accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
                 final Sensor gyro = wantGyro ? sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) : null;
+                // a shake (the profile's egg) is caught at 30 readings a second; the gestures' chops/twists want the game
+                // rate (50), but 30 still catches them while the phone saves battery
+                final int fast = wantGyro && !SolegramPower.saving() ? SensorManager.SENSOR_DELAY_GAME : 33_000 /* µs: 30 a second */;
                 if (accel != null) {
-                    // a shake (the profile's egg) is caught at 30 readings a second; the gestures' chops/twists need the game rate (50)
-                    sensors.registerListener(this, accel, wantGyro ? SensorManager.SENSOR_DELAY_GAME : 33_000 /* µs: 30 a second */);
+                    sensors.registerListener(this, accel, fast);
                 }
                 if (gyro != null) {
-                    sensors.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME);
+                    sensors.registerListener(this, gyro, fast);
                 }
                 registered = accel != null || gyro != null;
                 registeredGyro = wantGyro;

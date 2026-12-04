@@ -166,6 +166,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        sgUpdateSensors();
+        sgUpdateBeat();
+        if (visibility == VISIBLE) {
+            sgLastFrame = 0; // no jump after the time away
+            invalidate();
+        }
+    }
+
+    @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.starGiftsLoaded) {
             if (sgTestGiftsWanted()) {
@@ -609,7 +620,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     private void sgUpdateBeat() {
-        final boolean want = sgOrbit && sgMusicPlays != null && isAttachedToWindow() && !gifts.isEmpty();
+        // the music's spectrum is analysed only while the bubbles are on the screen (not with the app in the background)
+        final boolean want = sgOrbit && sgMusicPlays != null && isAttachedToWindow() && getWindowVisibility() == VISIBLE && !gifts.isEmpty();
         if (want != sgBeatAdded) {
             sgBeatAdded = want;
             if (want) {
@@ -660,7 +672,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     };
 
     private void sgUpdateSensors() {
-        final boolean want = sgOrbit && isAttachedToWindow() && !gifts.isEmpty() && !com.solegram.messenger.SolegramPower.saving();
+        // not while the app is in the background (the window stays attached then, the sensor would keep reading)
+        final boolean want = sgOrbit && isAttachedToWindow() && getWindowVisibility() == VISIBLE && !gifts.isEmpty() && !com.solegram.messenger.SolegramPower.saving();
         if (want == (sgSensors != null)) {
             return;
         }
@@ -978,10 +991,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         sgDraw(canvas, false, this);
         sgFront.invalidate();
         if (sgAlpha > 0.01f) {
-            if (com.solegram.messenger.SolegramPower.saving()) {
-                postInvalidateDelayed(66); // the bubbles drift on at ~15 frames a second while the phone saves battery
+            if (sgHeld != null) {
+                postInvalidateOnAnimation(); // a bubble under the finger follows it at the screen's own rate
             } else {
-                postInvalidateOnAnimation();
+                // drifting on their own: the shared ambient grid (60 a second, fewer on a weak phone / saving battery)
+                com.solegram.messenger.SolegramPower.nextFrame(this);
             }
         } else {
             sgLastFrame = 0;

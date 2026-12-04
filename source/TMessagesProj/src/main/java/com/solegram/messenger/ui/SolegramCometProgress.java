@@ -58,6 +58,9 @@ public class SolegramCometProgress extends View {
     private float tailAmount;
     private float press;
     private boolean dragging;
+    private LinearGradient fadeAheadShader, fillShader;
+    private int fillShaderColor;
+    private final android.graphics.Matrix shaderMatrix = new android.graphics.Matrix();
     private float dragProgress;
     private long lastFrame;
     // the wave: how much it sways (0 on pause) and where it is along the line
@@ -261,7 +264,7 @@ public class SolegramCometProgress extends View {
             }
             drawWave(canvas, pad, w, x, cy, dt);
             if (animating || waveAmount > 0) {
-                postInvalidateOnAnimation();
+                frame();
             } else {
                 lastFrame = 0;
             }
@@ -297,7 +300,15 @@ public class SolegramCometProgress extends View {
                 new float[]{0f, 0.5f, 1f});
             // the glow reaches the head and dies away just past it, softly
             final float a0 = x - dp(2), a1 = x + dp(18);
-            fadeAhead.setShader(new LinearGradient(a0, 0, a1, 0, new int[]{0xFF000000, 0x99000000, 0x33000000, 0x00000000}, new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            if (fadeAheadShader == null) {
+                // made once over 0..1 and moved/stretched by its matrix each frame (no new shader per frame)
+                fadeAheadShader = new LinearGradient(0, 0, 1, 0, new int[]{0xFF000000, 0x99000000, 0x33000000, 0x00000000}, new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP);
+            }
+            shaderMatrix.reset();
+            shaderMatrix.postScale(a1 - a0, 1);
+            shaderMatrix.postTranslate(a0, 0);
+            fadeAheadShader.setLocalMatrix(shaderMatrix);
+            fadeAhead.setShader(fadeAheadShader);
             canvas.drawRect(tip - L - spread, cy - top - spread, x + dp(24), cy + bottom + spread, fadeAhead);
             canvas.restoreToCount(layer);
         }
@@ -306,8 +317,16 @@ public class SolegramCometProgress extends View {
         if (x > pad) {
             fill.setStrokeWidth(line);
             if (style == STYLE_COMET) {
-                fill.setShader(new LinearGradient(pad, 0, x, 0, new int[]{glowColor, ColorUtils.blendARGB(glowColor, 0xFFFFFFFF, 0.5f), 0xFFFFFFFF},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                if (fillShader == null || fillShaderColor != glowColor) {
+                    fillShaderColor = glowColor;
+                    fillShader = new LinearGradient(0, 0, 1, 0, new int[]{glowColor, ColorUtils.blendARGB(glowColor, 0xFFFFFFFF, 0.5f), 0xFFFFFFFF},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+                }
+                shaderMatrix.reset();
+                shaderMatrix.postScale(Math.max(1f, x - pad), 1);
+                shaderMatrix.postTranslate(pad, 0);
+                fillShader.setLocalMatrix(shaderMatrix);
+                fill.setShader(fillShader);
             } else {
                 fill.setShader(null);
                 fill.setColor(color);
@@ -323,9 +342,18 @@ public class SolegramCometProgress extends View {
         }
 
         if (animating || playing && style == STYLE_COMET) {
-            postInvalidateOnAnimation();
+            frame();
         } else {
             lastFrame = 0;
+        }
+    }
+
+    /** The finger moves the head at the screen's own rate; on its own the line moves on the shared ambient grid. */
+    private void frame() {
+        if (dragging) {
+            postInvalidateOnAnimation();
+        } else {
+            com.solegram.messenger.SolegramPower.nextFrame(this);
         }
     }
 }

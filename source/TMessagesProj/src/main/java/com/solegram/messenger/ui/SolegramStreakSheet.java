@@ -250,7 +250,7 @@ public class SolegramStreakSheet extends BottomSheet {
             final float cx = getWidth() / 2f, baseY = getHeight() / 2f + size / 2f + dp(4);
             final float grow = 1f + 0.12f * spin;
             if (flame.draw(canvas, cx, baseY, size, color, days, SolegramStreak.atRisk(account, dialogId), grow)) {
-                postInvalidateOnAnimation();
+                com.solegram.messenger.SolegramPower.nextFrame(this);
             }
         }
     }

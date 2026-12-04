@@ -8,9 +8,14 @@ package com.solegram.messenger;
 import android.content.Context;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.view.View;
+
+import java.lang.ref.WeakReference;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.SharedConfig;
 
 /**
  * Whether the phone is saving battery: Android's Battery Saver is on, or Telegram's own power saving kicked in on a
@@ -48,4 +53,84 @@ public final class SolegramPower {
             return false;
         }
     }
+
+    // region ambient frames
+
+    /**
+     * Milliseconds between frames of a decoration that keeps moving on its own (a flame, a wave, drifting bubbles):
+     * 60 a second (a 90/120 Hz screen no longer redraws the whole window at its top rate for them), 30 on a weak
+     * phone, 20 while saving battery. Touch-driven motion is not meant for this: it keeps the screen's own rate.
+     */
+    public static float ambientInterval() {
+        if (saving()) {
+            return 1000f / 20f;
+        }
+        try {
+            if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW) {
+                return 1000f / 30f;
+            }
+        } catch (Throwable ignore) {
+        }
+        return 1000f / 60f;
+    }
+
+    /**
+     * Asks for the next frame of an ambient animation (call it where the view would call postInvalidateOnAnimation).
+     * Every such animation ticks on one shared grid, so several of them on a screen redraw in the same frames instead
+     * of each pulling the window through a redraw at its own moment. Nothing happens for a detached view.
+     */
+    public static void nextFrame(View view) {
+        if (view == null || !view.isAttachedToWindow()) {
+            return;
+        }
+        Object tag = view.getTag(TAG_AMBIENT);
+        Ambient a;
+        if (tag instanceof Ambient) {
+            a = (Ambient) tag;
+        } else {
+            a = new Ambient(view);
+            view.setTag(TAG_AMBIENT, a);
+        }
+        a.drawnSlot = slot(SystemClock.uptimeMillis(), ambientInterval());
+        if (!a.posted) {
+            a.posted = true;
+            view.postOnAnimation(a);
+        }
+    }
+
+    /** A resource id used only as a view tag key. */
+    private static final int TAG_AMBIENT = org.telegram.messenger.R.id.sg_ambient_frame;
+
+    private static long slot(long now, float interval) {
+        // half a screen frame of slack: a frame that comes a little early still counts as the next slot
+        final float half = 500f / Math.max(30f, AndroidUtilities.screenRefreshRate);
+        return (long) ((now + half) / interval);
+    }
+
+    private static final class Ambient implements Runnable {
+        final WeakReference<View> ref;
+        long drawnSlot;
+        boolean posted;
+
+        Ambient(View view) {
+            ref = new WeakReference<>(view);
+        }
+
+        @Override
+        public void run() {
+            posted = false;
+            final View view = ref.get();
+            if (view == null || !view.isAttachedToWindow()) {
+                return;
+            }
+            if (slot(SystemClock.uptimeMillis(), ambientInterval()) > drawnSlot) {
+                view.invalidate();
+            } else {
+                posted = true;
+                view.postOnAnimation(this); // wait for the grid's next tick (costs a vsync callback, not a redraw)
+            }
+        }
+    }
+
+    // endregion
 }

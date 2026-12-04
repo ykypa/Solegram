@@ -748,7 +748,7 @@ public class SolegramNowPlayingView extends View {
                 progressPaint.setStyle(wasStyle);
             }
             if (track.playing || waveMoving || sgWaveAmount > 0) {
-                postInvalidateOnAnimation();
+                com.solegram.messenger.SolegramPower.nextFrame(this);
             } else {
                 sgWaveLast = 0;
             }
@@ -890,7 +890,7 @@ public class SolegramNowPlayingView extends View {
         }
         selector.draw(canvas);
         if (animate) {
-            postInvalidateOnAnimation();
+            com.solegram.messenger.SolegramPower.nextFrame(this);
         }
     }
 

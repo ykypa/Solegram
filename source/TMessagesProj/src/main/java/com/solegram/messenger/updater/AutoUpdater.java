@@ -360,10 +360,17 @@ public final class AutoUpdater {
                 js.cancel(JOB_INSTALL);
                 return;
             }
+            final JobInfo oldCheck = pendingJob(js, JOB_CHECK);
+            if (oldCheck != null && !hasJob(JOB_CHECK) && Build.VERSION.SDK_INT >= 26 && !oldCheck.isRequireBatteryNotLow()) {
+                js.cancel(JOB_CHECK); // made by an older version: scheduled again below with the low-battery wait
+            }
             if (pendingJob(js, JOB_CHECK) == null && !hasJob(JOB_CHECK)) {
                 final JobInfo.Builder b = new JobInfo.Builder(JOB_CHECK, component())
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    b.setRequiresBatteryNotLow(true); // a background check waits while the battery is low
+                }
                 if (Build.VERSION.SDK_INT >= 24) {
                     b.setPeriodic(CHECK_INTERVAL, 60 * 60 * 1000L);
                 } else {
