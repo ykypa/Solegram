@@ -415,10 +415,12 @@ public final class SolegramCloud {
         }
         final long self = UserConfig.getInstance(account).getClientUserId();
         loginFailedAt[account] = 0;
+        botFallback[account] = true; // the person tapped: a refused site login may go through the bot
         // "\u0000" = send the current value even when it is empty (so a look switched off is deleted on the server too)
         prefs().edit().remove("sent_" + self).putString("sent_look_" + self, "\u0000").putString("sent_name_" + self, "\u0000")
             .putString("sent_style_" + self, "\u0000").putString("sent_card_" + self, "\u0000").apply();
         pushNow(account, err -> {
+            botFallback[account] = false; // only for this tap
             afterAutoPush(account, err);
             done.run(err);
         });
@@ -524,7 +526,7 @@ public final class SolegramCloud {
         }
         withToken(account, token -> {
             if (token == null) {
-                if (loggingIn[account] && attempt < 4) {
+                if (loggingIn[account] && attempt < 10) { // (a login through the bot takes up to ~25 s)
                     // another push is logging in right now: try again when it is done
                     AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 3000);
                 } else {
@@ -683,6 +685,8 @@ public final class SolegramCloud {
     }
 
     private static final boolean[] loggingIn = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+    /** Set by «sync now» (the person's own tap): a refused site login may go through the bot. */
+    private static final boolean[] botFallback = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
     private static final long[] loginFailedAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
 
     private static void withToken(int account, TokenCallback done) {
@@ -712,18 +716,189 @@ public final class SolegramCloud {
                     if (r instanceof TLRPC.TL_urlAuthResultAccepted) {
                         exchange(account, self, ((TLRPC.TL_urlAuthResultAccepted) r).url, done);
                     } else {
-                        loginFailed(account, "accept: " + (e != null ? e.text : String.valueOf(r)), done);
+                        loginFailed(account, "accept: " + (e != null ? e.text : r != null ? r.getClass().getSimpleName() : "null"), done);
                     }
                 }));
             } else {
                 // urlAuthResultDefault: the bot has no domain set (BotFather /setdomain) — the old marks keep working
-                loginFailed(account, "request: " + (error != null ? error.text : String.valueOf(response)), done);
+                loginFailed(account, "request: " + (error != null ? error.text : response != null ? response.getClass().getSimpleName() : "null"), done);
             }
         }));
     }
 
+    private static void botLoginFailed(int account, String why, TokenCallback done) {
+        FileLog.e("solegram cloud bot login: " + why);
+        prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), "bot: " + why).apply();
+        loggingIn[account] = false;
+        loginFailedAt[account] = System.currentTimeMillis();
+        done.run(null);
+    }
+
+    /**
+     * Login through @Solegram_bot (works without /setdomain): the server gives a one-time code, this account starts the
+     * bot with it (messages.startBot = "/start <code>"), Telegram tells the server who sent it (the bot's webhook), and the
+     * code is traded for a token. The bot's chat is deleted afterwards unless the user had it before.
+     * Only when the person taps «Solegram cloud» and the site login was refused (Telegram answers some accounts with
+     * urlAuthResultDefault): the bot's chat may flash for a moment, so it never runs by itself.
+     */
+    private static void botLogin(int account, long self, TokenCallback done) {
+        queue.postRunnable(() -> {
+            String nonce = null, bot = null;
+            try {
+                final String answer = http("POST", BASE + "/v1/auth/start", "{}", null);
+                if (answer != null) {
+                    final JSONObject o = new JSONObject(answer);
+                    nonce = o.optString("nonce", null);
+                    bot = o.optString("bot", "Solegram_bot");
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final String code = nonce, botName = bot;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (code == null || !code.matches("[0-9a-f]{32}") || botName == null || !botName.matches("[A-Za-z0-9_]{5,32}")) {
+                    botLoginFailed(account, "start", done);
+                    return;
+                }
+                final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+                final TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
+                resolve.username = botName;
+                ConnectionsManager.getInstance(account).sendRequest(resolve, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
+                    TLRPC.User botUser = null;
+                    if (r instanceof TLRPC.TL_contacts_resolvedPeer) {
+                        mc.putUsers(((TLRPC.TL_contacts_resolvedPeer) r).users, false);
+                        mc.putChats(((TLRPC.TL_contacts_resolvedPeer) r).chats, false);
+                        for (TLRPC.User u : ((TLRPC.TL_contacts_resolvedPeer) r).users) {
+                            if (u != null && u.bot && botName.equalsIgnoreCase(org.telegram.messenger.UserObject.getPublicUsername(u))) {
+                                botUser = u;
+                            }
+                        }
+                    }
+                    if (botUser == null) {
+                        botLoginFailed(account, "resolve " + (e != null ? e.text : ""), done);
+                        return;
+                    }
+                    final TLRPC.User b = botUser;
+                    // did the user have a chat with the bot already? Asked of the server (the loaded list may not hold
+                    // an old or archived chat); when it can't be told, the chat is kept (never delete a real chat)
+                    final TLRPC.TL_messages_getPeerDialogs peers = new TLRPC.TL_messages_getPeerDialogs();
+                    final TLRPC.TL_inputDialogPeer dp = new TLRPC.TL_inputDialogPeer();
+                    dp.peer = mc.getInputPeer(b.id);
+                    peers.peers.add(dp);
+                    ConnectionsManager.getInstance(account).sendRequest(peers, (pr, pe) -> AndroidUtilities.runOnUIThread(() -> {
+                        boolean had = true;
+                        if (pr instanceof TLRPC.TL_messages_peerDialogs) {
+                            had = false;
+                            for (TLRPC.Dialog d : ((TLRPC.TL_messages_peerDialogs) pr).dialogs) {
+                                if (d != null && d.top_message != 0) {
+                                    had = true;
+                                }
+                            }
+                        }
+                        startBotLogin(account, self, code, b, had || mc.dialogs_dict.get(b.id) != null, done);
+                    }));
+                }));
+            });
+        });
+    }
+
+    private static void startBotLogin(int account, long self, String code, TLRPC.User b, boolean hadChat, TokenCallback done) {
+        final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+        // the bot's chat never shows up in the lists while this runs (and goes away afterwards)
+        hideBotChat(account, b.id, true);
+        final TLRPC.TL_messages_startBot start = new TLRPC.TL_messages_startBot();
+        start.bot = mc.getInputUser(b);
+        start.peer = mc.getInputPeer(b.id);
+        start.random_id = Utilities.random.nextLong();
+        start.start_param = code;
+        ConnectionsManager.getInstance(account).sendRequest(start, (r2, e2) -> {
+            if (r2 instanceof TLRPC.Updates) {
+                mc.processUpdates((TLRPC.Updates) r2, false);
+            }
+            if (e2 != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    showBotChatLater(account, b.id, hadChat);
+                    botLoginFailed(account, "startBot " + e2.text, done);
+                });
+                return;
+            }
+            claim(account, self, code, b.id, hadChat, 0, done);
+        });
+    }
+
+    /** Asks the server whether the bot saw the code yet (up to ~20 s). */
+    private static void claim(int account, long self, String code, long botId, boolean hadChat, int attempt, TokenCallback done) {
+        queue.postRunnable(() -> {
+            String token = null;
+            boolean pending = false;
+            try {
+                final int[] status = new int[1];
+                final String answer = http("POST", BASE + "/v1/auth/claim", new JSONObject().put("nonce", code).toString(), null, status);
+                if (status[0] == 202) {
+                    pending = true;
+                } else if (answer != null) {
+                    final JSONObject o = new JSONObject(answer);
+                    if (String.valueOf(self).equals(o.optString("user_id"))) {
+                        token = o.optString("token", null);
+                    }
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+            final String result = token;
+            final boolean wait = pending && attempt < 14;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (wait) {
+                    AndroidUtilities.runOnUIThread(() -> claim(account, self, code, botId, hadChat, attempt + 1, done), 1500);
+                    return;
+                }
+                showBotChatLater(account, botId, hadChat);
+                if (result == null) {
+                    botLoginFailed(account, "claim", done);
+                    return;
+                }
+                loggingIn[account] = false;
+                loginFailedAt[account] = 0;
+                prefs().edit().putString("tok_" + self, result).remove("loginWhy_" + self).apply();
+                done.run(result);
+            });
+        }, attempt == 0 ? 1200 : 0);
+    }
+
+    /** The login through the bot is over: its chat is deleted (unless the user had it) and stops being hidden later. */
+    private static void showBotChatLater(int account, long botId, boolean hadChat) {
+        if (!hadChat) {
+            // the bot's chat existed only for this: it goes away
+            try {
+                org.telegram.messenger.MessagesController.getInstance(account).deleteDialog(botId, 0);
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+        }
+        // hidden a little longer: the deletion reaches the lists before the chat may show again
+        AndroidUtilities.runOnUIThread(() -> hideBotChat(account, botId, false), hadChat ? 1500 : 8000);
+    }
+
+    /** Hides / shows the bot's chat for the login and has the chat lists rebuilt with that. UI thread. */
+    private static void hideBotChat(int account, long botId, boolean hide) {
+        SolegramHiddenChats.hideForNow(account, botId, hide);
+        try {
+            final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+            mc.sortDialogs(null);
+            org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload);
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
+    }
+
     private static void loginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud login: " + why);
+        if (botFallback[account] && why != null && (why.startsWith("request") || why.startsWith("accept"))) {
+            // Telegram refused the site login for this account: the person asked to sync, so through the bot instead
+            botFallback[account] = false;
+            botLogin(account, UserConfig.getInstance(account).getClientUserId(), done);
+            return;
+        }
         prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), why.length() > 120 ? why.substring(0, 120) : why).apply();
         loggingIn[account] = false;
         loginFailedAt[account] = System.currentTimeMillis();

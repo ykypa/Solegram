@@ -1560,8 +1560,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             getString(com.solegram.messenger.SolegramNameEffect.nameOf(com.solegram.messenger.SolegramNameEffect.kindOf(nameEffect)))), TILE_PURPLE));
         items.add(UItem.asButtonCheck(ID_NAME_EMOJI_SHARE, getString(R.string.SG_NameEmojiShare), getString(R.string.SG_NameEmojiShareInfo)).setChecked(SolegramConfig.nameEmojiShare));
         items.add(UItem.asButtonCheck(ID_CARD_SHOW_OTHERS, getString(R.string.SG_CardShowOthers), getString(R.string.SG_CardShowOthersInfo)).setChecked(SolegramConfig.profileCards));
-        items.add(tile(UItem.asButton(ID_CLOUD, R.drawable.msg_retry, getString(R.string.SG_Cloud), cloudValue()), TILE_BLUE)
-            .setSolegramSubtitle(getString(R.string.SG_CloudSub)));
         items.add(UItem.asButtonCheck(ID_GIFTS_ORBIT, getString(R.string.SG_GiftsOrbit), getString(R.string.SG_GiftsOrbitInfo)).setChecked(SolegramConfig.profileGiftsOrbit));
         if (org.telegram.messenger.BuildConfig.SOLEGRAM_VERSION_NAME.contains("beta")) {
             // betas only: the developer checks how gifts look without having them
@@ -1571,6 +1569,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         }
         items.add(UItem.asButtonCheck(ID_ANIMATED_AVATARS, getString(R.string.SG_AnimatedAvatars), getString(R.string.SG_AnimatedAvatarsInfo)).setChecked(SolegramConfig.animatedAvatars));
         items.add(UItem.asShadow(getString(R.string.SG_PremiumLookInfo)));
+
+        // the cloud: its own card, with the small print about the hidden bot login under it
+        items.add(tile(UItem.asButton(ID_CLOUD, R.drawable.msg_retry, getString(R.string.SG_Cloud), cloudValue()), TILE_BLUE)
+            .setSolegramSubtitle(getString(R.string.SG_CloudSub)));
+        items.add(UItem.asShadow(getString(R.string.SG_CloudBotInfo)));
 
         items.add(UItem.asHeader(getString(R.string.SG_Profiles)));
         items.add(UItem.asButtonCheck(ID_SHOW_ID, getString(R.string.SG_ShowId), getString(R.string.SG_ShowIdInfo)).setChecked(SolegramConfig.showUserId));

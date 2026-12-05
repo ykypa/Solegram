@@ -62,16 +62,22 @@ public final class SolegramPower {
      * phone, 20 while saving battery. Touch-driven motion is not meant for this: it keeps the screen's own rate.
      */
     public static float ambientInterval() {
+        float target = 60f;
         if (saving()) {
-            return 1000f / 20f;
-        }
-        try {
-            if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW) {
-                return 1000f / 30f;
+            target = 20f;
+        } else {
+            try {
+                if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW) {
+                    target = 30f;
+                }
+            } catch (Throwable ignore) {
             }
-        } catch (Throwable ignore) {
         }
-        return 1000f / 60f;
+        // a whole number of screen frames, so the ticks are evenly spaced (60/s on 90 or 144 Hz alternated 1 and 2
+        // frames = judder): 60 Hz → every frame, 90 → every frame, 120 → every 2nd, 144 → every 2nd (72/s)
+        final float rate = Math.max(30f, AndroidUtilities.screenRefreshRate);
+        final int frames = Math.max(1, (int) Math.floor(rate / target + 0.01f));
+        return frames * 1000f / rate;
     }
 
     /**

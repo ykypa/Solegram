@@ -2695,5 +2695,6 @@
     <string name="SG_CloudErrorInfo">Не удалось отправить: %1$s</string>
     <string name="SG_CloudErrLogin">не удалось войти (%1$s)</string>
     <string name="SG_CloudErrNetwork">нет связи с сервером — попробуйте без VPN или через другую сеть</string>
+    <string name="SG_CloudBotInfo">Если обычный вход в облако не сработает, при нажатии приложение войдёт через бота @Solegram_bot. Это нормально: его чат скрыт и сразу удаляется, писать ему ничего не нужно.</string>
     <!-- SOLEGRAM END -->
 </resources>

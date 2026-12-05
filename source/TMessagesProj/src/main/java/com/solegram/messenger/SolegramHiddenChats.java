@@ -118,6 +118,60 @@ public final class SolegramHiddenChats {
      * over many dialogs and checked with {@link #contains}.
      */
     public static long[] idsFor(int account) {
+        final long[] saved = savedIdsFor(account);
+        final long[] extra = account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT ? transientIds[account] : null;
+        if (extra == null) {
+            return saved;
+        }
+        if (saved == null) {
+            return extra;
+        }
+        final long[] all = Arrays.copyOf(saved, saved.length + extra.length);
+        System.arraycopy(extra, 0, all, saved.length, extra.length);
+        Arrays.sort(all);
+        return all;
+    }
+
+    // chats hidden only for a moment by Solegram itself (the cloud login's bot chat): in no list, not saved, not on the
+    // hidden chats screen
+    private static final long[][] transientIds = new long[UserConfig.MAX_ACCOUNT_COUNT][];
+    @SuppressWarnings("unchecked")
+    private static final java.util.TreeMap<Long, Integer>[] transientCounts = new java.util.TreeMap[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /** Hides (or shows again) a chat for a moment, without saving it or listing it among the user's hidden chats. */
+    public static synchronized void hideForNow(int account, long dialogId, boolean hide) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || dialogId == 0) {
+            return;
+        }
+        // counted: a second login while the first one's "show again" is pending keeps the chat hidden
+        java.util.TreeMap<Long, Integer> counts = transientCounts[account];
+        if (counts == null) {
+            counts = transientCounts[account] = new java.util.TreeMap<>();
+        }
+        final Integer was = counts.get(dialogId);
+        if (hide) {
+            counts.put(dialogId, was == null ? 1 : was + 1);
+        } else if (was == null) {
+            return;
+        } else if (was <= 1) {
+            counts.remove(dialogId);
+        } else {
+            counts.put(dialogId, was - 1);
+        }
+        if (counts.isEmpty()) {
+            transientIds[account] = null;
+        } else {
+            final long[] now = new long[counts.size()];
+            int i = 0;
+            for (long id : counts.keySet()) {
+                now[i++] = id;
+            }
+            transientIds[account] = now; // a new array each time: readers on other threads see a whole one
+        }
+    }
+
+    /** The chats the user hid (saved), sorted, or null: the hidden chats screen lists these. */
+    public static long[] savedIdsFor(int account) {
         final State s = state();
         if (s.users.length == 0 || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
             return null;

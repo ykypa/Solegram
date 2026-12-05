@@ -186,7 +186,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
 
     private void load() {
         dialogs.clear();
-        final long[] ids = SolegramHiddenChats.idsFor(currentAccount);
+        final long[] ids = SolegramHiddenChats.savedIdsFor(currentAccount);
         if (ids == null) {
             return;
         }

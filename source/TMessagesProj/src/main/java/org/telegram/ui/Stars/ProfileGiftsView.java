@@ -974,8 +974,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         sgAlpha = (1.0f - expandProgress) * (1.0f - actionBarProgress) * closedAlpha;
         sgCollapse = collapseProgress;
 
-        final long now = android.os.SystemClock.uptimeMillis();
-        final float dt = sgLastFrame == 0 ? 1f / 60f : Math.min(1f / 12f, (now - sgLastFrame) / 1000f);
+        // the frame's own vsync time (not "when this draw ran"): even steps, no micro-jitter in the drift
+        final long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+        final float dt = sgLastFrame == 0 ? 1f / 60f : Math.min(1f / 12f, Math.max(0, now - sgLastFrame) / 1000f);
         // the shake egg: away (up and off) while the header lies fallen, down again when it comes back
         final boolean away = sgAwayWhile != null && sgAwayWhile.getAsBoolean();
         sgAway = away ? Math.min(1f, sgAway + dt / 1.1f) : Math.max(0f, sgAway - dt / 0.75f);
@@ -991,10 +992,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         sgDraw(canvas, false, this);
         sgFront.invalidate();
         if (sgAlpha > 0.01f) {
-            if (sgHeld != null) {
-                postInvalidateOnAnimation(); // a bubble under the finger follows it at the screen's own rate
+            // every motion of the bubbles (drift, hold, shrinking back, flying away) in one loop at one rate: the screen's
+            // own (a slower grid for the free ones made them choppier than a held one); battery saver: all on the grid
+            if (!com.solegram.messenger.SolegramPower.saving()) {
+                postInvalidateOnAnimation();
             } else {
-                // drifting on their own: the shared ambient grid (60 a second, fewer on a weak phone / saving battery)
                 com.solegram.messenger.SolegramPower.nextFrame(this);
             }
         } else {
