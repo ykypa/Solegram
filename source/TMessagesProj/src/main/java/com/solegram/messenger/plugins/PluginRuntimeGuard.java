@@ -77,7 +77,15 @@ public final class PluginRuntimeGuard {
         "TL_account_deleteAccount", "TL_account_setAccountTTL", "TL_account_sendChangePhoneCode", "TL_account_changePhone",
         "TL_account_resetWebAuthorization", "TL_account_resetWebAuthorizations",
         "TL_account_sendVerifyEmailCode", "TL_account_verifyEmail",
-        "TL_channels_editCreator"));
+        "TL_channels_editCreator",
+        // the TON wallet: its secret phrase and anything that moves money or replaces the wallet
+        "TL_wallet_exportSecretPhrase", "TL_wallet_fetchEncryptedSecretPhrasePart", "TL_wallet_replaceWallet",
+        "TL_wallet_disableBackup", "TL_wallet_enableBackup", "TL_wallet_sendTransfer"));
+
+    /** Spending stars, giving away / converting / selling gifts (newer TL classes not named TL_payments_*). */
+    private static final Set<String> PAYMENT_EXTRA = new HashSet<>(java.util.Arrays.asList(
+        "TL_stars_transferStarGift", "TL_stars_convertStarGift", "TL_stars_upgradeStarGift", "TL_stars_updateStarGiftPrice",
+        "TL_stars_craftStarGift", "TL_sendStarGiftOffer", "TL_resolveStarGiftOffer"));
 
     private static final ConcurrentHashMap<String, Set<String>> permissions = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Long> lastNotice = new ConcurrentHashMap<>();
@@ -257,6 +265,9 @@ public final class PluginRuntimeGuard {
 
     /** Paying, giving away gifts, changing who owns a chat: only when the user allowed plugins to. */
     static boolean isPayment(String name) {
+        if (PAYMENT_EXTRA.contains(name)) {
+            return true;
+        }
         if (!name.startsWith("TL_payments_")) {
             return false;
         }
@@ -269,7 +280,7 @@ public final class PluginRuntimeGuard {
         if (!(request instanceof TLObject)) {
             return false;
         }
-        final String name = request.getClass().getSimpleName();
+        final String name = PluginsController.tlName(request);
         return ACCOUNT_TAKEOVER.contains(name) || isPayment(name);
     }
 
@@ -285,7 +296,7 @@ public final class PluginRuntimeGuard {
         if (request == null || !PluginsController.isEngineAvailable()) {
             return false;
         }
-        final String name = request.getClass().getSimpleName();
+        final String name = PluginsController.tlName(request);
         if (!blockedKind(name)) {
             return false;
         }
@@ -305,10 +316,10 @@ public final class PluginRuntimeGuard {
         if (replacement == null || original == null || replacement.getClass() == original.getClass()) {
             return false;
         }
-        if (!(replacement instanceof TLObject) || !blockedKind(replacement.getClass().getSimpleName())) {
+        if (!(replacement instanceof TLObject) || !blockedKind(PluginsController.tlName(replacement))) {
             return false;
         }
-        onBlocked(pluginId, "account", replacement.getClass().getSimpleName());
+        onBlocked(pluginId, "account", PluginsController.tlName(replacement));
         return true;
     }
 

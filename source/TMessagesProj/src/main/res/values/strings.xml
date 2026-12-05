@@ -14559,5 +14559,7 @@
     <string name="SG_CloudErrLogin">could not log in (%1$s)</string>
     <string name="SG_CloudErrNetwork">no connection to the server — try without VPN or with another network</string>
     <string name="SG_CloudBotInfo">If the usual login to the cloud fails, tapping the row logs in through the @Solegram_bot bot instead. This is normal: its chat stays hidden and is deleted right away, you don\'t need to write to it.</string>
+    <string name="SG_OwnAvatarShape">My avatar shape</string>
+    <string name="SG_OwnAvatarShapeInfo">Everyone with Solegram sees your avatar in this shape, even if they picked another shape for all avatars in their settings.</string>
     <!-- SOLEGRAM END -->
 </resources>

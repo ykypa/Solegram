@@ -166,6 +166,7 @@ public final class SolegramThemeShare {
             try (FileOutputStream out = new FileOutputStream(file)) {
                 out.write(exportJson(name).getBytes(StandardCharsets.UTF_8));
             }
+            SolegramOwnFiles.allow(file); // only files the app made itself may be sent from its folder
             return file;
         } catch (Throwable e) {
             FileLog.e(e);

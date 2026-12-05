@@ -2696,5 +2696,7 @@
     <string name="SG_CloudErrLogin">не удалось войти (%1$s)</string>
     <string name="SG_CloudErrNetwork">нет связи с сервером — попробуйте без VPN или через другую сеть</string>
     <string name="SG_CloudBotInfo">Если обычный вход в облако не сработает, при нажатии приложение войдёт через бота @Solegram_bot. Это нормально: его чат скрыт и сразу удаляется, писать ему ничего не нужно.</string>
+    <string name="SG_OwnAvatarShape">Форма моей аватарки</string>
+    <string name="SG_OwnAvatarShapeInfo">Все пользователи Solegram увидят вашу аватарку в этой форме — даже если у себя в настройках они выбрали другую форму для всех аватарок.</string>
     <!-- SOLEGRAM END -->
 </resources>

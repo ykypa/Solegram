@@ -501,6 +501,7 @@ public final class SolegramChatExport {
                     doc.delete();
                 }
                 deleteAll(new File(dir, "work"));
+                com.solegram.messenger.SolegramOwnFiles.allow(out); // only files the app made itself may be sent from its folder
                 finish(out);
             } catch (Throwable e) {
                 FileLog.e(e);

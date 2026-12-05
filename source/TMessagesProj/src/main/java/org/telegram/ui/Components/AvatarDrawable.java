@@ -68,6 +68,8 @@ public class AvatarDrawable extends Drawable {
     public int solegramShape;
     /** Solegram: the avatar shape its ImageReceiver asks for (a receiver hands it a radius, which otherwise means "no shape"). */
     public int solegramForcedForm = -1;
+    /** Solegram: the user this placeholder is for (0: a chat, or not known) — their own avatar shape wins. */
+    public long solegramUserId;
 
     private int gradientTop, gradientBottom;
     private int gradientColor1, gradientColor2;
@@ -228,6 +230,7 @@ public class AvatarDrawable extends Drawable {
         if (user != null) {
             setInfo(user.id, user.first_name, user.last_name, null, user != null && user.color != null ? UserObject.getColorId(user) : null, UserObject.getPeerColorForAvatar(currentAccount, user));
             drawDeleted = UserObject.isDeleted(user);
+            solegramUserId = user.id; // Solegram: whose placeholder this is (their own avatar shape, if they chose one)
         }
     }
 
@@ -463,6 +466,7 @@ public class AvatarDrawable extends Drawable {
 
     public void setInfo(long id, String firstName, String lastName, String custom, Integer customColor, MessagesController.PeerColor profileColor, boolean advancedGradient) {
         invalidateTextLayout = true;
+        solegramUserId = 0; // set again by setInfo(account, user) right after, for users only
         if (advancedGradient) {
             hasGradient = false;
             hasAdvancedGradient = true;
@@ -665,7 +669,7 @@ public class AvatarDrawable extends Drawable {
             // Solegram: avatar corners apply to letter placeholders too.
             final int solegramPercent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
             final int solegramForm = solegramForcedForm >= 0 ? solegramForcedForm
-                : roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+                : roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forPeer(solegramShape, solegramUserId);
             if (solegramForm >= 0) {
                 // Solegram: the chosen avatar shape
                 if (solegramFormPath == null) {

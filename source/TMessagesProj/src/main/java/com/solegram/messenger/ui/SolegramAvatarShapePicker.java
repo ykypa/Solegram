@@ -44,8 +44,16 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
     private final Listener listener;
     private final int[] shapes;
 
+    /** true: the shape of the OWN avatar that everyone sees (profile); false: the app's shape for all avatars. */
+    private final boolean own;
+
     public SolegramAvatarShapePicker(Context context, int account, Listener listener) {
+        this(context, account, false, listener);
+    }
+
+    public SolegramAvatarShapePicker(Context context, int account, boolean own, Listener listener) {
         super(context);
+        this.own = own;
         this.listener = listener;
         final int[] choices = SolegramStickerShapes.avatarChoices();
         shapes = new int[choices.length + 1];
@@ -69,10 +77,14 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
         super.onLayout(changed, l, t, r, b);
         if (!row.scrolledToChoice && getWidth() > 0) {
             row.scrolledToChoice = true;
-            final int index = indexOf(SolegramConfig.avatarShape);
+            final int index = indexOf(current());
             final int x = getPaddingLeft() + index * dp(CELL_DP) + dp(CELL_DP) / 2 - getWidth() / 2;
             scrollTo(Math.max(0, x), 0);
         }
+    }
+
+    private int current() {
+        return own ? SolegramConfig.ownAvatarShape : SolegramConfig.avatarShape;
     }
 
     private int indexOf(int shape) {
@@ -108,7 +120,7 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
             ring.setStrokeWidth(dp(2.2f));
             ring.setStrokeJoin(Paint.Join.ROUND);
             grow = new float[shapes.length];
-            selected = indexOf(SolegramConfig.avatarShape);
+            selected = indexOf(current());
             grow[selected] = 1f;
             final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
             placeholder.setInfo(account, user);

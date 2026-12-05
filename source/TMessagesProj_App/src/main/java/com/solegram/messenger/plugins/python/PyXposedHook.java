@@ -40,8 +40,24 @@ public final class PyXposedHook extends XC_MethodHook {
         return pluginId;
     }
 
+    /**
+     * Whether this hook may run for the method it fired on: the check made when a hook is set up (base_plugin) lives
+     * in Python, where a plugin could skip it by reaching the raw bridge; here, in Java, it can't be skipped.
+     */
+    static boolean allowed(String pluginId, java.lang.reflect.Member member, boolean replacement) {
+        final String reason = com.solegram.messenger.plugins.PluginRuntimeGuard.protectedHook(member, replacement);
+        if (reason == null) {
+            return true;
+        }
+        com.solegram.messenger.plugins.PluginRuntimeGuard.onBlockedHook(reason);
+        return false;
+    }
+
     @Override
     protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+        if (!allowed(pluginId, param.method, false)) {
+            return;
+        }
         try {
             target.callAttr("_sg_before", param);
         } catch (Throwable e) {
@@ -53,6 +69,9 @@ public final class PyXposedHook extends XC_MethodHook {
 
     @Override
     protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+        if (!allowed(pluginId, param.method, false)) {
+            return;
+        }
         try {
             target.callAttr("_sg_after", param);
         } catch (Throwable e) {
@@ -78,6 +97,14 @@ public final class PyXposedHook extends XC_MethodHook {
 
         @Override
         protected Object replaceHookedMethod(MethodHookParam param) throws Throwable {
+            if (!allowed(pluginId, param.method, true)) {
+                // a protected method keeps its own code
+                try {
+                    return de.robv.android.xposed.XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+                } catch (java.lang.reflect.InvocationTargetException ite) {
+                    throw ite.getCause() != null ? ite.getCause() : ite;
+                }
+            }
             Object result;
             try {
                 PyObject r = target.callAttr("_sg_replace", param);

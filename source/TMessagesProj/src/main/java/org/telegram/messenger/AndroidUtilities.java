@@ -1974,7 +1974,7 @@ public class AndroidUtilities {
         if (pathString.toLowerCase().endsWith(".png")) {
             try {
                 final String shots = new File(ApplicationLoader.applicationContext.getCacheDir(), "sg_shots").getCanonicalPath() + "/";
-                if (pathString.startsWith(shots) && pathString.indexOf('/', shots.length()) < 0) {
+                if (pathString.startsWith(shots) && pathString.indexOf('/', shots.length()) < 0 && com.solegram.messenger.SolegramOwnFiles.isAllowed(pathString)) {
                     return false;
                 }
             } catch (Exception ignore) {
@@ -1985,7 +1985,7 @@ public class AndroidUtilities {
         if (lowerPath.endsWith(".html") || lowerPath.endsWith(".txt") || lowerPath.endsWith(".json") || lowerPath.endsWith(".zip")) {
             try {
                 final String exports = new File(ApplicationLoader.applicationContext.getCacheDir(), "sg_exports").getCanonicalPath() + "/";
-                if (pathString.startsWith(exports) && pathString.indexOf('/', exports.length()) < 0) {
+                if (pathString.startsWith(exports) && pathString.indexOf('/', exports.length()) < 0 && com.solegram.messenger.SolegramOwnFiles.isAllowed(pathString)) {
                     return false;
                 }
             } catch (Exception ignore) {
@@ -1995,7 +1995,7 @@ public class AndroidUtilities {
         if (pathString.toLowerCase().endsWith(com.solegram.messenger.SolegramThemeShare.EXTENSION)) {
             try {
                 final String themes = new File(ApplicationLoader.applicationContext.getCacheDir(), "sg_themes").getCanonicalPath() + "/";
-                if (pathString.startsWith(themes) && pathString.indexOf('/', themes.length()) < 0) {
+                if (pathString.startsWith(themes) && pathString.indexOf('/', themes.length()) < 0 && com.solegram.messenger.SolegramOwnFiles.isAllowed(pathString)) {
                     return false;
                 }
             } catch (Exception ignore) {

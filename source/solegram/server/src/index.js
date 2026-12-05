@@ -15,7 +15,9 @@
  *   DELETE /v1/profile       (Bearer token)                                        -> {ok}
  *   GET  /v1/badges                                                                -> {v, list: [[id, role], ...]}
  *   PUT  /v1/badges          (Bearer token of an admin) {list: [[id, role], ...]}  -> {ok, v}
+ *   DELETE /v1/session       (Bearer token)                                        -> {ok}  (logs out every session)
  *   GET  /login              the bot's login page (Telegram appends the signed fields; the app reads them itself)
+ *   POST /v1/auth/start | /v1/auth/claim, POST /tg/webhook: login through the bot (see below)
  */
 
 const LOGIN_PATH = "/login";
@@ -30,6 +32,7 @@ const WRITE_GAP_MS = 2000;               // one profile write per user every 2 s
 const BADGE_ROLES = new Set([1, 2, 3, 4]);
 const BADGES_MAX = 2000;
 const ID_RE = /^-?\d{1,20}$/;
+const SESSIONS_MAX = 5;                  // per user (each phone keeps one)
 
 export default {
   async fetch(request, env) {
@@ -69,6 +72,9 @@ async function route(request, env) {
   }
   if (path === "/v1/profile" && method === "DELETE") {
     return deleteProfile(request, env);
+  }
+  if (path === "/v1/session" && method === "DELETE") {
+    return deleteSessions(request, env);
   }
   if (path === "/v1/badges" && method === "GET") {
     return getBadges(env);
@@ -116,26 +122,56 @@ async function auth(request, env) {
   }
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND created < ?").bind(id, now - TOKEN_DAYS * 86400),
-    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, id, now),
-  ]);
+  await newSession(env, tokenHash, id, now);
   return json({token, user_id: id});
 }
 
-// Login through the bot (works without BotFather /setdomain): nonce → the app starts the bot with it → webhook → claim.
+/** A new session; old and surplus ones of that user go (a replayed login can't pile up rows). */
+async function newSession(env, tokenHash, userId, now) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND created < ?").bind(userId, now - TOKEN_DAYS * 86400),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, userId, now),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created DESC, rowid DESC LIMIT ?)")
+      .bind(userId, userId, SESSIONS_MAX),
+  ]);
+}
+
+// Login through the bot (when Telegram refuses the site login for an account):
+//   1. the app: POST /v1/auth/start -> nonce; it starts @Solegram_bot with it (messages.startBot, "/start <nonce>");
+//   2. Telegram -> webhook: the nonce is bound to the SENDER, and the bot answers the sender, in their own private chat,
+//      with a one-time code (only that account's app can read it);
+//   3. the app reads the code in the bot's chat and claims {nonce, code} -> token.
+// Holding a nonce is not enough: someone who makes another person tap t.me/<bot>?start=<their nonce> never sees the
+// code (it goes to that person's chat), so they can't claim the token.
 
 const NONCE_RE = /^[0-9a-f]{32}$/;
+const CODE_RE = /^[A-Z2-9]{10}$/;
 const NONCE_TTL = 10 * 60;
+const CLAIM_TRIES = 5;
+const STARTS_PER_MINUTE = 60;      // all users together: plenty for a fallback, bounds the writes an attacker can cause
 
 async function authStart(env) {
-  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
   const now = Math.floor(Date.now() / 1000);
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM bot_logins WHERE created >= ?").bind(now - 60).first();
+  if (recent && recent.n >= STARTS_PER_MINUTE) {
+    return json({error: "too_often"}, 429);
+  }
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM nonces WHERE created < ?").bind(now - NONCE_TTL),
-    env.DB.prepare("INSERT INTO nonces (nonce, user_id, created) VALUES (?, NULL, ?)").bind(nonce, now),
+    env.DB.prepare("DELETE FROM bot_logins WHERE created < ?").bind(now - NONCE_TTL),
+    env.DB.prepare("INSERT INTO bot_logins (nonce, user_id, code_hash, tries, created) VALUES (?, NULL, NULL, 0, ?)").bind(nonce, now),
   ]);
-  return json({nonce, bot: env.BOT_USERNAME || "Solegram_bot"});
+  return json({nonce, bot: env.BOT_USERNAME || "Solegram_bot", code: true});
+}
+
+function newCode() {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 letters, no 0/O/1/I
+  const b = crypto.getRandomValues(new Uint8Array(10));
+  let s = "";
+  for (const x of b) {
+    s += abc[x & 31];
+  }
+  return s;
 }
 
 async function webhook(request, env) {
@@ -144,14 +180,25 @@ async function webhook(request, env) {
     return new Response("forbidden", {status: 403});
   }
   const update = await readJson(request);
-  const msg = update && (update.message || update.edited_message);
+  const msg = update && update.message;
   const text = msg && typeof msg.text === "string" ? msg.text.trim() : "";
   const from = msg && msg.from;
   const m = /^\/start(?:@\w+)?\s+([0-9a-f]{32})$/.exec(text);
-  if (m && from && !from.is_bot && Number.isSafeInteger(from.id) && msg.chat && msg.chat.type === "private") {
+  if (m && from && !from.is_bot && Number.isSafeInteger(from.id) && msg.chat && msg.chat.type === "private" && msg.chat.id === from.id) {
     const now = Math.floor(Date.now() / 1000);
-    await env.DB.prepare("UPDATE nonces SET user_id = ? WHERE nonce = ? AND user_id IS NULL AND created >= ?")
-      .bind(String(from.id), m[1], now - NONCE_TTL).run();
+    const code = newCode();
+    const codeHash = await sha256(code);
+    const res = await env.DB.prepare("UPDATE bot_logins SET user_id = ?, code_hash = ? WHERE nonce = ? AND user_id IS NULL AND created >= ?")
+      .bind(String(from.id), codeHash, m[1], now - NONCE_TTL).run();
+    if (res && res.meta && res.meta.changes > 0) {
+      // the answer goes back in the webhook's response (no outgoing call): to the sender's own chat, silently
+      return new Response(JSON.stringify({
+        method: "sendMessage",
+        chat_id: from.id,
+        text: "Solegram code: " + code + "\n\nКод входа в облако Solegram. Приложение прочитает его само — никому его не пересылайте.",
+        disable_notification: true,
+      }), {headers: {"content-type": "application/json"}});
+    }
   }
   return new Response("ok");
 }
@@ -162,20 +209,48 @@ async function authClaim(request, env) {
     return json({error: "bad_request"}, 400);
   }
   const now = Math.floor(Date.now() / 1000);
-  const row = await env.DB.prepare("SELECT user_id, created FROM nonces WHERE nonce = ?").bind(body.nonce).first();
+  const row = await env.DB.prepare("SELECT user_id, code_hash, tries, created FROM bot_logins WHERE nonce = ?").bind(body.nonce).first();
   if (!row || now - row.created > NONCE_TTL) {
     return json({error: "unknown_nonce"}, 404);
   }
   if (!row.user_id) {
     return json({pending: true}, 202);
   }
+  if (typeof body.code !== "string") {
+    return json({code_needed: true}, 202); // bound: the app reads the code in the bot's chat and claims again
+  }
+  const code = body.code.trim().toUpperCase();
+  if (!CODE_RE.test(code) || !sameString(await sha256(code), row.code_hash || "")) {
+    // a few tries per nonce, then it is gone
+    if (row.tries + 1 >= CLAIM_TRIES) {
+      await env.DB.prepare("DELETE FROM bot_logins WHERE nonce = ?").bind(body.nonce).run();
+    } else {
+      await env.DB.prepare("UPDATE bot_logins SET tries = tries + 1 WHERE nonce = ?").bind(body.nonce).run();
+    }
+    return json({error: "bad_code"}, 403);
+  }
+  // used once: only the request that deletes the row gets the token (two parallel claims can't both win)
+  const taken = await env.DB.prepare("DELETE FROM bot_logins WHERE nonce = ? AND code_hash = ? RETURNING user_id")
+    .bind(body.nonce, row.code_hash).first();
+  if (!taken || !taken.user_id) {
+    return json({error: "unknown_nonce"}, 404);
+  }
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const tokenHash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM nonces WHERE nonce = ?").bind(body.nonce),
-    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created) VALUES (?, ?, ?)").bind(tokenHash, row.user_id, now),
-  ]);
-  return json({token, user_id: row.user_id});
+  await newSession(env, await sha256(token), taken.user_id, now);
+  return json({token, user_id: taken.user_id});
+}
+
+async function sha256(text) {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+async function deleteSessions(request, env) {
+  const user = await userOf(request, env);
+  if (!user) {
+    return json({error: "unauthorized"}, 401);
+  }
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user).run();
+  return json({ok: true});
 }
 
 /** The user id behind the request's Bearer token, or null. */
@@ -213,7 +288,7 @@ async function getProfiles(url, env) {
   for (const row of rows.results || []) {
     try {
       const data = JSON.parse(row.data);
-      data.u = row.updated;
+      data.u = Math.floor(row.updated / 3600000) * 3600000; // to the hour: not a "last active" clock
       profiles[row.user_id] = data;
     } catch (e) {
       // a broken row is skipped
@@ -249,10 +324,14 @@ async function putProfile(request, env) {
     changes[f] = v;
   }
   const now = Date.now();
-  const last = await env.DB.prepare("SELECT data, updated FROM profiles WHERE user_id = ?").bind(user).first();
-  if (last && now - last.updated < WRITE_GAP_MS) {
+  // one write per user every WRITE_GAP_MS, kept apart from the profile row (deleting the profile doesn't reset it)
+  // and taken in one statement (parallel requests can't both pass)
+  const gap = await env.DB.prepare("INSERT INTO writes (user_id, at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET at = excluded.at WHERE writes.at <= ?")
+    .bind(user, now, now - WRITE_GAP_MS).run();
+  if (!gap || !gap.meta || gap.meta.changes === 0) {
     return json({error: "too_often"}, 429);
   }
+  const last = await env.DB.prepare("SELECT data, updated FROM profiles WHERE user_id = ?").bind(user).first();
   let data = {};
   if (last) {
     try {
@@ -343,9 +422,31 @@ async function readJson(request) {
   if (len > BODY_MAX) {
     return null;
   }
-  const text = await request.text();
-  if (text.length > BODY_MAX) {
-    return null;
+  // read with a byte count: a chunked body without content-length is cut off at BODY_MAX, not read whole first
+  let text = "";
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) {
+        break;
+      }
+      size += value.byteLength;
+      if (size > BODY_MAX) {
+        try { await reader.cancel(); } catch (e) { /* gone */ }
+        return null;
+      }
+      chunks.push(value);
+    }
+    const all = new Uint8Array(size);
+    let off = 0;
+    for (const c of chunks) {
+      all.set(c, off);
+      off += c.byteLength;
+    }
+    text = new TextDecoder().decode(all);
   }
   try {
     return JSON.parse(text);

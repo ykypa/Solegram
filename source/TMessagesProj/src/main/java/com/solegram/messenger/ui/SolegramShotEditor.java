@@ -873,6 +873,7 @@ public class SolegramShotEditor {
                 b.compress(Bitmap.CompressFormat.PNG, 100, out);
             }
             b.recycle();
+            com.solegram.messenger.SolegramOwnFiles.allow(file); // only files the app made itself may be sent from its folder
             return file;
         } catch (Throwable e) {
             FileLog.e(e);

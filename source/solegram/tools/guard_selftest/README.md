@@ -13,3 +13,5 @@ Expected: every `attacks/[0-9]*` prints `BLOCKED ...`; every `attacks/9*` (benig
 A `LEAK` line is a hole. Not a device test — it exercises the Python layer (audit hook, path
 checks, jclass/import name checks, thread attribution, guard-control protection), not Chaquopy's
 own class resolution.
+
+`attacks/64_*` runs its callback with no plugin frame on the stack (as Java would): `python3 -I harness_cb.py attacks/64_partial_callback.py`.

@@ -228,6 +228,11 @@ public final class SolegramHiddenChats {
 
     /** "No notifications": a new message of this chat makes no sound and shows nothing. */
     public static boolean silences(int account, long dialogId) {
+        // a chat Solegram hides for a moment itself (the cloud login's bot chat) never notifies
+        final long[] extra = account >= 0 && account < UserConfig.MAX_ACCOUNT_COUNT ? transientIds[account] : null;
+        if (contains(extra, dialogId)) {
+            return true;
+        }
         return state().notify == NOTIFY_OFF && isHidden(account, dialogId);
     }
 

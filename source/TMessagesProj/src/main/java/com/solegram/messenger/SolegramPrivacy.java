@@ -109,6 +109,16 @@ public final class SolegramPrivacy {
 
     // region Files
 
+    private static boolean internalByFd(File src) {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(src, "r")) {
+            final java.lang.reflect.Method getInt = java.io.FileDescriptor.class.getDeclaredMethod("getInt$");
+            final int fd = (Integer) getInt.invoke(f.getFD());
+            return org.telegram.messenger.AndroidUtilities.isInternalUri(fd);
+        } catch (Throwable e) {
+            return true; // can't tell: no copy (the original path then meets the upload's own check)
+        }
+    }
+
     /**
      * A copy of a photo or video without its metadata, under the same file name (it is the name the recipient sees),
      * or null to send the file as it is (the switch is off, not a photo or video, or the copy failed). Background thread.
@@ -125,6 +135,11 @@ public final class SolegramPrivacy {
             final File root = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "sg_clean");
             if (src.getAbsolutePath().startsWith(root.getAbsolutePath())) {
                 return null; // already a cleaned copy
+            }
+            // the app's own files never go through the copy (the upload checks the file it opens; a copy would hide
+            // where the bytes came from): by path, and by what the open file really is (a link swapped in)
+            if (org.telegram.messenger.AndroidUtilities.isInternalUri(android.net.Uri.fromFile(src)) || internalByFd(src)) {
+                return null;
             }
             final File dir = new File(root, Utilities.MD5(src.getAbsolutePath() + "_" + src.length() + "_" + src.lastModified()));
             final File dst = new File(dir, src.getName());

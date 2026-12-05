@@ -30,3 +30,19 @@ CREATE TABLE IF NOT EXISTS nonces (
   user_id TEXT,                     -- set by the bot's webhook
   created INTEGER NOT NULL          -- unix seconds
 );
+
+-- Login through the bot (replaces `nonces`): the webhook binds the nonce to the sender and sends them a one-time code;
+-- the claim needs the nonce AND that code (so a nonce someone else made you start can't be claimed by them).
+CREATE TABLE IF NOT EXISTS bot_logins (
+  nonce TEXT PRIMARY KEY,
+  user_id TEXT,                     -- set by the bot's webhook
+  code_hash TEXT,                   -- SHA-256 of the code the bot sent to user_id
+  tries INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL          -- unix seconds
+);
+
+-- The last profile write per user (the write gap; kept apart from the profile row).
+CREATE TABLE IF NOT EXISTS writes (
+  user_id TEXT PRIMARY KEY,
+  at INTEGER NOT NULL               -- unix milliseconds
+);

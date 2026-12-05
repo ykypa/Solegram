@@ -87,6 +87,14 @@ public final class Solegram {
             for (String dir : new String[]{"sg_exports", "sg_shots", "sg_clean", "sg_themes"}) {
                 deleteOlder(new java.io.File(cache, dir), before, 0);
             }
+            // the metadata-free copies live in Telegram's media cache (usually the external app cache), not in cache/
+            try {
+                final java.io.File media = org.telegram.messenger.FileLoader.getDirectory(org.telegram.messenger.FileLoader.MEDIA_DIR_CACHE);
+                if (media != null) {
+                    deleteOlder(new java.io.File(media, "sg_clean"), before, 0);
+                }
+            } catch (Throwable ignore) {
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }

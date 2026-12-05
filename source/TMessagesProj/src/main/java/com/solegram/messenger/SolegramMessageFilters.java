@@ -317,7 +317,10 @@ public final class SolegramMessageFilters {
 
     /** Whether filters work in this chat at all (they are off in your Saved Messages and in excluded chats). */
     public static boolean appliesIn(int account, long dialogId) {
-        return isActive() && !excluded.contains(dialogId) && dialogId != org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        // never in Telegram's own service chat (777000: login codes and new-login alerts) — an imported rule pack
+        // must not be able to hide those
+        return isActive() && !excluded.contains(dialogId) && dialogId != 777000L
+            && dialogId != org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
     }
 
     private static boolean filterable(MessageObject m) {

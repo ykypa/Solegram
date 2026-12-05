@@ -520,8 +520,34 @@ public class PluginsController {
         });
     }
 
+    /**
+     * Installing, deleting, enabling plugins or changing the protection: only the user (the app's own screens), never a
+     * plugin. The Python guard keeps plugins away from these methods too, but a plugin that reached the real class
+     * (an SDK module's reference, reflection) would get here; this check is in Java, on the calling thread's frames.
+     * Developer mode (the user turned it on for the dev server) is the one exception.
+     */
+    private static boolean refusedForPlugin(String what) {
+        if (SolegramConfig.pluginsDevMode) {
+            return false;
+        }
+        final String plugin;
+        try {
+            plugin = PluginRuntimeGuard.callingPlugin();
+        } catch (Throwable e) {
+            return false;
+        }
+        if (plugin == null) {
+            return false;
+        }
+        PluginRuntimeGuard.onBlockedHook("PluginsController." + what);
+        return true;
+    }
+
     /** "Block dangerous plugins" changed: running plugins that are now refused are stopped and turned off. */
     public void applySecurityPolicy() {
+        if (refusedForPlugin("applySecurityPolicy")) {
+            return;
+        }
         pluginsQueue.postRunnable(() -> {
             for (PluginMeta meta : getPlugins()) {
                 meta.blocked = PluginGuard.blockReason(meta.report);
@@ -543,6 +569,9 @@ public class PluginsController {
 
     /** "Check again": analyzes the file anew and downloads the blocklist now. Callback on the UI thread. */
     public void rescan(String id, RescanCallback callback) {
+        if (refusedForPlugin("rescan")) {
+            return;
+        }
         PluginMeta meta = plugins.get(id);
         if (meta == null) {
             return;
@@ -585,6 +614,9 @@ public class PluginsController {
     }
 
     public void setEnabled(String id, boolean enabled) {
+        if (refusedForPlugin("setEnabled")) {
+            return;
+        }
         PluginMeta meta = plugins.get(id);
         if (meta == null) {
             return;
@@ -610,6 +642,9 @@ public class PluginsController {
     }
 
     public void reloadPlugin(String id) {
+        if (refusedForPlugin("reloadPlugin")) {
+            return;
+        }
         PluginMeta meta = plugins.get(id);
         if (meta == null) {
             return;
@@ -681,6 +716,10 @@ public class PluginsController {
      *                 later does not ask again
      */
     public void install(File source, boolean reviewed, InstallCallback callback) {
+        if (refusedForPlugin("install")) {
+            AndroidUtilities.runOnUIThread(() -> callback.onResult(null, "refused"));
+            return;
+        }
         pluginsQueue.postRunnable(() -> {
             String error = null;
             PluginMeta meta = null;
@@ -731,6 +770,9 @@ public class PluginsController {
     }
 
     public void delete(String id, Runnable done) {
+        if (refusedForPlugin("delete")) {
+            return;
+        }
         PluginMeta meta = plugins.get(id);
         if (meta == null) {
             return;

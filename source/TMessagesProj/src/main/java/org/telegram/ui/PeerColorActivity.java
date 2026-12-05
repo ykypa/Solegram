@@ -235,6 +235,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         // Solegram on the Name tab: the emoji next to the name, the name's effect
         int sgNameEmojiRow = -1;
         int sgNameEffectRow = -1;
+        int sgAvatarShapeRow = -1;
         int sgNameShadowRow = -1;
         com.solegram.messenger.ui.SolegramProfileCardSection sgSection;
         private static final int VIEW_TYPE_SG_DIM = 40;
@@ -576,6 +577,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             } else if (position == sgNameEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NameEmoji),
                                     getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
+                            } else if (position == sgAvatarShapeRow) {
+                                textCell.setTextAndValue(getString(R.string.SG_OwnAvatarShape),
+                                    getString(com.solegram.messenger.SolegramConfig.ownAvatarShape >= 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgNameEffectRow) {
                                 final int effect = com.solegram.messenger.SolegramNameEffect.own();
                                 textCell.setTextAndValue(getString(R.string.SG_NameEffect),
@@ -716,7 +720,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         return VIEW_TYPE_INFO;
                     }
                     if (position == sgBannerRow || position == sgPostsRow || position == sgStreakRow || position == sgLinksRow || position == sgMusicEmojiRow
-                            || position == sgNameEmojiRow || position == sgNameEffectRow) {
+                            || position == sgNameEmojiRow || position == sgNameEffectRow || position == sgAvatarShapeRow) {
                         return VIEW_TYPE_TEXT;
                     }
                     if (position == sgNameShadowRow) {
@@ -786,6 +790,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 } else if (position == sgNameEmojiRow) {
                     com.solegram.messenger.SolegramTitleEmoji.showPicker(PeerColorActivity.this, view, 0, 0, null, null, null,
                         com.solegram.messenger.SolegramNameEmoji.get(), com.solegram.messenger.SolegramNameEmoji::set, () -> listAdapter.notifyItemChanged(position));
+                } else if (position == sgAvatarShapeRow) {
+                    sgShowAvatarShapeSheet(position);
                 } else if (position == sgNameEffectRow) {
                     presentFragment(new com.solegram.messenger.ui.SolegramNameEffectActivity());
                 } else if (position == sgPostsRow && sgSection != null) {
@@ -1325,6 +1331,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             sgMusicEmojiRow = -1;
             sgInfoRow = -1;
             sgNameEmojiRow = -1;
+            sgAvatarShapeRow = -1;
             sgNameEffectRow = -1;
             sgNameShadowRow = -1;
             giftsHeaderRow = -1;
@@ -1362,6 +1369,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 sgLinksRow = rowCount++;
                 // the emoji next to the name lives here, with the rest of the profile's look (owner's request)
                 sgNameEmojiRow = rowCount++;
+                // the own avatar's shape, seen by everyone with Solegram (over their own shape setting)
+                sgAvatarShapeRow = rowCount++;
                 sgInfoRow = rowCount++;
             }
             if (type == PAGE_NAME && !isChannel) {
@@ -1470,6 +1479,42 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         }
 
         /** Own colours of the profile: a sheet with the gradient's two ends, live on the preview. */
+        /** The own avatar's shape for everyone with Solegram (shared through the cloud; over their own shape setting). */
+        private void sgShowAvatarShapeSheet(int position) {
+            if (getParentActivity() == null) {
+                return;
+            }
+            final android.content.Context ctx = getParentActivity();
+            final org.telegram.ui.ActionBar.BottomSheet sheet = new org.telegram.ui.ActionBar.BottomSheet(ctx, false, getResourceProvider());
+            final LinearLayout box = new LinearLayout(ctx);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(12));
+            final TextView title = new TextView(ctx);
+            title.setText(getString(R.string.SG_OwnAvatarShape));
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20);
+            title.setTypeface(AndroidUtilities.bold());
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+            title.setPadding(AndroidUtilities.dp(22), 0, AndroidUtilities.dp(22), AndroidUtilities.dp(8));
+            box.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            final com.solegram.messenger.ui.SolegramAvatarShapePicker picker = new com.solegram.messenger.ui.SolegramAvatarShapePicker(ctx, currentAccount, true, shape -> {
+                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", shape);
+                com.solegram.messenger.SolegramNameEmojiShare.scheduleSync(); // → Solegram's cloud: others see it
+                com.solegram.messenger.ui.SolegramSettingsActivity.redrawEverything();
+                if (listAdapter != null) {
+                    listAdapter.notifyItemChanged(position);
+                }
+            });
+            box.addView(picker, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            final TextView info = new TextView(ctx);
+            info.setText(getString(R.string.SG_OwnAvatarShapeInfo));
+            info.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
+            info.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, getResourceProvider()));
+            info.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(10), AndroidUtilities.dp(22), 0);
+            box.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            sheet.setCustomView(box);
+            showDialog(sheet);
+        }
+
         private void sgOpenOwnColors() {
             if (getParentActivity() == null) {
                 return;

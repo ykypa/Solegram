@@ -35,7 +35,9 @@ public final class SolegramNameEmojiShare {
     private static final char START_PROFILE = '\u2064';
     private static final int PROFILE_VERSION = 1;
     private static final int PF_COLOR = 1, PF_CUSTOM = 2, PF_EMOJI = 4;
-    private static final int PROFILE_MAX = 2 + 2 + 12 + 16;
+    /** The avatar's own shape (2 digits after the emoji). Older versions read the other parts and skip this one. */
+    private static final int PF_SHAPE = 8;
+    private static final int PROFILE_MAX = 2 + 2 + 12 + 16 + 2;
     private static final String KEY_PROFILES = "sharedProfileLooks";
     private static final int DIGITS = 16;
     private static final int LENGTH = DIGITS + 1;
@@ -116,13 +118,15 @@ public final class SolegramNameEmojiShare {
         public int color = -1;
         public int custom1, custom2;
         public long emoji;
+        /** The avatar shape the user chose for their own profile ({@code SolegramStickerShapes} id), -1 = none. */
+        public int shape = -1;
 
         boolean isEmpty() {
-            return color < 0 && (custom1 == 0 || custom2 == 0) && emoji == 0;
+            return color < 0 && (custom1 == 0 || custom2 == 0) && emoji == 0 && shape < 0;
         }
 
         String encode() {
-            return color + "," + Integer.toHexString(custom1) + "," + Integer.toHexString(custom2) + "," + emoji;
+            return color + "," + Integer.toHexString(custom1) + "," + Integer.toHexString(custom2) + "," + emoji + "," + shape;
         }
 
         static ProfileLook decode(String v) {
@@ -133,6 +137,10 @@ public final class SolegramNameEmojiShare {
                 l.custom1 = (int) Long.parseLong(f[1], 16);
                 l.custom2 = (int) Long.parseLong(f[2], 16);
                 l.emoji = Long.parseLong(f[3]);
+                if (f.length > 4) {
+                    final int s = Integer.parseInt(f[4]);
+                    l.shape = s >= 0 && s < 256 ? s : -1;
+                }
                 return l;
             } catch (Throwable e) {
                 return null;
@@ -160,6 +168,10 @@ public final class SolegramNameEmojiShare {
         if (emoji != 0) {
             flags |= PF_EMOJI;
         }
+        final int shape = SolegramConfig.ownAvatarShape;
+        if (shape >= 0 && shape < 256 && com.solegram.messenger.ui.SolegramStickerShapes.known(shape)) {
+            flags |= PF_SHAPE;
+        }
         if (flags == 0) {
             return "";
         }
@@ -176,6 +188,9 @@ public final class SolegramNameEmojiShare {
         }
         if ((flags & PF_EMOJI) != 0) {
             digits(sb, emoji, 16);
+        }
+        if ((flags & PF_SHAPE) != 0) {
+            digits(sb, shape, 2);
         }
         return sb.toString();
     }
@@ -225,6 +240,10 @@ public final class SolegramNameEmojiShare {
                 return null;
             }
             look.emoji = v[0];
+            pos += 16;
+        }
+        if ((flags & PF_SHAPE) != 0 && readDigits(about, pos, 2, v)) {
+            look.shape = (int) v[0];
         }
         return look.isEmpty() ? null : look;
     }
@@ -264,6 +283,7 @@ public final class SolegramNameEmojiShare {
             } catch (Throwable e) {
                 FileLog.e(e);
             }
+            rebuildShapes();
         }
         return looks;
     }
@@ -291,6 +311,30 @@ public final class SolegramNameEmojiShare {
         }
     }
 
+    // the avatar shapes others chose, read on every avatar draw: a copy swapped whole on change, read without a lock
+    private static volatile java.util.HashMap<Long, Integer> shapes = new java.util.HashMap<>();
+
+    /** The avatar shape a user chose for their own profile (-1: none / not known). Any thread, no lock. */
+    public static int shapeOf(long userId) {
+        if (looks == null) {
+            synchronized (SolegramNameEmojiShare.class) {
+                looks(); // the first read loads the saved looks (and the shapes with them)
+            }
+        }
+        final Integer s = shapes.get(userId);
+        return s == null ? -1 : s;
+    }
+
+    private static void rebuildShapes() {
+        final java.util.HashMap<Long, Integer> next = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Long, ProfileLook> e : looks.entrySet()) {
+            if (e.getValue() != null && e.getValue().shape >= 0) {
+                next.put(e.getKey(), e.getValue().shape);
+            }
+        }
+        shapes = next;
+    }
+
     /** Someone's profile look shared in their bio, or null (none, or their profile was not read yet). */
     @androidx.annotation.Nullable
     public static synchronized ProfileLook profileLookOf(long userId) {
@@ -311,6 +355,7 @@ public final class SolegramNameEmojiShare {
             } else {
                 looks().put(userId, now);
             }
+            rebuildShapes();
             saveLooks();
             return true;
         }

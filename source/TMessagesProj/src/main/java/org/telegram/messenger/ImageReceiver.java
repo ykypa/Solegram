@@ -328,6 +328,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public boolean solegramAvatar;
     /** Where this receiver lives: {@link com.solegram.messenger.SolegramUi#SHAPE_CHAT} keeps avatars round inside chats. */
     public int solegramShape;
+    /** Solegram: the user whose avatar this receiver shows (0: a chat / not an avatar) — their own avatar shape wins. */
+    public long solegramPeerId;
     private final int[] solegramRoundRadius = new int[4];
     private int solegramRadiusSource = -1;
     private int solegramRadiusPercent = -1;
@@ -361,7 +363,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         if (!solegramAvatar || r == null || r[0] <= 0 || r[0] != r[1] || r[0] != r[2] || r[0] != r[3]) {
             return -1;
         }
-        return com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+        return com.solegram.messenger.SolegramAvatarShape.forPeer(solegramShape, solegramPeerId);
     }
 
     public float solegramAvatarRadius(float radius) {
@@ -371,10 +373,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         return radius * Math.min(100, com.solegram.messenger.SolegramUi.avatarPercent(solegramShape)) / 100f;
     }
 
+    private static long solegramPeerOf(ImageLocation location) {
+        final TLRPC.InputPeer peer = location != null ? location.photoPeer : null;
+        return peer != null && peer.user_id > 0 && peer.chat_id == 0 && peer.channel_id == 0 ? peer.user_id : 0;
+    }
+
     private int[] solegramAdjustRadius(int[] r) {
         solegramShapeNow = -1;
         if (solegramAvatar && r != null && r[0] > 0 && r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
-            solegramShapeNow = com.solegram.messenger.SolegramAvatarShape.forContext(solegramShape);
+            solegramShapeNow = com.solegram.messenger.SolegramAvatarShape.forPeer(solegramShape, solegramPeerId);
         }
         final int percent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
         if (!solegramAvatar || r == null || percent >= 100) {
@@ -556,6 +563,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             solegramAvatar = true; // Solegram: an avatar made from an emoji / animated sticker takes the avatar shape too
             setImageBitmap(drawable);
             solegramAvatar = true;
+            solegramPeerId = object instanceof TLRPC.User ? ((TLRPC.User) object).id : 0;
         } else {
             ImageLocation location;
             String filter;
@@ -643,6 +651,17 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         // (or a letters placeholder / Telegram's emoji avatar with no photo file: those are avatars too)
         solegramAvatar = (imageLocation != null && imageLocation.photoPeer != null) || (mediaLocation != null && mediaLocation.photoPeer != null) || (thumbLocation != null && thumbLocation.photoPeer != null)
             || thumb instanceof AvatarDrawable || thumb instanceof org.telegram.ui.Components.VectorAvatarThumbDrawable;
+        // Solegram: whose avatar (their own avatar shape, chosen in their profile, wins over the app's setting)
+        solegramPeerId = solegramPeerOf(imageLocation);
+        if (solegramPeerId == 0) {
+            solegramPeerId = solegramPeerOf(mediaLocation);
+        }
+        if (solegramPeerId == 0) {
+            solegramPeerId = solegramPeerOf(thumbLocation);
+        }
+        if (solegramPeerId == 0 && thumb instanceof AvatarDrawable) {
+            solegramPeerId = ((AvatarDrawable) thumb).solegramUserId;
+        }
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();

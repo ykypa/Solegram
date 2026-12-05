@@ -29,6 +29,8 @@ public class SolegramConfig {
     public static int avatarCorners = 100;
     /** Avatar shape (a {@link com.solegram.messenger.ui.SolegramStickerShapes} id), or -1: the corners slider decides. */
     public static int avatarShape = -1;
+    /** The shape of the OWN avatar as everyone with Solegram sees it (shared through the cloud), -1 = none. */
+    public static int ownAvatarShape = -1;
     public static boolean useSystemFont;
     /** The app's font: "" = bundled Roboto, "system" = device font, "custom" = the user's chosen/loaded font. */
     public static String appFont = "";
@@ -482,6 +484,7 @@ public class SolegramConfig {
         SharedPreferences p = prefs();
         avatarCorners = clamp(p.getInt("avatarCorners", 100), 0, 100);
         avatarShape = p.getInt("avatarShape", -1);
+        ownAvatarShape = p.getInt("ownAvatarShape", -1);
         useSystemFont = p.getBoolean("useSystemFont", false);
         appFont = p.getString("appFont", useSystemFont && !p.contains("appFont") ? "system" : "");
         if ("custom".equals(appFont) && !p.contains("appFontId")) {
@@ -1018,6 +1021,29 @@ public class SolegramConfig {
     private static final java.util.List<String> PROTECTION_OFF = java.util.Arrays.asList("pluginsAllowPayments", "proxyAuto");
     private static final java.util.List<String> PROTECTION_KEPT = java.util.Arrays.asList("pluginsGuardLevel", "pluginsStrictGuard", "scamTrustedSites", "scamSensitivity", "adBlockAllowed");
 
+    /**
+     * What is not a setting but this device's / this account's data: never written into a settings file (people share
+     * those files) and never taken from one (a crafted file must not schedule messages, point gestures at links or
+     * chats, or turn updates off).
+     */
+    private static boolean privateKey(String key) {
+        if (key == null) {
+            return true;
+        }
+        for (String p : PRIVATE_PREFIXES) {
+            if (key.startsWith(p)) {
+                return true;
+            }
+        }
+        // a gesture's target link / chat (the gesture's kind of action stays a setting)
+        return key.startsWith("gesture") && (key.endsWith("Link") || key.endsWith("Peer"));
+    }
+
+    private static final String[] PRIVATE_PREFIXES = {
+        "scheduledRepeats", "localPins_", "savedTags", "favoriteReactions", "shared", "bioClean_", "card_", "tok_", "loginWhy_",
+        "themePreviewSnapshot", "autoUpdate", "monetSeed", "pluginsEngine", "devTestGift", "nowPlayingBio", "lastUpdateCheck",
+        "skippedUpdateBuild", "dock"};
+
     public static String exportToJson() {
         try {
             JSONObject root = new JSONObject();
@@ -1026,7 +1052,7 @@ public class SolegramConfig {
             JSONObject values = new JSONObject();
             for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
                 // the bio kept while music is shared belongs to this device and account
-                boolean skip = e.getKey().startsWith("nowPlayingBio");
+                boolean skip = e.getKey().startsWith("nowPlayingBio") || privateKey(e.getKey());
                 for (String k : NOT_EXPORTED) {
                     if (k.equals(e.getKey())) {
                         skip = true;
@@ -1057,7 +1083,7 @@ public class SolegramConfig {
             int count = 0;
             for (Iterator<String> it = values.keys(); it.hasNext(); ) {
                 String key = it.next();
-                if (NOT_IMPORTED.contains(key) || key.startsWith("nowPlayingBio")) {
+                if (NOT_IMPORTED.contains(key) || key.startsWith("nowPlayingBio") || privateKey(key)) {
                     continue;
                 }
                 Object v = values.get(key);

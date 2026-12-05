@@ -826,16 +826,31 @@ public final class SolegramCloud {
         });
     }
 
-    /** Asks the server whether the bot saw the code yet (up to ~20 s). */
-    private static void claim(int account, long self, String code, long botId, boolean hadChat, int attempt, TokenCallback done) {
+    /**
+     * Asks the server whether the bot saw the nonce yet (up to ~20 s). Once it did, the bot has sent THIS account a
+     * one-time code in its (hidden) chat: it is read there and the claim is made with nonce + code — a nonce alone,
+     * made by someone else and started from this account by a tricked tap, gets them nothing.
+     */
+    private static void claim(int account, long self, String nonce, long botId, boolean hadChat, int attempt, TokenCallback done) {
+        claim(account, self, nonce, null, botId, hadChat, attempt, done);
+    }
+
+    private static final java.util.regex.Pattern BOT_CODE = java.util.regex.Pattern.compile("Solegram code: ([A-Z2-9]{10})");
+
+    private static void claim(int account, long self, String nonce, @Nullable String loginCode, long botId, boolean hadChat, int attempt, TokenCallback done) {
         queue.postRunnable(() -> {
             String token = null;
-            boolean pending = false;
+            boolean pending = false, codeNeeded = false;
             try {
                 final int[] status = new int[1];
-                final String answer = http("POST", BASE + "/v1/auth/claim", new JSONObject().put("nonce", code).toString(), null, status);
+                final JSONObject req = new JSONObject().put("nonce", nonce);
+                if (loginCode != null) {
+                    req.put("code", loginCode);
+                }
+                final String answer = http("POST", BASE + "/v1/auth/claim", req.toString(), null, status);
                 if (status[0] == 202) {
                     pending = true;
+                    codeNeeded = answer != null && new JSONObject(answer).optBoolean("code_needed", false);
                 } else if (answer != null) {
                     final JSONObject o = new JSONObject(answer);
                     if (String.valueOf(self).equals(o.optString("user_id"))) {
@@ -847,9 +862,22 @@ public final class SolegramCloud {
             }
             final String result = token;
             final boolean wait = pending && attempt < 14;
+            final boolean needCode = codeNeeded && loginCode == null;
             AndroidUtilities.runOnUIThread(() -> {
-                if (wait) {
-                    AndroidUtilities.runOnUIThread(() -> claim(account, self, code, botId, hadChat, attempt + 1, done), 1500);
+                if (wait && needCode) {
+                    // the bot answered this account: its code is in the bot's chat
+                    readBotCode(account, botId, 0, code -> {
+                        if (code == null) {
+                            showBotChatLater(account, botId, hadChat);
+                            botLoginFailed(account, "no code from the bot", done);
+                        } else {
+                            claim(account, self, nonce, code, botId, hadChat, attempt + 1, done);
+                        }
+                    });
+                    return;
+                }
+                if (wait && loginCode == null) {
+                    AndroidUtilities.runOnUIThread(() -> claim(account, self, nonce, null, botId, hadChat, attempt + 1, done), 1500);
                     return;
                 }
                 showBotChatLater(account, botId, hadChat);
@@ -863,6 +891,50 @@ public final class SolegramCloud {
                 done.run(result);
             });
         }, attempt == 0 ? 1200 : 0);
+    }
+
+    /** The newest code the bot sent this account (its private chat), retried a few times while it arrives. UI thread. */
+    private static void readBotCode(int account, long botId, int attempt, Utilities.Callback<String> done) {
+        final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        req.peer = mc.getInputPeer(botId);
+        req.limit = 5;
+        ConnectionsManager.getInstance(account).sendRequest(req, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
+            String code = null;
+            final ArrayList<Integer> ids = new ArrayList<>();
+            if (r instanceof TLRPC.messages_Messages) {
+                for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+                    if (m == null || m.message == null) {
+                        continue;
+                    }
+                    if (m.out && m.message.startsWith("/start ")) {
+                        ids.add(m.id);
+                    }
+                    if (!m.out && m.from_id != null && m.from_id.user_id == botId || !m.out && m.peer_id != null && m.peer_id.user_id == botId) {
+                        final java.util.regex.Matcher x = BOT_CODE.matcher(m.message);
+                        if (x.find()) {
+                            ids.add(m.id);
+                            if (code == null) {
+                                code = x.group(1); // newest first
+                            }
+                        }
+                    }
+                }
+            }
+            if (code == null && attempt < 6) {
+                AndroidUtilities.runOnUIThread(() -> readBotCode(account, botId, attempt + 1, done), 1000);
+                return;
+            }
+            if (code != null && !ids.isEmpty()) {
+                // the code and the /start go from the chat whether or not the whole chat is deleted afterwards
+                try {
+                    mc.deleteMessages(ids, null, null, botId, 0, true, 0);
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+            }
+            done.run(code);
+        }));
     }
 
     /** The login through the bot is over: its chat is deleted (unless the user had it) and stops being hidden later. */

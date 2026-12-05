@@ -571,9 +571,12 @@ public final class SolegramScamGuard {
 
     private static String strip(String url) {
         String s = url.trim().toLowerCase(Locale.ROOT);
-        final int scheme = s.indexOf("://");
-        if (scheme >= 0) {
-            s = s.substring(scheme + 3);
+        // only the web schemes are dropped (example.com = https://example.com); tg:, intent: and the rest keep theirs, so
+        // confirming a web link never lets a same-looking link of another scheme open without asking
+        if (s.startsWith("https://")) {
+            s = s.substring(8);
+        } else if (s.startsWith("http://")) {
+            s = s.substring(7);
         }
         if (s.startsWith("www.")) {
             s = s.substring(4);

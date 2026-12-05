@@ -44,6 +44,7 @@ def install(roots, package):
     (data_dir, files_dir, plugins_dir, libs_dir, sec_dir, chaq_dir, dex_dir, code_cache_dir,
      prefs_dir, db_dir) = (roots + [""] * 10)[:10]
     alias = "/data/data/" + str(package)
+    alias2 = "/data/user/0/" + str(package)
     sep = os.sep
 
     # plugin module globals (by identity) -> plugin id; the dicts are kept so an id is never reused
@@ -76,16 +77,46 @@ def install(roots, package):
             except Exception:
                 return None
         path = os.path.normpath(path)
-        if path == alias or path.startswith(alias + sep):
-            path = data_dir + path[len(alias):]
-        if not under(path, data_dir):
-            return None
         if real and not (under(path, chaq_dir) or under(path, libs_dir)):
+            # resolved BEFORE the "is it ours" test: /proc/self/root/<data>, /proc/self/fd/N (an open database),
+            # a symlink or /data/user/0/... all lead into the data dir by another spelling
             try:
                 path = os.path.realpath(path)
             except Exception:
                 pass
+        for a in (alias, alias2):
+            if a != data_dir and (path == a or path.startswith(a + sep)):
+                path = data_dir + path[len(a):]
+                break
+        if not under(path, data_dir):
+            return None
         return path
+
+    def proc_handle(value):
+        """/proc/<self|pid>/{fd,root,cwd,map_files,mem,...}: another process view of files — never for a plugin."""
+        try:
+            p = os.path.normpath(os.fsdecode(os.fspath(value)))
+        except Exception:
+            return False
+        parts = p.split(sep)
+        if len(parts) < 4 or parts[1] != "proc":
+            return False
+        who = parts[2]
+        if who in ("self", "thread-self") or who == str(os.getpid()) or (who.isdigit()):
+            return parts[3] in ("fd", "root", "cwd", "map_files", "mem", "task", "environ", "fdinfo")
+        return False
+
+    def ancestor_of_guarded(path):
+        """A directory that holds the data dir or one of the guarded places: a link to it opens them by a path the
+        checks above would only see after the link is followed (and a swap between check and open races them)."""
+        try:
+            p = os.path.realpath(os.path.normpath(os.fsdecode(os.fspath(path))))
+        except Exception:
+            return False
+        for root in (data_dir, files_dir, plugins_dir, libs_dir, sec_dir, prefs_dir, db_dir):
+            if root and (root == p or root.startswith(p.rstrip(sep) + sep)):
+                return True
+        return False
 
     def secret(path):
         base = os.path.basename(path)
@@ -156,7 +187,11 @@ def install(roots, package):
     watched = network | shell | native | paths_one | paths_two | tamper | code | {"open", "pickle.find_class"}
 
     def hook(event, args):
-        if event not in watched or not registry:
+        if event not in watched:
+            return
+        # before any plugin is registered only the hard lines matter (and they hold for all Python code: a plugin's
+        # callback run by Java has no plugin frame, a cleared registry names nobody)
+        if not registry and event != "open" and event not in paths_two:
             return
         if getattr(local, "busy", False):
             return
@@ -176,13 +211,18 @@ def install(roots, package):
             if not args:
                 return
             write = is_write(args[1] if len(args) > 1 else None, args[2] if len(args) > 2 else None)
+            if proc_handle(args[0]):
+                pid = plugin_at(frame)
+                deny(pid if pid is not None else "", "secrets", str(args[0])[:80])
             path = norm(args[0])
             if path is None:
                 return
             if secret(path):
+                # no Python code of the app reads the session, the keys, the preferences or the databases: refused
+                # whoever asks (a plugin's callback, a function a plugin handed to Java, a cleared registry)
                 pid = plugin_at(frame)
-                if pid is not None:
-                    deny(pid, "secrets", os.path.basename(path))
+                deny(pid if pid is not None else "", "secrets", os.path.basename(path))
+            if not registry:
                 return
             if write:
                 if guarded(path):
@@ -215,6 +255,11 @@ def install(roots, package):
             if pid is not None:
                 deny(pid, "tamper", event)
             return
+        if event in ("os.symlink", "os.link", "os.rename", "shutil.move") and args:
+            if ancestor_of_guarded(args[0]) or proc_handle(args[0]):
+                pid = plugin_at(frame)
+                if pid is not None or event in ("os.symlink", "os.link"):
+                    deny(pid if pid is not None else "", "files", str(args[0])[:120])
         if event in paths_one or event in paths_two:
             values = args[:2] if event in paths_two else args[:1]
             for i, value in enumerate(values):
@@ -222,6 +267,9 @@ def install(roots, package):
                 if path is None:
                     continue
                 code_target = event in paths_two and i == 1 and path.lower().endswith(code_ext)
+                if event in ("os.symlink", "os.link") and i == 0 and secret(path):
+                    pid = plugin_at(frame)
+                    deny(pid if pid is not None else "", "secrets", path)
                 if guarded(path) or (event in ("os.symlink", "os.link") and i == 0 and secret(path)):
                     pid = plugin_at(frame)
                     if pid is not None:
@@ -272,6 +320,9 @@ def install(roots, package):
         ("com.solegram.messenger.plugins.", None),
         ("com.solegram.messenger.SolegramSecrets", None), ("com.solegram.messenger.ApiCredentials", None),
         ("com.solegram.messenger.wallet.", None),
+        # Solegram's own settings (the guard level, the payments switch live there), its cloud login, the updater
+        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None),
+        ("com.solegram.messenger.updater.", None),
         ("java.security.KeyStore", None), ("android.security.keystore.", None),
         ("de.robv.android.xposed.XposedBridge", None),
     )
@@ -360,6 +411,10 @@ def install(roots, package):
         ("de.robv.android.xposed", None),
         ("com.solegram.messenger.plugins", None), ("com.solegram.messenger.wallet", None),
         ("com.solegram.messenger.SolegramSecrets", None), ("com.solegram.messenger.ApiCredentials", None),
+        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None),
+        ("com.solegram.messenger.updater", None),
+        # Chaquopy's own module: the raw jclass / cast without the guard's checks
+        ("java.chaquopy", None),
     )
 
     def import_rule(name):
@@ -409,7 +464,9 @@ def install(roots, package):
     # what manages plugins or the protection: never through the stand-in
     pc_never = ("install", "inspect", "delete", "setEnabled", "reloadPlugin", "applySecurityPolicy", "rescan",
                 "applyEngineState", "applyDevMode", "setEngine", "getEngine", "init", "exportState",
-                "clearAutoSafeModeFlag", "onMenuItemClick", "getMenuItems")
+                "clearAutoSafeModeFlag", "onMenuItemClick", "getMenuItems",
+                # the real class through the stand-in = reflection onto everything above
+                "getClass", "class_", "__javaclass__")
     pc_own = ("getSettingJson", "setSettingJson", "getAllSettingsJson", "clearSettings", "notifySettingsReload",
               "registerHook", "unregisterHook", "registerSendMessageHook", "unregisterSendMessageHook",
               "setUpdatesHook", "addMenuItem", "removeMenuItem", "reportHookError")
@@ -686,6 +743,48 @@ def install(roots, package):
             return plugin_at(caller(1))
         except Exception:
             return None
+
+    def opened_secret(fd):
+        try:
+            target = os.readlink("/proc/self/fd/%d" % fd)
+        except Exception:
+            return None
+        path = norm(target, real=False)
+        return path if path is not None and secret(path) else None
+
+    def wrap_opener(module, attr, fd_of):
+        original = getattr(module, attr, None)
+        if not callable(original):
+            return
+        def checked(*a, **k):
+            result = original(*a, **k)
+            try:
+                fd = fd_of(result)
+                hit = opened_secret(fd) if isinstance(fd, int) and fd >= 0 else None
+            except Exception:
+                hit = None
+            if hit is not None:
+                try:
+                    (os.close(result) if isinstance(result, int) else result.close())
+                except Exception:
+                    pass
+                pid = plugin_at(caller(1))
+                deny(pid if pid is not None else "", "secrets", os.path.basename(hit))
+            return result
+        checked.__name__ = getattr(original, "__name__", attr)
+        try:
+            setattr(module, attr, checked)
+        except Exception:
+            pass
+
+    import io as _io_mod
+    _orig_open = builtins.open
+    wrap_opener(builtins, "open", lambda f: f.fileno())
+    if getattr(_io_mod, "open", None) is _orig_open:
+        _io_mod.open = builtins.open
+    else:
+        wrap_opener(_io_mod, "open", lambda f: f.fileno())
+    wrap_opener(os, "open", lambda fd: fd)
 
     _api.update(register=register, forget=forget, current_plugin=current_plugin, check_java_class=check_java_class)
     sys.addaudithook(hook)
