@@ -20435,7 +20435,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 updatePipVideoRect(containerWidth / 2f + getAdditionX(currentEditMode) + translateX, containerHeight / 2f + getAdditionY(currentEditMode) + currentTranslationY + (currentEditMode != EDIT_MODE_PAINT ? currentPanTranslationY : 0), width * (currentScale - scaleDiff), height * (currentScale - scaleDiff));
                 if (!usedSurfaceView || firstFrameRendered) {
                     // Solegram: the soft glow round the video, in the colours near its edges (behind the picture)
-                    solegramDrawVideoGlow(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight(), alpha * videoCrossfadeAlpha);
+                    solegramDrawVideoGlow(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight(), alpha * videoCrossfadeAlpha * livePhotoVideoAlpha);
                     aspectRatioFrameLayout.draw(canvas);
                     if (framesRewinder != null) {
                         framesRewinder.draw(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight());
@@ -23810,7 +23810,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
      */
     private void solegramDrawVideoGlow(Canvas canvas, int w, int h, float alpha) {
         if (!com.solegram.messenger.SolegramConfig.videoGlow || w <= 0 || h <= 0 || alpha <= 0.01f || currentEditMode != EDIT_MODE_NONE
-            || !isCurrentVideo || pipAnimationInProgress || switchingInlineMode) {
+            || videoPlayer == null || pipAnimationInProgress || switchingInlineMode) {
             return;
         }
         if (sgGlowPlayer != videoPlayer) {

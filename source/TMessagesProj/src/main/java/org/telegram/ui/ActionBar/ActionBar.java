@@ -3020,6 +3020,45 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private float solegramTitleLeftRadius = -1;
+    /** The avatar shape the title pill's left end is cut along (-1: none), and where the avatar is in this bar. */
+    private int solegramPillForm = -1;
+    private float solegramPillCx, solegramPillCy, solegramPillHalf;
+    private final Path solegramPillClip = new Path(), solegramPillShape = new Path(), solegramPillBody = new Path();
+    private final android.graphics.Matrix solegramPillMatrix = new android.graphics.Matrix();
+    private Paint solegramPillRim;
+    private final float[] solegramPillRadii = new float[8];
+
+    /** The title pill's glass, its left end cut along the avatar's shape (grown by the gap round it) when it has one. */
+    private void solegramDrawTitleGlass(Canvas canvas, int left, int t, int right, int b) {
+        if (solegramPillForm < 0 || solegramPillCx <= left || solegramPillCx >= right) {
+            glassDrawable.draw(canvas);
+            return;
+        }
+        final float grown = solegramPillHalf + dp(2.33f), round = dp(23);
+        AndroidUtilities.rectTmp.set(solegramPillCx - grown, solegramPillCy - grown, solegramPillCx + grown, solegramPillCy + grown);
+        com.solegram.messenger.SolegramAvatarShape.fill(solegramPillForm, AndroidUtilities.rectTmp, solegramPillMatrix, solegramPillShape);
+        solegramPillBody.rewind();
+        AndroidUtilities.rectTmp.set(solegramPillCx, t, right, b);
+        java.util.Arrays.fill(solegramPillRadii, 2, 6, round);
+        solegramPillBody.addRoundRect(AndroidUtilities.rectTmp, solegramPillRadii, Path.Direction.CW);
+        solegramPillClip.rewind();
+        solegramPillClip.op(solegramPillShape, solegramPillBody, Path.Op.UNION);
+        canvas.save();
+        canvas.clipPath(solegramPillClip);
+        glassDrawable.draw(canvas);
+        canvas.restore();
+        // the glass's light edge, along the shape's part that is the pill's left end
+        if (solegramPillRim == null) {
+            solegramPillRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            solegramPillRim.setStyle(Paint.Style.STROKE);
+        }
+        solegramPillRim.setStrokeWidth(dp(1));
+        solegramPillRim.setColor(Theme.isCurrentThemeDark() ? 0x2EFFFFFF : 0x1F000000);
+        canvas.save();
+        canvas.clipRect(left - dp(4), t - dp(4), solegramPillCx, b + dp(4));
+        canvas.drawPath(solegramPillShape, solegramPillRim);
+        canvas.restore();
+    }
 
     /**
      * Solegram: the left end of the chat's title pill follows the avatar in it - its corners are the avatar's corners
@@ -3028,6 +3067,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
      * the selection takes the pill, it is round on both ends.
      */
     private void solegramFitTitlePill(float takenOver) {
+        solegramPillForm = -1;
         final float round = dp(23);
         float target = round;
         // the chat's avatar: given to the bar in some modes (pinned, comments), in an ordinary chat only a child of it
@@ -3053,6 +3093,26 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final int form = receiver.solegramAvatarForm();
             if (form >= 0) {
                 avatar = 2f * base * com.solegram.messenger.SolegramAvatarShape.cornerFraction(form);
+            }
+            // the left end then follows the shape itself (cut along it when drawn): where the avatar is, in this bar
+            solegramPillForm = -1;
+            final float settled = shown * (1f - Math.min(1f, takenOver));
+            if (form >= 0 && settled > 0.98f) {
+                final View v = container.getAvatarImageView();
+                float x = receiver.getImageWidth() > 0 ? receiver.getCenterX() : v.getWidth() / 2f;
+                float y = receiver.getImageHeight() > 0 ? receiver.getCenterY() : v.getHeight() / 2f;
+                View cur = v;
+                while (cur != null && cur != this) {
+                    x += cur.getX();
+                    y += cur.getY();
+                    cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+                }
+                if (cur == this) {
+                    solegramPillForm = form;
+                    solegramPillCx = x;
+                    solegramPillCy = y;
+                    solegramPillHalf = (receiver.getImageWidth() > 0 ? receiver.getImageWidth() : v.getWidth()) / 2f;
+                }
             }
             // the avatar (42 dp less a pixel) in the 46 dp pill: about 2.33 dp all round
             final float fitted = Math.min(round, avatar + dp(2.33f));
@@ -3246,7 +3306,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 solegramFitTitlePill(Math.max(Math.max(searchFactor, actionModeFactor), searchFieldVisibleAlpha));
                 glassDrawable.setBounds(left, t, right, b);
                 if (!doNotDrawCenterGlass) {
-                    glassDrawable.draw(canvas);
+                    solegramDrawTitleGlass(canvas, left, t, right, b);
                 }
             }
         }

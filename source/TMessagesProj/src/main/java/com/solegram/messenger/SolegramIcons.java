@@ -346,10 +346,15 @@ public final class SolegramIcons {
     }
 
     private static Drawable trimmedGlyph(Context context, int id, int color) {
-        final String key = id + "|" + activePack + "|" + Integer.toHexString(color) + "|" + org.telegram.messenger.AndroidUtilities.density + "|f";
+        final String key = id + "|" + activePack + "|" + Integer.toHexString(color) + "|" + org.telegram.messenger.AndroidUtilities.density + "|b";
         android.graphics.Bitmap out = glyphs.get(key);
         if (out == null) {
-            Drawable d = lineIcon(context, id, color);
+            // on a tile: Solar's own FILLED glyph (Bold) when the icon has one, else the line glyph (filled softly below)
+            Drawable d = boldIcon(context, id, color);
+            final boolean bold = d != null;
+            if (d == null) {
+                d = lineIcon(context, id, color);
+            }
             if (d == null) {
                 try {
                     d = context.getResources().getDrawable(id).mutate();
@@ -363,8 +368,10 @@ public final class SolegramIcons {
                 final android.graphics.Bitmap big = android.graphics.Bitmap.createBitmap(render, render, android.graphics.Bitmap.Config.ARGB_8888);
                 d.setBounds(0, 0, render, render);
                 d.draw(new android.graphics.Canvas(big));
-                // on a tile the glyph is FILLED, not a hollow outline (owner's request): see fillGlyph
-                fillGlyph(big, color);
+                if (!bold) {
+                    // no Solar Bold twin: the line glyph stays crisp, what it encloses gets a soft fill
+                    fillGlyph(big, color);
+                }
                 // what is really drawn
                 int l = render, t = render, r = -1, btm = -1;
                 final int[] row = new int[render];
@@ -410,78 +417,76 @@ public final class SolegramIcons {
         b.getPixels(px, 0, w, 0, 0, w, h);
         final boolean[] ink = new boolean[n];
         for (int i = 0; i < n; i++) {
-            ink[i] = (px[i] >>> 24) > 110;
+            ink[i] = (px[i] >>> 24) > 40;
         }
-        // outside = the empty space reachable from the border
-        final byte[] state = new byte[n]; // 1 outside
+        // outside = the empty space reachable from the border (4 neighbours)
+        final boolean[] outside = new boolean[n];
         final int[] queue = new int[n];
         int head = 0, tail = 0;
         for (int x = 0; x < w; x++) {
             for (int y : new int[]{0, h - 1}) {
                 final int i = y * w + x;
-                if (!ink[i] && state[i] == 0) { state[i] = 1; queue[tail++] = i; }
+                if (!ink[i] && !outside[i]) { outside[i] = true; queue[tail++] = i; }
             }
         }
         for (int y = 0; y < h; y++) {
             for (int x : new int[]{0, w - 1}) {
                 final int i = y * w + x;
-                if (!ink[i] && state[i] == 0) { state[i] = 1; queue[tail++] = i; }
+                if (!ink[i] && !outside[i]) { outside[i] = true; queue[tail++] = i; }
             }
         }
         while (head < tail) {
             final int i = queue[head++], x = i % w, y = i / w;
-            if (x > 0 && !ink[i - 1] && state[i - 1] == 0) { state[i - 1] = 1; queue[tail++] = i - 1; }
-            if (x < w - 1 && !ink[i + 1] && state[i + 1] == 0) { state[i + 1] = 1; queue[tail++] = i + 1; }
-            if (y > 0 && !ink[i - w] && state[i - w] == 0) { state[i - w] = 1; queue[tail++] = i - w; }
-            if (y < h - 1 && !ink[i + w] && state[i + w] == 0) { state[i + w] = 1; queue[tail++] = i + w; }
+            if (x > 0 && !ink[i - 1] && !outside[i - 1]) { outside[i - 1] = true; queue[tail++] = i - 1; }
+            if (x < w - 1 && !ink[i + 1] && !outside[i + 1]) { outside[i + 1] = true; queue[tail++] = i + 1; }
+            if (y > 0 && !ink[i - w] && !outside[i - w]) { outside[i - w] = true; queue[tail++] = i - w; }
+            if (y < h - 1 && !ink[i + w] && !outside[i + w]) { outside[i + w] = true; queue[tail++] = i + w; }
         }
-        boolean enclosed = false;
-        for (int i = 0; i < n && !enclosed; i++) {
-            enclosed = state[i] == 0 && !ink[i];
-        }
-        if (!enclosed) {
-            return; // nothing enclosed: the glyph stays a line drawing
-        }
-        // the outer ring: ink within a stroke's width of the outside (its own thickness, measured through the ink)
-        final int stroke = Math.max(2, Math.round(w * 0.085f));
-        final int[] dist = new int[n];
-        java.util.Arrays.fill(dist, Integer.MAX_VALUE);
-        head = 0;
-        tail = 0;
+        // the enclosed space gets a soft fill under the untouched line (like Solar's two-tone glyphs)
+        final int rgb = color & 0xFFFFFF, fill = 0x6B; // ~42%
         for (int i = 0; i < n; i++) {
-            if (state[i] == 1) { dist[i] = 0; queue[tail++] = i; }
-        }
-        while (head < tail) {
-            final int i = queue[head++], x = i % w, y = i / w, d = dist[i] + 1;
-            if (d > stroke) {
-                continue;
+            if (!outside[i] && !ink[i]) {
+                final int a = px[i] >>> 24;
+                if (a < fill) {
+                    px[i] = (fill << 24) | rgb;
+                }
             }
-            // 8 neighbours: a stroke measures its real thickness on curves too (4 made diagonals ~1.4× thicker)
-            final int[] nb = {x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1,
-                x > 0 && y > 0 ? i - w - 1 : -1, x < w - 1 && y > 0 ? i - w + 1 : -1,
-                x > 0 && y < h - 1 ? i + w - 1 : -1, x < w - 1 && y < h - 1 ? i + w + 1 : -1};
-            for (int j : nb) {
-                if (j >= 0 && ink[j] && dist[j] > d) { dist[j] = d; queue[tail++] = j; }
-            }
-        }
-        final int rgb = color & 0xFFFFFF;
-        for (int i = 0; i < n; i++) {
-            final int a = px[i] >>> 24;
-            if (state[i] == 1) {
-                continue; // outside: the outer edge's own smooth pixels stay
-            }
-            final int out;
-            if (!ink[i]) {
-                out = 255; // enclosed space: filled
-            } else if (dist[i] <= stroke) {
-                out = 255; // the outer ring
-            } else {
-                out = 255 - a; // an inner line: cut out of the fill (its smooth edge kept, inverted)
-            }
-            px[i] = (out << 24) | rgb;
         }
         b.setPixels(px, 0, w, 0, 0, w, h);
     }
+
+    /** Solar's filled (Bold) glyph for this icon, tinted, or null (no twin, or another icon pack). */
+    @androidx.annotation.Nullable
+    private static Drawable boldIcon(Context context, int id, int color) {
+        if (activePack != PACK_SOLAR && activePack != PACK_STANDARD) {
+            return null;
+        }
+        try {
+            final SparseIntArray solarLine, bold;
+            synchronized (SolegramIcons.class) {
+                if (solarLineMap == null) {
+                    solarLineMap = build(SolegramIconMaps.solarLine());
+                }
+                if (solarBoldMap == null) {
+                    solarBoldMap = build(SolegramIconMaps.solarBold());
+                }
+                solarLine = solarLineMap;
+                bold = solarBoldMap;
+            }
+            final int line = solarLine.get(id);
+            final int res = bold.get(line != 0 ? line : id);
+            if (res == 0) {
+                return null;
+            }
+            final Drawable d = original(context.getResources()).getDrawable(res).mutate();
+            d.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
+            return d;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static SparseIntArray solarBoldMap;
 
     /** The app icon the user picked for the launcher: its background and its logo colour (for the Solegram row's tile). */
     private static int[] appIconColors;
