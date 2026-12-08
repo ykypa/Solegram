@@ -34,6 +34,10 @@ public class SolegramConfig {
     public static boolean useSystemFont;
     /** The app's font: "" = bundled Roboto, "system" = device font, "custom" = the user's chosen/loaded font. */
     public static String appFont = "";
+    /** Roboto Flex: the letters' width (its wdth axis, 75–125, 100 = normal) and grade (GRAD: thicker / thinner strokes
+     *  without changing the width, −100…150; the dark theme takes 25 off by itself). */
+    public static int fontFlexWidth = 100;
+    public static int fontFlexGrade = 0;
     /** A short display name of the chosen font (for the settings row), and a token bumped on every change so the
      *  font cache is dropped when the files change. */
     public static String appFontName = "";
@@ -434,6 +438,8 @@ public class SolegramConfig {
     }
     /** A screenshot in a chat offers the «beautiful screenshot» editor (Android 14+). */
     public static boolean shotOffer = true;
+    /** A soft glow round a video in the viewer, in the colours near its edges (like YouTube's ambient mode). */
+    public static boolean videoGlow = true;
     public static String updateChannel = "";
     public static long lastUpdateCheck;
     public static int skippedUpdateBuild;
@@ -486,7 +492,17 @@ public class SolegramConfig {
         avatarShape = p.getInt("avatarShape", -1);
         ownAvatarShape = p.getInt("ownAvatarShape", -1);
         useSystemFont = p.getBoolean("useSystemFont", false);
-        appFont = p.getString("appFont", useSystemFont && !p.contains("appFont") ? "system" : "");
+        // Roboto Flex is the base font: new installs start with it, and once for everyone who was on the old default
+        // (the bundled Roboto) — a font someone picked themselves (the phone's, an added one) stays
+        if (!p.getBoolean("fontFlexDefault", false)) {
+            final String was = p.getString("appFont", null);
+            final SharedPreferences.Editor e = p.edit().putBoolean("fontFlexDefault", true);
+            if ((was == null && !useSystemFont) || "".equals(was)) {
+                e.putString("appFont", "flex").putString("appFontToken", Long.toString(System.currentTimeMillis()));
+            }
+            e.apply();
+        }
+        appFont = p.getString("appFont", useSystemFont && !p.contains("appFont") ? "system" : "flex");
         if ("custom".equals(appFont) && !p.contains("appFontId")) {
             // a font of the 3.4.1 betas (those were removed): back to the bundled font, its files go
             appFont = "";
@@ -498,9 +514,11 @@ public class SolegramConfig {
         if ("custom".equals(appFont) && !SolegramFonts.customReady()) {
             appFont = ""; // the added font's file is gone
         }
-        if (!appFont.isEmpty() && !"system".equals(appFont) && !"custom".equals(appFont)) {
+        if (!appFont.isEmpty() && !"system".equals(appFont) && !"custom".equals(appFont) && !"flex".equals(appFont)) {
             appFont = "";
         }
+        fontFlexWidth = clamp(p.getInt("fontFlexWidth", 100), 75, 125);
+        fontFlexGrade = clamp(p.getInt("fontFlexGrade", 0), -100, 150);
         appFontName = p.getString("appFontName", "");
         appFontToken = p.getString("appFontToken", "");
         centerTitle = p.getBoolean("centerTitle", false);
@@ -538,7 +556,15 @@ public class SolegramConfig {
         if (!p.getBoolean("settingsTilesMain", false)) {
             p.edit().putBoolean("settingsTilesMain", true).putInt("settingsIconStyle2", SolegramIcons.STYLE_TILES).apply();
         }
-        settingsIconStyle = clamp(p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES), 0, 2);
+        if (!p.getBoolean("settingsTilesMono", false)) {
+            // one-colour tiles are the main look (owner's request, once for everyone on coloured tiles; the choice stays)
+            final SharedPreferences.Editor e = p.edit().putBoolean("settingsTilesMono", true);
+            if (p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES) == SolegramIcons.STYLE_TILES) {
+                e.putInt("settingsIconStyle2", SolegramIcons.STYLE_TILES_MONO);
+            }
+            e.apply();
+        }
+        settingsIconStyle = clamp(p.getInt("settingsIconStyle2", SolegramIcons.STYLE_TILES_MONO), 0, 2);
         monoAvatars = clamp(p.getInt("monoAvatars", 0), 0, 2);
         maxRefreshRate = p.getBoolean("maxRefreshRate", false);
         SolegramIcons.setPack(iconPack);
@@ -758,6 +784,7 @@ public class SolegramConfig {
         devTestGiftCount = clamp(p.getInt("devTestGiftCount", 9), 1, 9);
         devTestGiftIds = p.getString("devTestGiftIds", "");
         shotOffer = p.getBoolean("shotOffer", true);
+        videoGlow = p.getBoolean("videoGlow", true);
         updateChannel = p.getString("updateChannel", "");
         lastUpdateCheck = readLong(p, "lastUpdateCheck");
         skippedUpdateBuild = p.getInt("skippedUpdateBuild", 0);
@@ -780,7 +807,8 @@ public class SolegramConfig {
         GhostMode.onGhostModeChanged();
     }
 
-    /** Sets the app's font. mode: "" (bundled Roboto), "system", or "custom" (files already in SolegramFonts.dir()).
+    /** Sets the app's font. mode: "flex" (bundled Roboto Flex, the base), "" (bundled Roboto), "system", or "custom" (files
+     *  already in SolegramFonts.dir()).
      *  The token changes every time so the font cache is dropped. */
     public static void setAppFont(String mode, String name) {
         appFont = mode == null ? "" : mode;
@@ -918,6 +946,7 @@ public class SolegramConfig {
             case "profileCards":
             case "profileGiftsOrbit":
             case "shotOffer":
+            case "videoGlow":
             case "ghostReadOnInteract":
             case "ghostInDrawer":
             case "backgroundConnection":

@@ -833,7 +833,7 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
                 final float inset = dp(1);
                 AndroidUtilities.rectTmp.set(inset, inset, getWidth() - inset, getHeight() - inset);
                 final float r = Math.max(0, radius - inset);
-                final int form = com.solegram.messenger.SolegramAvatarShape.forContext(SolegramUi.SHAPE_DEFAULT);
+                final int form = com.solegram.messenger.SolegramAvatarShape.forPeer(SolegramUi.SHAPE_DEFAULT, did > 0 ? did : 0);
                 if (form >= 0) {
                     com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, sgFormMatrix, sgFormPath);
                     canvas.drawPath(sgFormPath, ringPaint);

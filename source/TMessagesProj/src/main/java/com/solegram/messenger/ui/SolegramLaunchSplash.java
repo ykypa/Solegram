@@ -60,7 +60,9 @@ public final class SolegramLaunchSplash extends View {
             if (!(decor instanceof ViewGroup)) {
                 return;
             }
-            ((ViewGroup) decor).addView(new SolegramLaunchSplash(activity), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            // the user's own launch animation (a GIF or a short video), else Solegram's logo
+            final View own = SolegramLaunchMediaView.create(activity, Theme.getColor(Theme.key_windowBackgroundWhite) | 0xFF000000);
+            ((ViewGroup) decor).addView(own != null ? own : new SolegramLaunchSplash(activity), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } catch (Throwable e) {
             FileLog.e(e);
         }

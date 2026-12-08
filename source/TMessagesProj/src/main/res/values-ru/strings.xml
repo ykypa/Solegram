@@ -2435,7 +2435,7 @@
     <string name="SG_TranscribeFailed">Не удалось расшифровать: распознавание речи на этом телефоне недоступно или не разобрало слова</string>
     <string name="SG_Font">Шрифт</string>
     <string name="SG_FontChoose">Шрифты</string>
-    <string name="SG_FontDefault">Стандартный (Roboto)</string>
+    <string name="SG_FontDefault">Roboto</string>
     <string name="SG_FontFromFile">Из файла…</string>
     <string name="SG_FontFromLink">По ссылке…</string>
     <string name="SG_FontLinkHint">https://…/font.ttf</string>
@@ -2698,5 +2698,25 @@
     <string name="SG_CloudBotInfo">Если обычный вход в облако не сработает, при нажатии приложение войдёт через бота @Solegram_bot. Это нормально: его чат скрыт и сразу удаляется, писать ему ничего не нужно.</string>
     <string name="SG_OwnAvatarShape">Форма моей аватарки</string>
     <string name="SG_OwnAvatarShapeInfo">Все пользователи Solegram увидят вашу аватарку в этой форме — даже если у себя в настройках они выбрали другую форму для всех аватарок.</string>
+    <string name="SG_FontFlex">Roboto Flex (основной)</string>
+    <string name="SG_FontFlexWidth">Ширина букв</string>
+    <string name="SG_FontFlexGrade">Толщина линий</string>
+    <string name="SG_FontFlexNormal">Обычная</string>
+    <string name="SG_FontFlexInfo">Roboto Flex — гибкий шрифт: каждый размер текста получает своё начертание (мелкий текст чуть шире и открытее, крупный — тоньше и плотнее), у каждого жирного — свой точный вес, курсив — настоящий наклон, а в тёмной теме буквы сами становятся чуть тоньше. Ширина и толщина линий меняются без изменения размера текста.</string>
+    <string name="SG_LaunchAnimation">Анимация запуска</string>
+    <string name="SG_LaunchDefault">Стандартная (логотип Solegram)</string>
+    <string name="SG_LaunchCenter">Своя гифка — по центру</string>
+    <string name="SG_LaunchFull">Своя гифка — на весь экран</string>
+    <string name="SG_LaunchPick">Выбрать гифку или видео</string>
+    <string name="SG_LaunchPickOther">Выбрать другую</string>
+    <string name="SG_LaunchRemove">Убрать свою анимацию</string>
+    <string name="SG_LaunchInfo">Показывается, когда Solegram открывается с главного экрана телефона: GIF, анимированный WebP/PNG (Android 9+) или короткое видео без звука, до 25 МБ. Длиннее 6 секунд не показывается, нажатие пропускает анимацию.</string>
+    <string name="SG_LaunchSet">Своя анимация запуска установлена</string>
+    <string name="SG_LaunchTooBig">Файл больше 25 МБ</string>
+    <string name="SG_LaunchNotMedia">Это не гифка и не видео</string>
+    <string name="SG_LaunchDefaultShort">Стандартная</string>
+    <string name="SG_LaunchOwnShort">Своя</string>
+    <string name="SG_VideoGlow">Свечение вокруг видео</string>
+    <string name="SG_VideoGlowInfo">При просмотре видео по краям мягко светятся цвета того, что сейчас у края кадра</string>
     <!-- SOLEGRAM END -->
 </resources>

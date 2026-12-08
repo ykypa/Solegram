@@ -7680,6 +7680,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             fragment.showDialog(dialog);
             dialog.setCanceledOnTouchOutside(false);
         } else if (id == NotificationCenter.didSetNewTheme) {
+            com.solegram.messenger.SolegramFonts.onThemeDark(Theme.isCurrentThemeDark()); // Roboto Flex's grade follows dark / light
             ThemeBind.updateAll();
             notifyThemeColorsChanged();
             Boolean nightTheme = (Boolean) args[0];

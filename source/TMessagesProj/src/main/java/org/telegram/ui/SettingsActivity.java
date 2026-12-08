@@ -894,6 +894,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(UItem.asCustomShadow(versionView));
+
+        // Solegram: the settings rows have no line under the title (owner's request); a short value that lived there
+        // (the language, the plugins' count) moves to the right side
+        for (UItem item : items) {
+            if (item != null && item.subtext != null && item.instanceOf(SettingCell.Factory.class)) {
+                if (item.textValue == null && (item.id == 10 || item.id == 101)) {
+                    item.textValue = item.subtext;
+                }
+                item.subtext = null;
+            }
+        }
     }
 
     private void presentSettingFragment(BaseFragment fragment) {

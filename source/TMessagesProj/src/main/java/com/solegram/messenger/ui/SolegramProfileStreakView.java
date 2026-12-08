@@ -96,7 +96,11 @@ public class SolegramProfileStreakView extends LinearLayout {
             }
             final int flameSize = (int) (size * 0.86f);
             if (flame.draw(canvas, getWidth() / 2f, (getHeight() + flameSize) / 2f + size * 0.05f, flameSize, color, days, false, 1f) && isShown()) {
-                com.solegram.messenger.SolegramPower.nextFrame(this);
+                if (com.solegram.messenger.SolegramPower.saving()) {
+                    com.solegram.messenger.SolegramPower.nextFrame(this);
+                } else {
+                    postInvalidateOnAnimation(); // the flame at the screen's own rate
+                }
             }
         }
     }

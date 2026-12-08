@@ -35,9 +35,14 @@ public final class SolegramAvatarShape {
      */
     public static int forPeer(int context, long userId) {
         if (userId > 0 && context != SolegramUi.SHAPE_CIRCLE) {
-            final int own = personal(userId);
-            if (own >= 0) {
-                return own;
+            if (isOwn(userId)) {
+                // the own avatar has its OWN shape, apart from the app's shape for everyone (none = the usual one)
+                final int own = SolegramConfig.ownAvatarShape;
+                return own >= 0 && SolegramStickerShapes.known(own) ? own : -1;
+            }
+            final int theirs = personal(userId);
+            if (theirs >= 0) {
+                return theirs;
             }
         }
         return forContext(context);
@@ -80,6 +85,71 @@ public final class SolegramAvatarShape {
             }
         }
         return false;
+    }
+
+    private static final android.util.SparseArray<Float> corners = new android.util.SparseArray<>();
+
+    /**
+     * The tightest corner radius (a share of the side, 0–0.5) of a rounded square that still holds the whole shape:
+     * what a rounded outline round the avatar (the chat header's pill) takes to hug it. A star or a flower gives ~0.5 (a
+     * circle), a squircle-ish shape much less. Measured once per shape on its unit outline.
+     */
+    public static float cornerFraction(int shape) {
+        synchronized (corners) {
+            final Float cached = corners.get(shape);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        float result = 0.5f;
+        try {
+            final Path p = new Path();
+            fill(shape, UNIT_RECT, new Matrix(), p);
+            final android.graphics.PathMeasure pm = new android.graphics.PathMeasure(p, true);
+            final java.util.ArrayList<float[]> pts = new java.util.ArrayList<>();
+            final float[] pos = new float[2];
+            do {
+                final float len = pm.getLength();
+                final int steps = Math.max(64, (int) (len * 400));
+                for (int i = 0; i < steps; i++) {
+                    if (pm.getPosTan(len * i / steps, pos, null)) {
+                        pts.add(new float[]{pos[0], pos[1]});
+                    }
+                }
+            } while (pm.nextContour());
+            float lo = 0f, hi = 0.5f;
+            for (int it = 0; it < 24; it++) {
+                final float r = (lo + hi) / 2f;
+                if (holds(pts, r)) {
+                    lo = r;
+                } else {
+                    hi = r;
+                }
+            }
+            result = lo;
+        } catch (Throwable ignore) {
+        }
+        synchronized (corners) {
+            corners.put(shape, result);
+        }
+        return result;
+    }
+
+    /** Whether a unit rounded square with corner radius r holds every point (each corner checked in its own quarter). */
+    private static boolean holds(java.util.ArrayList<float[]> pts, float r) {
+        final float eps = 0.004f;
+        for (float[] q : pts) {
+            final float x = q[0], y = q[1];
+            final float cx = x < r ? r : x > 1 - r ? 1 - r : x;
+            final float cy = y < r ? r : y > 1 - r ? 1 - r : y;
+            if (cx != x && cy != y) {
+                final float dx = x - cx, dy = y - cy;
+                if (dx * dx + dy * dy > (r + eps) * (r + eps)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     public static boolean active() {

@@ -346,7 +346,7 @@ public final class SolegramIcons {
     }
 
     private static Drawable trimmedGlyph(Context context, int id, int color) {
-        final String key = id + "|" + activePack + "|" + Integer.toHexString(color) + "|" + org.telegram.messenger.AndroidUtilities.density;
+        final String key = id + "|" + activePack + "|" + Integer.toHexString(color) + "|" + org.telegram.messenger.AndroidUtilities.density + "|f";
         android.graphics.Bitmap out = glyphs.get(key);
         if (out == null) {
             Drawable d = lineIcon(context, id, color);
@@ -363,6 +363,8 @@ public final class SolegramIcons {
                 final android.graphics.Bitmap big = android.graphics.Bitmap.createBitmap(render, render, android.graphics.Bitmap.Config.ARGB_8888);
                 d.setBounds(0, 0, render, render);
                 d.draw(new android.graphics.Canvas(big));
+                // on a tile the glyph is FILLED, not a hollow outline (owner's request): see fillGlyph
+                fillGlyph(big, color);
                 // what is really drawn
                 int l = render, t = render, r = -1, btm = -1;
                 final int[] row = new int[render];
@@ -395,6 +397,90 @@ public final class SolegramIcons {
         }
         final android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(context.getResources(), out);
         return bd;
+    }
+
+    /**
+     * Turns a line glyph into a filled one: what its outline encloses is painted solid, the outer edge keeps its smooth
+     * pixels, and the glyph's inner lines (a face inside a circle, the lines inside a bubble) are cut out of the fill as
+     * clear strokes, so the icon reads the same, only solid. A glyph that encloses nothing stays as it is.
+     */
+    static void fillGlyph(android.graphics.Bitmap b, int color) {
+        final int w = b.getWidth(), h = b.getHeight(), n = w * h;
+        final int[] px = new int[n];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        final boolean[] ink = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            ink[i] = (px[i] >>> 24) > 110;
+        }
+        // outside = the empty space reachable from the border
+        final byte[] state = new byte[n]; // 1 outside
+        final int[] queue = new int[n];
+        int head = 0, tail = 0;
+        for (int x = 0; x < w; x++) {
+            for (int y : new int[]{0, h - 1}) {
+                final int i = y * w + x;
+                if (!ink[i] && state[i] == 0) { state[i] = 1; queue[tail++] = i; }
+            }
+        }
+        for (int y = 0; y < h; y++) {
+            for (int x : new int[]{0, w - 1}) {
+                final int i = y * w + x;
+                if (!ink[i] && state[i] == 0) { state[i] = 1; queue[tail++] = i; }
+            }
+        }
+        while (head < tail) {
+            final int i = queue[head++], x = i % w, y = i / w;
+            if (x > 0 && !ink[i - 1] && state[i - 1] == 0) { state[i - 1] = 1; queue[tail++] = i - 1; }
+            if (x < w - 1 && !ink[i + 1] && state[i + 1] == 0) { state[i + 1] = 1; queue[tail++] = i + 1; }
+            if (y > 0 && !ink[i - w] && state[i - w] == 0) { state[i - w] = 1; queue[tail++] = i - w; }
+            if (y < h - 1 && !ink[i + w] && state[i + w] == 0) { state[i + w] = 1; queue[tail++] = i + w; }
+        }
+        boolean enclosed = false;
+        for (int i = 0; i < n && !enclosed; i++) {
+            enclosed = state[i] == 0 && !ink[i];
+        }
+        if (!enclosed) {
+            return; // nothing enclosed: the glyph stays a line drawing
+        }
+        // the outer ring: ink within a stroke's width of the outside (its own thickness, measured through the ink)
+        final int stroke = Math.max(2, Math.round(w * 0.085f));
+        final int[] dist = new int[n];
+        java.util.Arrays.fill(dist, Integer.MAX_VALUE);
+        head = 0;
+        tail = 0;
+        for (int i = 0; i < n; i++) {
+            if (state[i] == 1) { dist[i] = 0; queue[tail++] = i; }
+        }
+        while (head < tail) {
+            final int i = queue[head++], x = i % w, y = i / w, d = dist[i] + 1;
+            if (d > stroke) {
+                continue;
+            }
+            // 8 neighbours: a stroke measures its real thickness on curves too (4 made diagonals ~1.4× thicker)
+            final int[] nb = {x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1,
+                x > 0 && y > 0 ? i - w - 1 : -1, x < w - 1 && y > 0 ? i - w + 1 : -1,
+                x > 0 && y < h - 1 ? i + w - 1 : -1, x < w - 1 && y < h - 1 ? i + w + 1 : -1};
+            for (int j : nb) {
+                if (j >= 0 && ink[j] && dist[j] > d) { dist[j] = d; queue[tail++] = j; }
+            }
+        }
+        final int rgb = color & 0xFFFFFF;
+        for (int i = 0; i < n; i++) {
+            final int a = px[i] >>> 24;
+            if (state[i] == 1) {
+                continue; // outside: the outer edge's own smooth pixels stay
+            }
+            final int out;
+            if (!ink[i]) {
+                out = 255; // enclosed space: filled
+            } else if (dist[i] <= stroke) {
+                out = 255; // the outer ring
+            } else {
+                out = 255 - a; // an inner line: cut out of the fill (its smooth edge kept, inverted)
+            }
+            px[i] = (out << 24) | rgb;
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h);
     }
 
     /** The app icon the user picked for the launcher: its background and its logo colour (for the Solegram row's tile). */

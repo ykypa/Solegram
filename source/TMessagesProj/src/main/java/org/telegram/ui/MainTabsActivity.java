@@ -929,7 +929,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     final float half = dp(16);
                     final float r = half * com.solegram.messenger.SolegramUi.avatarPercent(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT) / 100f;
                     final float cx = getWidth() / 2.0f, cy = getHeight() / 2.0f;
-                    final int form = com.solegram.messenger.SolegramAvatarShape.forContext(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT);
+                    // the own avatar: its own shape (apart from the app's shape for everyone)
+                    final int form = com.solegram.messenger.SolegramAvatarShape.forPeer(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT,
+                        UserConfig.getInstance(currentAccount).getClientUserId());
                     if (form >= 0) {
                         AndroidUtilities.rectTmp.set(cx - half, cy - half, cx + half, cy + half);
                         com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, sgFormMatrix, sgFormPath);

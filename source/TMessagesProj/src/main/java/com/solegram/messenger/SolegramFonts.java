@@ -104,6 +104,9 @@ public final class SolegramFonts {
             return null; // bundled Roboto
         }
         String p = assetPath.toLowerCase();
+        if ("flex".equals(mode)) {
+            return flexFor(p);
+        }
         if ("custom".equals(mode) && p.startsWith("fonts/num")) {
             // the rounded digits of counters and badges: in an added font too (its digits)
             resetIfChanged();
@@ -391,6 +394,12 @@ public final class SolegramFonts {
         if ("system".equals(mode)) {
             return new Typeface[]{ORIGINAL_DEFAULT, ORIGINAL_MEDIUM};
         }
+        if ("flex".equals(mode)) {
+            final Typeface[] faces = flexPreview(SolegramConfig.fontFlexWidth, previewGrade(SolegramConfig.fontFlexGrade));
+            if (faces != null) {
+                return faces;
+            }
+        }
         Typeface medium;
         try {
             medium = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), "fonts/rmedium.ttf");
@@ -405,16 +414,18 @@ public final class SolegramFonts {
      * drawn in the default) uses it. Called once at start, before any view; nothing happens if Android refuses.
      */
     public static void applyDefault() {
-        if (!"custom".equals(SolegramConfig.appFont) || ApplicationLoaderReady.notReady()) {
+        final boolean flexMode = "flex".equals(SolegramConfig.appFont) && Build.VERSION.SDK_INT >= 26;
+        if (!("custom".equals(SolegramConfig.appFont) || flexMode) || ApplicationLoaderReady.notReady()) {
             return;
         }
+        flexOn = flexMode;
         try {
-            final Typeface t = custom(400, false);
+            final Typeface t = face(400, false);
             if (t == null) {
                 return;
             }
             sgRegular = t;
-            sgBold = orSame(custom(700, false), orSame(custom(500, false), t));
+            sgBold = orSame(face(700, false), orSame(face(500, false), t));
             try {
                 final java.lang.reflect.Method m = Typeface.class.getDeclaredMethod("setDefault", Typeface.class);
                 m.setAccessible(true);
@@ -425,10 +436,10 @@ public final class SolegramFonts {
             // much of the app names a typeface itself: Typeface.DEFAULT / SANS_SERIF / DEFAULT_BOLD (80+ places), the
             // defaults by style, and families by name ("sans-serif-medium" in styles, charts, chips): all of them
             // become the added font. Each step is separate, so one Android refusing does not stop the others.
-            final Typeface medium = orSame(custom(500, false), t);
-            final Typeface bold = orSame(custom(700, false), medium);
-            final Typeface italic = orSame(custom(400, true), t);
-            final Typeface boldItalic = orSame(custom(700, true), bold);
+            final Typeface medium = orSame(face(500, false), t);
+            final Typeface bold = orSame(face(700, false), medium);
+            final Typeface italic = orSame(face(400, true), t);
+            final Typeface boldItalic = orSame(face(700, true), bold);
             setStatic("DEFAULT", t);
             setStatic("SANS_SERIF", t);
             setStatic("DEFAULT_BOLD", bold);
@@ -448,6 +459,15 @@ public final class SolegramFonts {
                     }
                     for (String family : new String[]{"sans-serif-medium", "google-sans-medium", "roboto-medium"}) {
                         fonts.put(family, medium);
+                    }
+                    if (flexMode) {
+                        // Roboto Flex has every weight and width itself: the named families get their real ones
+                        putFace(fonts, "sans-serif-light", flex(300, false, 14, appWidth()));
+                        putFace(fonts, "sans-serif-thin", flex(200, false, 14, appWidth()));
+                        putFace(fonts, "sans-serif-black", flex(900, false, 14, appWidth()));
+                        putFace(fonts, "sans-serif-condensed", flex(400, false, 14, condensed()));
+                        putFace(fonts, "sans-serif-condensed-medium", flex(500, false, 14, condensed()));
+                        putFace(fonts, "sans-serif-condensed-light", flex(300, false, 14, condensed()));
                     }
                     try {
                         map.putAll(fonts);
@@ -475,7 +495,25 @@ public final class SolegramFonts {
     public static void adopt(android.graphics.Paint paint) {
         final Typeface t = sgRegular;
         if (t != null && paint != null && paint.getTypeface() != t && plainDefault(paint.getTypeface())) {
-            paint.setTypeface(t);
+            paint.setTypeface(flexOn ? sized(t, paint.getTextSize()) : t);
+        }
+    }
+
+    /**
+     * Every paint.setTextSize(...) in the app comes here (the build rewrites it). With Roboto Flex the face follows the
+     * size: its optical-size axis draws small text a little wider and more open, big text tighter and finer — as type is
+     * drawn for print at each size. Costs one map look-up when nothing changes.
+     */
+    public static void sgSetTextSize(android.graphics.Paint paint, float size) {
+        paint.setTextSize(size);
+        if (flexOn) {
+            final Typeface t = paint.getTypeface();
+            if (t != null) {
+                final Typeface s = sized(t, size);
+                if (s != t) {
+                    paint.setTypeface(s);
+                }
+            }
         }
     }
 
@@ -488,9 +526,270 @@ public final class SolegramFonts {
             } else if (typeface == ORIGINAL_BOLD && sgBold != null) {
                 typeface = sgBold;
             }
+            if (flexOn && typeface != null) {
+                typeface = sized(typeface, paint.getTextSize());
+            }
         }
         return paint.setTypeface(typeface);
     }
+
+    // region Roboto Flex
+
+    public static final String FLEX_ASSET = "fonts/RobotoFlex.ttf";
+    /** Roboto Flex is the font in use (Android 8+: its axes need Typeface.Builder). */
+    private static volatile boolean flexOn;
+    private static final ConcurrentHashMap<String, Typeface> flexFaces = new ConcurrentHashMap<>();
+    /** A Roboto Flex face -> {weight, italic 0/1, optical size, width} (to re-make it at another size). */
+    private static final ConcurrentHashMap<Typeface, int[]> flexInfo = new ConcurrentHashMap<>();
+    // optical sizes the faces are made at (the axis runs 8–144 pt; text sizes snap to the nearest)
+    private static final int[] OPSZ = {9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, 144};
+
+    public static boolean flexActive() {
+        return flexOn;
+    }
+
+    private static int condensed() {
+        return Math.max(75, Math.round(appWidth() * 0.82f));
+    }
+
+    /** Whether the app's theme is dark, told by LaunchActivity on every theme change (null: not told yet). */
+    private static volatile Boolean themeDark;
+
+    public static void onThemeDark(boolean dark) {
+        themeDark = dark;
+    }
+
+    /**
+     * The grade: the user's, minus a little in a dark theme (light text on dark looks bolder than it is). Until the app
+     * says which theme is on, the phone's night mode stands in (the theme class itself is not touched from here: it may
+     * not be ready this early).
+     */
+    private static int grade() {
+        int g = SolegramConfig.fontFlexGrade;
+        boolean dark;
+        final Boolean told = themeDark;
+        if (told != null) {
+            dark = told;
+        } else {
+            try {
+                final int mode = ApplicationLoader.applicationContext.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+                dark = mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            } catch (Throwable e) {
+                dark = false;
+            }
+        }
+        if (dark) {
+            g -= 25;
+        }
+        return Math.max(-200, Math.min(150, g));
+    }
+
+    private static int opszFor(float textSizePx) {
+        float pt = 14;
+        try {
+            final float density = org.telegram.messenger.AndroidUtilities.density;
+            if (density > 0 && textSizePx > 0) {
+                pt = textSizePx / density;
+            }
+        } catch (Throwable ignore) {
+        }
+        int best = OPSZ[0];
+        for (int o : OPSZ) {
+            if (Math.abs(o - pt) < Math.abs(best - pt)) {
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** The same Roboto Flex face made for this text size (or the face itself when it is not one of ours). */
+    private static Typeface sized(Typeface t, float textSizePx) {
+        final int[] info = flexInfo.get(t);
+        if (info == null) {
+            return t;
+        }
+        final int opsz = opszFor(textSizePx);
+        if (info[2] == opsz) {
+            return t;
+        }
+        final Typeface s = flex(info[0], info[1] != 0, opsz, info[3]);
+        return s != null ? s : t;
+    }
+
+    /**
+     * A Roboto Flex face: the exact weight (wght), optical size (opsz), width (wdth), grade (GRAD), and for italics its
+     * real slant (slnt −10: Roboto Flex has no separate italic, it leans the upright letters properly).
+     */
+    @androidx.annotation.Nullable
+    public static Typeface flex(int weight, boolean italic, int opsz, int width) {
+        if (Build.VERSION.SDK_INT < 26) {
+            return null;
+        }
+        weight = Math.max(100, Math.min(1000, weight));
+        width = Math.max(25, Math.min(151, width));
+        // the app's grade is taken once (at the first face) and kept for the run: a theme switch or a slider doesn't
+        // start a second set of faces (the setting applies after a restart, as the font itself does)
+        int grade = appGrade;
+        if (grade == Integer.MIN_VALUE) {
+            grade = appGrade = grade();
+        }
+        final String key = weight + "/" + (italic ? 1 : 0) + "/" + opsz + "/" + width + "/" + grade;
+        Typeface t = flexFaces.get(key);
+        if (t != null) {
+            return t;
+        }
+        t = buildFlex(weight, italic, opsz, width, grade);
+        if (t == null) {
+            return null;
+        }
+        if (t != null) {
+            flexFaces.put(key, t);
+            flexInfo.put(t, new int[]{weight, italic ? 1 : 0, opsz, width});
+        }
+        return t;
+    }
+
+    private static volatile int appGrade = Integer.MIN_VALUE;
+    private static volatile int appWidthNow = -1;
+
+    /** The letters' width for this run (taken once; the slider applies after a restart, like the font). */
+    private static int appWidth() {
+        int w = appWidthNow;
+        if (w < 0) {
+            w = appWidthNow = SolegramConfig.fontFlexWidth;
+        }
+        return w;
+    }
+
+    /**
+     * A Roboto Flex face from the font FILE in the app's files (copied out of the APK once): Android maps a file and
+     * shares it between all faces, while each face made from the (compressed) asset would unpack its own 1.7 MB copy.
+     */
+    @androidx.annotation.Nullable
+    private static Typeface buildFlex(int weight, boolean italic, int opsz, int width, int grade) {
+        try {
+            final File file = flexFile();
+            if (file == null) {
+                return null;
+            }
+            final String axes = "'wght' " + weight + ", 'opsz' " + opsz + ", 'wdth' " + width + ", 'GRAD' " + grade
+                + (italic ? ", 'slnt' -10" : "");
+            return new Typeface.Builder(file).setFontVariationSettings(axes).setWeight(weight).setItalic(italic).build();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static volatile File flexFile;
+
+    @androidx.annotation.Nullable
+    private static File flexFile() {
+        File f = flexFile;
+        if (f != null) {
+            return f;
+        }
+        synchronized (SolegramFonts.class) {
+            if (flexFile != null) {
+                return flexFile;
+            }
+            try {
+                final File dir = new File(ApplicationLoader.applicationContext.getFilesDir(), "solegram_flex");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                f = new File(dir, "RobotoFlex-" + org.telegram.messenger.BuildConfig.SOLEGRAM_BUILD + ".ttf");
+                if (!f.isFile() || f.length() < 1024) {
+                    final File[] old = dir.listFiles();
+                    if (old != null) {
+                        for (File o : old) {
+                            //noinspection ResultOfMethodCallIgnored
+                            o.delete();
+                        }
+                    }
+                    final File part = new File(dir, "part.tmp");
+                    try (java.io.InputStream in = ApplicationLoader.applicationContext.getAssets().open(FLEX_ASSET);
+                         java.io.OutputStream out = new java.io.FileOutputStream(part)) {
+                        final byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                        }
+                    }
+                    if (!part.renameTo(f)) {
+                        return null;
+                    }
+                }
+                flexFile = f;
+                return f;
+            } catch (Throwable e) {
+                FileLog.e(e);
+                return null;
+            }
+        }
+    }
+
+    /** Faces for the font screen's preview: made for this look and not kept (sliders must not pile faces up). */
+    @androidx.annotation.Nullable
+    public static Typeface[] flexPreview(int width, int grade) {
+        if (Build.VERSION.SDK_INT < 26) {
+            return null;
+        }
+        final Typeface r = buildFlex(400, false, 14, width, grade), m = buildFlex(500, false, 14, width, grade);
+        return r != null && m != null ? new Typeface[]{r, m} : null;
+    }
+
+    /** The grade the preview shows for a slider value (the dark theme takes its 25 off, as in the app). */
+    public static int previewGrade(int userGrade) {
+        final int was = SolegramConfig.fontFlexGrade;
+        SolegramConfig.fontFlexGrade = userGrade;
+        try {
+            return grade();
+        } finally {
+            SolegramConfig.fontFlexGrade = was;
+        }
+    }
+
+    /** For a bundled Roboto asset: the matching Roboto Flex face. */
+    private static Typeface flexFor(String p) {
+        if (Build.VERSION.SDK_INT < 26 || p.contains("rmono")) {
+            return null; // code stays monospaced (Telegram's own mono face); old Androids keep the bundled Roboto
+        }
+        final boolean italic = p.contains("italic");
+        final int w = appWidth();
+        if (p.startsWith("fonts/num")) {
+            return flex(600, false, 14, w); // counters / badges digits
+        }
+        if (!p.startsWith("fonts/r")) {
+            return null; // Instant View serif, the TON sign, icons stay as they are
+        }
+        if (p.contains("rcondensedbold")) {
+            return flex(700, false, 14, condensed());
+        }
+        if (p.contains("rextrabold")) {
+            return flex(800, italic, 14, w);
+        }
+        if (p.contains("medium") || p.contains("rbold")) {
+            return flex(500, italic, 14, w);
+        }
+        return flex(400, italic, 14, w);
+    }
+
+    private static void putFace(java.util.Map<String, Typeface> fonts, String family, Typeface t) {
+        if (t != null) {
+            fonts.put(family, t);
+        }
+    }
+
+    /** The face of the font in use for a weight: Roboto Flex or the added font. */
+    private static Typeface face(int weight, boolean italic) {
+        if (flexOn) {
+            return flex(weight, italic, 14, appWidth());
+        }
+        return custom(weight, italic);
+    }
+
+    // endregion
 
     private static Typeface orSame(Typeface t, Typeface fallback) {
         return t != null ? t : fallback;
@@ -508,7 +807,7 @@ public final class SolegramFonts {
 
     /** An added font is in use (Telegram's "system bold" switch must not take medium text away from it). */
     public static boolean customActive() {
-        return "custom".equals(SolegramConfig.appFont);
+        return "custom".equals(SolegramConfig.appFont) || flexOn;
     }
 
     private static Typeface variation(File file, int weight, boolean italic) {

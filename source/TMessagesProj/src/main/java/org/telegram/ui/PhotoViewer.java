@@ -20434,6 +20434,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 updatePipVideoRect(containerWidth / 2f + getAdditionX(currentEditMode) + translateX, containerHeight / 2f + getAdditionY(currentEditMode) + currentTranslationY + (currentEditMode != EDIT_MODE_PAINT ? currentPanTranslationY : 0), width * (currentScale - scaleDiff), height * (currentScale - scaleDiff));
                 if (!usedSurfaceView || firstFrameRendered) {
+                    // Solegram: the soft glow round the video, in the colours near its edges (behind the picture)
+                    solegramDrawVideoGlow(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight(), alpha * videoCrossfadeAlpha);
                     aspectRatioFrameLayout.draw(canvas);
                     if (framesRewinder != null) {
                         framesRewinder.draw(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight());
@@ -23791,6 +23793,113 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         pipVideoRectUpdateScheduled = false;
         invalidatePipSession();
     };
+
+    // region Solegram: video edge glow
+    private android.graphics.Bitmap sgGlowSample, sgGlowNow, sgGlowWas;
+    private android.graphics.Canvas sgGlowCanvas;
+    private final Paint sgGlowPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private long sgGlowSampledAt, sgGlowChangedAt;
+    private boolean sgGlowCopying;
+    private Object sgGlowPlayer;
+    private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 14;
+
+    /**
+     * Like YouTube's ambient mode: ~10 times a second a tiny copy of the frame is taken, blurred far past its edges into
+     * a transparent border, and drawn behind the video a little larger, so a soft light in the colours near each edge
+     * spills round the picture. Cross-fades between samples; only while a video is shown in the viewer, not in editing.
+     */
+    private void solegramDrawVideoGlow(Canvas canvas, int w, int h, float alpha) {
+        if (!com.solegram.messenger.SolegramConfig.videoGlow || w <= 0 || h <= 0 || alpha <= 0.01f || currentEditMode != EDIT_MODE_NONE
+            || !isCurrentVideo || pipAnimationInProgress || switchingInlineMode) {
+            return;
+        }
+        if (sgGlowPlayer != videoPlayer) {
+            // another video: its own glow only (not the last one's), and not before its first frame
+            sgGlowPlayer = videoPlayer;
+            sgGlowNow = null;
+            sgGlowWas = null;
+        }
+        if (!videoCrossfadeStarted) {
+            return;
+        }
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (now - sgGlowSampledAt > 100) {
+            sgGlowSampledAt = now;
+            sgSampleVideo(w, h);
+        }
+        final android.graphics.Bitmap cur = sgGlowNow;
+        if (cur == null) {
+            return;
+        }
+        final float fade = Math.min(1f, (now - sgGlowChangedAt) / 90f); // shorter than the 100 ms between samples
+        final float inner = SG_GLOW_W, sx = w / inner, sy = h / (float) (cur.getHeight() - 2 * SG_GLOW_PAD);
+        final float pw = SG_GLOW_PAD * sx, ph = SG_GLOW_PAD * sy;
+        AndroidUtilities.rectTmp.set(-pw, -ph, w + pw, h + ph);
+        final float strength = 0.62f * alpha;
+        if (sgGlowWas != null && fade < 1f && !sgGlowWas.isRecycled()) {
+            sgGlowPaint.setAlpha((int) (255 * strength * (1f - fade)));
+            canvas.drawBitmap(sgGlowWas, null, AndroidUtilities.rectTmp, sgGlowPaint);
+        }
+        sgGlowPaint.setAlpha((int) (255 * strength * fade));
+        canvas.drawBitmap(cur, null, AndroidUtilities.rectTmp, sgGlowPaint);
+        if (fade < 1f) {
+            containerView.postInvalidateOnAnimation();
+        } else if (isPlaying) {
+            containerView.postInvalidateDelayed(100);
+        }
+    }
+
+    /** A tiny copy of the current frame → padded, blurred bitmap (TextureView now; a SurfaceView through PixelCopy). */
+    private void sgSampleVideo(int w, int h) {
+        final int sw = SG_GLOW_W, sh = Math.max(4, Math.min(80, Math.round(SG_GLOW_W * h / (float) w)));
+        if (sgGlowSample == null || sgGlowSample.getWidth() != sw || sgGlowSample.getHeight() != sh) {
+            sgGlowSample = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888);
+        }
+        if (!usedSurfaceView && videoTextureView != null && videoTextureView.isAvailable()) {
+            try {
+                videoTextureView.getBitmap(sgGlowSample);
+                sgBlurSample();
+            } catch (Throwable ignore) {
+            }
+        } else if (usedSurfaceView && videoSurfaceView != null && Build.VERSION.SDK_INT >= 24 && !sgGlowCopying
+            && videoSurfaceView.getHolder().getSurface() != null && videoSurfaceView.getHolder().getSurface().isValid()) {
+            sgGlowCopying = true;
+            try {
+                android.view.PixelCopy.request(videoSurfaceView, sgGlowSample, result -> {
+                    sgGlowCopying = false;
+                    if (result == android.view.PixelCopy.SUCCESS) {
+                        sgBlurSample();
+                        if (containerView != null) {
+                            containerView.invalidate();
+                        }
+                    }
+                }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            } catch (Throwable e) {
+                sgGlowCopying = false;
+            }
+        }
+    }
+
+    private void sgBlurSample() {
+        final int pw = sgGlowSample.getWidth() + 2 * SG_GLOW_PAD, ph = sgGlowSample.getHeight() + 2 * SG_GLOW_PAD;
+        // two bitmaps swapped: the new sample, and the one it fades from
+        android.graphics.Bitmap next = sgGlowWas;
+        if (next == null || next.isRecycled() || next.getWidth() != pw || next.getHeight() != ph) {
+            next = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+        }
+        if (sgGlowCanvas == null) {
+            sgGlowCanvas = new android.graphics.Canvas();
+        }
+        sgGlowCanvas.setBitmap(next);
+        next.eraseColor(0);
+        sgGlowCanvas.drawBitmap(sgGlowSample, SG_GLOW_PAD, SG_GLOW_PAD, null);
+        sgGlowCanvas.setBitmap(null);
+        Utilities.stackBlurBitmap(next, 9);
+        sgGlowWas = sgGlowNow;
+        sgGlowNow = next;
+        sgGlowChangedAt = android.os.SystemClock.uptimeMillis();
+    }
+    // endregion
 
     private void updatePipVideoRect(float centerX, float centerY, float width, float height) {
         final float left = centerX - width / 2f, top = centerY - height / 2f;

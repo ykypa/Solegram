@@ -44,6 +44,7 @@ public class SolegramFontsActivity extends UniversalFragment {
     private static final int ID_DEFAULT = 1;
     private static final int ID_SYSTEM = 2;
     private static final int ID_ADD = 3;
+    private static final int ID_FLEX = 4;
     private static final int ID_FONT = 1000;
     private static final int REQUEST_FONT = 0x5F0E;
 
@@ -75,6 +76,9 @@ public class SolegramFontsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
         final String active = SolegramFonts.activeId();
         items.add(UItem.asHeader(getString(R.string.SG_FontTitle)));
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            items.add(UItem.asRadio(ID_FLEX, getString(R.string.SG_FontFlex)).setChecked("flex".equals(SolegramConfig.appFont)));
+        }
         items.add(UItem.asRadio(ID_DEFAULT, getString(R.string.SG_FontDefault)).setChecked(SolegramConfig.appFont.isEmpty()));
         items.add(UItem.asRadio(ID_SYSTEM, getString(R.string.SG_FontSystem)).setChecked("system".equals(SolegramConfig.appFont)));
         for (int i = 0; i < fonts.size(); i++) {
@@ -83,6 +87,24 @@ public class SolegramFontsActivity extends UniversalFragment {
         }
         items.add(UItem.asButton(ID_ADD, R.drawable.msg_add, getString(R.string.SG_FontAdd)).accent());
         items.add(UItem.asShadow(getString(R.string.SG_FontOwnInfo)));
+        if ("flex".equals(SolegramConfig.appFont) && android.os.Build.VERSION.SDK_INT >= 26) {
+            // Roboto Flex's own axes: the width of the letters and their grade (stroke thickness at the same width)
+            items.add(UItem.asHeader(getString(R.string.SG_FontFlexWidth)));
+            items.add(UItem.asIntSlideView(1, 75, SolegramConfig.fontFlexWidth, 125,
+                v -> v == 100 ? getString(R.string.SG_FontFlexNormal) : v + "%",
+                v -> {
+                    SolegramConfig.putInt("fontFlexWidth", v);
+                    flexTuned();
+                }));
+            items.add(UItem.asHeader(getString(R.string.SG_FontFlexGrade)));
+            items.add(UItem.asIntSlideView(1, -100, SolegramConfig.fontFlexGrade, 150,
+                v -> v == 0 ? getString(R.string.SG_FontFlexNormal) : (v > 0 ? "+" + v : String.valueOf(v)),
+                v -> {
+                    SolegramConfig.putInt("fontFlexGrade", v);
+                    flexTuned();
+                }));
+            items.add(UItem.asShadow(getString(R.string.SG_FontFlexInfo)));
+        }
     }
 
     private SolegramFonts.Entry entry(String id) {
@@ -129,6 +151,18 @@ public class SolegramFontsActivity extends UniversalFragment {
         return super.onBackPressed(invoked);
     }
 
+    /** A Roboto Flex axis moved: the preview shows it at once, the app after a restart (offered once). */
+    private final Runnable flexPreviewLater = () -> showFaces("flex", null);
+
+    private void flexTuned() {
+        // the preview follows once the slider rests for a moment (each step would make new faces)
+        AndroidUtilities.cancelRunOnUIThread(flexPreviewLater);
+        AndroidUtilities.runOnUIThread(flexPreviewLater, 180);
+        if (!changed) {
+            restartOffer();
+        }
+    }
+
     private void restartOffer() {
         changed = true;
         BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.SG_FontRestart), getString(R.string.SG_Restart),
@@ -137,8 +171,8 @@ public class SolegramFontsActivity extends UniversalFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == ID_DEFAULT || item.id == ID_SYSTEM) {
-            final String mode = item.id == ID_SYSTEM ? "system" : "";
+        if (item.id == ID_DEFAULT || item.id == ID_SYSTEM || item.id == ID_FLEX) {
+            final String mode = item.id == ID_SYSTEM ? "system" : item.id == ID_FLEX ? "flex" : "";
             if (!mode.equals(SolegramConfig.appFont)) {
                 SolegramFonts.selectBuiltIn(mode);
                 showFaces(mode, null);

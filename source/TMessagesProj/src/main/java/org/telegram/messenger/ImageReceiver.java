@@ -502,6 +502,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         if (parentObject == null) {
             parentObject = object;
         }
+        if (object instanceof TLRPC.User) {
+            // Solegram: whoever is shown (a member list, search, anything) — the look they chose (their avatar's own
+            // shape…) is asked of Solegram's cloud, in batches, so it shows everywhere, not only after their profile
+            final TLRPC.User u = (TLRPC.User) object;
+            if (!u.self && !u.bot && u.id > 0) {
+                com.solegram.messenger.SolegramCloud.want(currentAccount, u.id);
+            }
+        }
         setUseRoundForThumbDrawable(true);
         BitmapDrawable strippedBitmap = null;
         boolean hasStripped = false;

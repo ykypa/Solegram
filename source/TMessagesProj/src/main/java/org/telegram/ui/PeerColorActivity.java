@@ -921,6 +921,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 profilePreview = new ProfilePreview(getContext(), currentAccount, dialogId, resourceProvider);
                 updateProfilePreview(false);
                 if (!isChannel) {
+                    // Solegram: a tap on the avatar picks its shape (the same sheet as the row below)
+                    profilePreview.sgOnAvatarClick = () -> sgShowAvatarShapeSheet(sgAvatarShapeRow);
+                }
+                if (!isChannel) {
                     // Solegram: the own profile's card is edited right here
                     // refreshed a frame later: a change can come from the end of a drag, mid-layout
                     sgSection = new com.solegram.messenger.ui.SolegramProfileCardSection(PeerColorActivity.this, currentAccount, () -> AndroidUtilities.runOnUIThread(this::sgRefresh));
@@ -1500,8 +1504,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", shape);
                 com.solegram.messenger.SolegramNameEmojiShare.scheduleSync(); // → Solegram's cloud: others see it
                 com.solegram.messenger.ui.SolegramSettingsActivity.redrawEverything();
-                if (listAdapter != null) {
+                if (listAdapter != null && position >= 0) {
                     listAdapter.notifyItemChanged(position);
+                }
+                if (profilePreview != null) {
+                    profilePreview.invalidate();
                 }
             });
             box.addView(picker, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -4218,16 +4225,53 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             final float avatarR = isForum ? dp(18) : Math.min(rectF.width() / 2f, dp(54) * com.solegram.messenger.SolegramUi.avatarPercent(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT) / 100f);
             final float r = rectF.width() / 2f + dp(4);
             final float rr = avatarR + dp(4);
-            canvas.drawRoundRect(
-                    rectF.centerX() - r,
-                    rectF.centerY() - r,
-                    rectF.centerX() + r,
-                    rectF.centerY() + r,
-                    rr, rr,
-                    storyGradient.getPaint(rectF)
-            );
+            // the avatar's own shape (the one chosen for it, else the app's), the ring a little outside it
+            final int form = isForum ? -1 : com.solegram.messenger.SolegramAvatarShape.forPeer(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT,
+                isChannel ? 0 : dialogId > 0 ? dialogId : UserConfig.getInstance(currentAccount).getClientUserId());
+            if (form >= 0) {
+                AndroidUtilities.rectTmp.set(rectF.centerX() - r, rectF.centerY() - r, rectF.centerX() + r, rectF.centerY() + r);
+                com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, sgRingMatrix, sgRingPath);
+                canvas.drawPath(sgRingPath, storyGradient.getPaint(rectF));
+            } else {
+                canvas.drawRoundRect(
+                        rectF.centerX() - r,
+                        rectF.centerY() - r,
+                        rectF.centerX() + r,
+                        rectF.centerY() + r,
+                        rr, rr,
+                        storyGradient.getPaint(rectF)
+                );
+            }
 
             super.dispatchDraw(canvas);
+        }
+
+        private final android.graphics.Path sgRingPath = new android.graphics.Path();
+        private final android.graphics.Matrix sgRingMatrix = new android.graphics.Matrix();
+        /** Solegram: a tap on the avatar (the customization screen opens the avatar's shape there). */
+        public Runnable sgOnAvatarClick;
+        private boolean sgAvatarDown;
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (sgOnAvatarClick != null) {
+                final boolean inside = rectF.contains(e.getX(), e.getY());
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN && inside) {
+                    sgAvatarDown = true;
+                    return true;
+                }
+                if (sgAvatarDown && e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    sgAvatarDown = false;
+                    if (inside) {
+                        sgOnAvatarClick.run();
+                    }
+                    return true;
+                }
+                if (e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    sgAvatarDown = false;
+                }
+            }
+            return super.onTouchEvent(e);
         }
     }
 

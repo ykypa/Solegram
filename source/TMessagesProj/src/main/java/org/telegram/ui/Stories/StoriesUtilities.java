@@ -136,7 +136,8 @@ public class StoriesUtilities {
         // the strip of stories at the top too: its avatars have the shape of the avatars outside chats
         sgAvatarPercent = isForum ? 100 : com.solegram.messenger.SolegramUi.avatarPercent(params.isDialogStoriesCell ? com.solegram.messenger.SolegramUi.SHAPE_DEFAULT : avatarImage.solegramShape);
         sgAvatarWidth = avatarImage.getImageWidth();
-        sgShapeNow = isForum ? -1 : com.solegram.messenger.SolegramAvatarShape.forContext(params.isDialogStoriesCell ? com.solegram.messenger.SolegramUi.SHAPE_DEFAULT : avatarImage.solegramShape);
+        // the shape of this user's own avatar (theirs over the app's; the own one apart from it)
+        sgShapeNow = isForum ? -1 : com.solegram.messenger.SolegramAvatarShape.forPeer(params.isDialogStoriesCell ? com.solegram.messenger.SolegramUi.SHAPE_DEFAULT : avatarImage.solegramShape, dialogId > 0 ? dialogId : 0);
         if (params.drawHiddenStoriesAsSegments) {
             hasStories = storiesController.hasHiddenStories();
         }

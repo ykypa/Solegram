@@ -3047,7 +3047,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final int[] radii = receiver.getRoundRadius();
             final int base = radii != null && radii.length > 0 ? radii[0] : dp(21);
             final int percent = com.solegram.messenger.SolegramUi.avatarPercent(receiver.solegramShape);
-            final float avatar = percent >= 100 ? base : base * percent / 100f;
+            float avatar = percent >= 100 ? base : base * percent / 100f;
+            // an avatar shape (the app's, or the one this person chose for their own avatar): the tightest rounding
+            // that still holds the shape, so the pill's left end hugs it
+            final int form = receiver.solegramAvatarForm();
+            if (form >= 0) {
+                avatar = 2f * base * com.solegram.messenger.SolegramAvatarShape.cornerFraction(form);
+            }
             // the avatar (42 dp less a pixel) in the 46 dp pill: about 2.33 dp all round
             final float fitted = Math.min(round, avatar + dp(2.33f));
             target = lerp(round, fitted, shown * (1f - Math.min(1f, takenOver)));

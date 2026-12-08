@@ -261,6 +261,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_GLASS_PRESET_FROST = 4479;
     private static final int ID_GLASS_PRESET_SIMPLE = 4480;
     private static final int ID_UI_SCALE = 4481;
+    private static final int ID_LAUNCH_ANIMATION = 4485;
     private static final int ID_MONO_AVATARS_LETTERS = 4475;
     private static final int ID_MONO_AVATARS_ALL = 4476;
     private static final int ID_ICONS_MONO = 4473;
@@ -330,6 +331,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_TEST_GIFTS = 4306;
     private static final int ID_SHARE_THEME = 4307;
     private static final int ID_SHOT_OFFER = 4308;
+    private static final int ID_VIDEO_GLOW = 4486;
     private static final int ID_LEAVE_CHATS = 4390;
     private static final int ID_TEST_GIFTS_PICK = 4309;
     private static final int ID_STREAKS = 1140;
@@ -547,6 +549,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
         items.add(UItem.asHeader(getString(R.string.SG_Interface)));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
+        items.add(tile(UItem.asButton(ID_LAUNCH_ANIMATION, R.drawable.msg_gif, getString(R.string.SG_LaunchAnimation),
+            getString(com.solegram.messenger.SolegramLaunchMedia.mode() == com.solegram.messenger.SolegramLaunchMedia.MODE_DEFAULT ? R.string.SG_LaunchDefaultShort : R.string.SG_LaunchOwnShort)), TILE_PURPLE));
         items.add(tile(UItem.asButton(ID_THEMES, R.drawable.msg_theme, getString(R.string.SG_ThemesAndIcons)), TILE_BLUE));
         items.add(UItem.asShadow(null));
 
@@ -953,6 +957,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asHeader(getString(R.string.SG_MessageMenu)));
         items.add(UItem.asButtonCheck(ID_MESSAGE_DETAILS, getString(R.string.SG_MessageDetailsItem), getString(R.string.SG_MessageDetailsItemInfo)).setChecked(SolegramConfig.messageDetails));
         items.add(UItem.asButtonCheck(ID_SHOT_OFFER, getString(R.string.SG_ShotOffer), getString(R.string.SG_ShotOfferInfo)).setChecked(SolegramConfig.shotOffer));
+        items.add(UItem.asButtonCheck(ID_VIDEO_GLOW, getString(R.string.SG_VideoGlow), getString(R.string.SG_VideoGlowInfo)).setChecked(SolegramConfig.videoGlow));
         items.add(UItem.asButtonCheck(ID_JUMP_TO_FIRST, getString(R.string.SG_JumpToFirstItem), getString(R.string.SG_JumpToFirstItemInfo)).setChecked(SolegramConfig.jumpToFirstInMenu));
         items.add(UItem.asShadow(null));
 
@@ -1162,6 +1167,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_ICONS_TILES, R.string.SG_SettingsIcons, 18},
         {PAGE_APPEARANCE, ID_MONO_AVATARS_LETTERS, R.string.SG_MonoAvatars, -1},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
+        {PAGE_APPEARANCE, ID_LAUNCH_ANIMATION, R.string.SG_LaunchAnimation, -1},
         {PAGE_APPEARANCE, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_AvatarShape, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
@@ -2959,6 +2965,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                     restartBulletin();
                 });
                 return;
+            case ID_LAUNCH_ANIMATION:
+                presentFragment(new SolegramLaunchAnimationActivity());
+                return;
             case ID_SYSTEM_FONT:
                 // the bundled font, the phone's, or one the user added (with a preview)
                 presentFragment(new SolegramFontsActivity());
@@ -3037,6 +3046,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SHOT_OFFER:
                 toggleCheck(view, "shotOffer");
+                return;
+            case ID_VIDEO_GLOW:
+                toggleCheck(view, "videoGlow");
                 return;
             case ID_LEAVE_CHATS:
                 presentFragment(new SolegramLeaveChatsActivity());
@@ -3415,6 +3427,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         }
         if ("custom".equals(SolegramConfig.appFont) && !TextUtils.isEmpty(SolegramConfig.appFontName)) {
             return SolegramConfig.appFontName;
+        }
+        if ("flex".equals(SolegramConfig.appFont) && android.os.Build.VERSION.SDK_INT >= 26) {
+            return "Roboto Flex";
         }
         return "Roboto";
     }

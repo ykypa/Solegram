@@ -84,25 +84,13 @@ public final class SolegramSettingsLinks {
         final HeaderCell header = new HeaderCell(context, rp);
         final Runnable paint = () -> {
             section.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, rp));
-            int prevTile = 0;
             for (int i = 0; i < cells.size(); i++) {
                 final Link link = links.get(i);
                 final TextCell cell = cells.get(i);
                 cell.clearColorfulIcon();
                 cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
                 cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
-                    // a Solegram row on a Telegram screen: on a tile like the rest of Solegram's settings
-                    int c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon, false, false, rp);
-                    if (prevTile != 0 && com.solegram.messenger.SolegramIcons.sameTile(c, prevTile)) {
-                        c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 7 + 1, false, false, rp);
-                        if (com.solegram.messenger.SolegramIcons.sameTile(c, prevTile)) {
-                            c = com.solegram.messenger.SolegramIcons.autoTileColor(link.icon + i * 13 + 3, false, false, rp);
-                        }
-                    }
-                    prevTile = c;
-                    cell.setColorfulIcon(c, c, link.icon);
-                }
+                // a Solegram row on a Telegram screen: a plain icon like Telegram's rows around it (no tile; owner's request)
                 cell.setBackground(Theme.getSelectorDrawable(false));
             }
         };

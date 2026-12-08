@@ -2448,7 +2448,7 @@
     <string name="SG_TranscribeFailed">Could not transcribe: speech recognition is not available on this phone or could not make out the words</string>
     <string name="SG_Font">Font</string>
     <string name="SG_FontChoose">Fonts</string>
-    <string name="SG_FontDefault">Default (Roboto)</string>
+    <string name="SG_FontDefault">Roboto</string>
     <string name="SG_FontFromFile">From a file…</string>
     <string name="SG_FontFromLink">From a link…</string>
     <string name="SG_FontLinkHint">https://…/font.ttf</string>
@@ -2711,5 +2711,25 @@
     <string name="SG_CloudBotInfo">If the usual login to the cloud fails, tapping the row logs in through the @Solegram_bot bot instead. This is normal: its chat stays hidden and is deleted right away, you don\'t need to write to it.</string>
     <string name="SG_OwnAvatarShape">My avatar shape</string>
     <string name="SG_OwnAvatarShapeInfo">Everyone with Solegram sees your avatar in this shape, even if they picked another shape for all avatars in their settings.</string>
+    <string name="SG_FontFlex">Roboto Flex (main)</string>
+    <string name="SG_FontFlexWidth">Letter width</string>
+    <string name="SG_FontFlexGrade">Stroke thickness</string>
+    <string name="SG_FontFlexNormal">Normal</string>
+    <string name="SG_FontFlexInfo">Roboto Flex is a variable font: every text size gets its own drawing (small text a bit wider and more open, big text finer and tighter), every bold its exact weight, italics a real slant, and in a dark theme the letters get slightly thinner by themselves. Width and stroke thickness change without changing the text size.</string>
+    <string name="SG_LaunchAnimation">Launch animation</string>
+    <string name="SG_LaunchDefault">Default (Solegram logo)</string>
+    <string name="SG_LaunchCenter">My GIF — in the middle</string>
+    <string name="SG_LaunchFull">My GIF — full screen</string>
+    <string name="SG_LaunchPick">Pick a GIF or a video</string>
+    <string name="SG_LaunchPickOther">Pick another one</string>
+    <string name="SG_LaunchRemove">Remove my animation</string>
+    <string name="SG_LaunchInfo">Shown when Solegram opens from the home screen: a GIF, an animated WebP/PNG (Android 9+) or a short silent video, up to 25 MB. It shows for 6 seconds at most; a tap skips it.</string>
+    <string name="SG_LaunchSet">Your launch animation is set</string>
+    <string name="SG_LaunchTooBig">The file is larger than 25 MB</string>
+    <string name="SG_LaunchNotMedia">This is not a GIF or a video</string>
+    <string name="SG_LaunchDefaultShort">Default</string>
+    <string name="SG_LaunchOwnShort">Custom</string>
+    <string name="SG_VideoGlow">Glow around videos</string>
+    <string name="SG_VideoGlowInfo">While a video plays, its edges softly glow in the colours near the edges of the frame</string>
     <!-- SOLEGRAM END -->
 </resources>

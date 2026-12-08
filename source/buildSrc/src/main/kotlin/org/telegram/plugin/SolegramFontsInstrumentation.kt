@@ -15,7 +15,8 @@ import org.objectweb.asm.Opcodes
  * in the system default. Android does not let an app change that default any more, so instead, right after every such
  * paint is made, `SolegramFonts.adopt(paint)` gives it the font the user chose (it does nothing when none is chosen or
  * when the paint already has one), and every `paint.setTypeface(t)` goes through `SolegramFonts.sgSetTypeface`, which
- * turns a `null` ("the default") into the chosen font as well.
+ * turns a `null` ("the default") into the chosen font as well. Every `paint.setTextSize(s)` goes through
+ * `SolegramFonts.sgSetTextSize`, so Roboto Flex (the base font) can use its optical size for that text size.
  *
  * Only the app's own code (org.telegram.*, com.solegram.*) is changed; SolegramFonts itself is left alone.
  */
@@ -66,6 +67,13 @@ private class PaintVisitor(mv: MethodVisitor?) : MethodVisitor(Opcodes.ASM9, mv)
                 Opcodes.INVOKESTATIC, FONTS, "sgSetTypeface",
                 "(Landroid/graphics/Paint;Landroid/graphics/Typeface;)Landroid/graphics/Typeface;", false
             )
+            return
+        }
+        if (opcode == Opcodes.INVOKEVIRTUAL && (owner == PAINT || owner == TEXT_PAINT)
+            && name == "setTextSize" && descriptor == "(F)V"
+        ) {
+            // same stack: (paint, size) -> nothing; Roboto Flex then picks the optical size for that text size
+            super.visitMethodInsn(Opcodes.INVOKESTATIC, FONTS, "sgSetTextSize", "(Landroid/graphics/Paint;F)V", false)
             return
         }
         super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
