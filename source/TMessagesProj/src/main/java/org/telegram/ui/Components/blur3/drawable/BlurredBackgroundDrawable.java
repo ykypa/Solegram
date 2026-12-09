@@ -413,6 +413,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
         final Rect r = boundProps.boundsWithPadding;
         if (boundProps.hasCustom) {
+            solegramDrawPathLight(canvas, r, alpha);
             final int top = Theme.multAlpha(strokeColorTop, alpha), bottom = Theme.multAlpha(strokeColorBottom, alpha);
             final float band = r.height(); // as the plain pill: both strokes run the whole outline, the top one fading down
             if (Color.alpha(top) != 0) {
@@ -849,6 +850,55 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
     public boolean solegramHasShape() {
         return boundProps.hasCustom;
+    }
+
+    private Paint solegramLightPaint;
+    private android.graphics.LinearGradient solegramLightShader;
+    private final Matrix solegramLightMatrix = new Matrix();
+
+    /**
+     * With a custom outline the liquid shader's light on the edge (it follows its rounded rect) is off; this draws the
+     * same light along the real outline: a crisp line just inside it, brightest where it faces the top left, then the
+     * bottom right, faint on the flanks — as the shader's formula (lineK = 0.2 + 0.55·strength).
+     */
+    private void solegramDrawPathLight(Canvas canvas, Rect r, float alpha) {
+        // only where the shader would have drawn its light: the render node with the liquid lens on a hardware canvas
+        // (a software capture draws without the shader), a tint that lets the picture through, no arrow
+        if (Build.VERSION.SDK_INT < 33 || renderNodeImpl == null || resolveImpl() != renderNodeImpl || !canvas.isHardwareAccelerated()
+            || boundProps.hasArrow() || Color.alpha(backgroundColor) == 255) {
+            return;
+        }
+        final ImplRenderNode node = (ImplRenderNode) renderNodeImpl;
+        if (node.liquidGlassEffect == null || !node.liquidGlassEffect.isExtended()) {
+            return;
+        }
+        final float rim = com.solegram.messenger.SolegramGlass.rim();
+        if (rim <= 0 || alpha <= 0) {
+            return;
+        }
+        if (solegramLightPaint == null) {
+            solegramLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            solegramLightPaint.setStyle(Paint.Style.STROKE);
+            solegramLightPaint.setStrokeJoin(Paint.Join.ROUND);
+            // the shader's light from the top left on a wide pill: the top side 0.65, the bottom 0.46 (0.65 · 0.7)
+            solegramLightShader = new android.graphics.LinearGradient(0, 0, 0, 1,
+                new int[]{0xA6FFFFFF, 0x80FFFFFF, 0x75FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            solegramLightPaint.setShader(solegramLightShader);
+        }
+        final float strength = Math.min(1f, rim / 0.35f);
+        final float lineK = 0.2f + 0.55f * strength;
+        solegramLightMatrix.setScale(1, Math.max(1, r.height()));
+        solegramLightMatrix.postTranslate(0, r.top);
+        solegramLightShader.setLocalMatrix(solegramLightMatrix);
+        // in the shader the light is under the tint layer: it shows through by (1 − tint)
+        final float through = 1f - Color.alpha(backgroundColor) / 255f;
+        solegramLightPaint.setAlpha((int) (255 * Math.min(1f, lineK) * through * alpha));
+        // the shader's line: full for ~0.8 px, gone by ~2.8 px inside the edge (screen pixels)
+        solegramLightPaint.setStrokeWidth(2 * 1.8f);
+        canvas.save();
+        canvas.clipPath(boundProps.path);
+        canvas.drawPath(boundProps.path, solegramLightPaint);
+        canvas.restore();
     }
 
     private final Path solegramStrokePath = new Path();
@@ -1634,6 +1684,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             renderNodeFill.setTranslationY(originY - sT);
 
             if (liquidGlassEffect != null && Build.VERSION.SDK_INT >= 33) {
+                // a custom outline: the shader's edge light (by its rounded rect) is off, drawRim lays it along the path
+                liquidGlassEffect.setRimOff(boundProps.hasCustom);
                 final RectF body = boundProps.body;
                 final int thickness = Math.max(Math.min(
                     boundProps.liquidThickness <= 0 ? dp(11) : boundProps.liquidThickness,

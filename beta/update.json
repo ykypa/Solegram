@@ -1,19 +1,19 @@
 {
-  "salt": "b1c0296ad3b7efb9dbbbda0781aa6ab0",
+  "salt": "5975ef2346f3b1e047d3356fe489df7d",
   "iter": 120000,
-  "check": "486726174844b4fa053adcdb87a1cfe2ad53aa59951b9c421e04d22af18fbe84",
-  "version": "3.5.5-beta26",
-  "build": 358,
-  "apk": "beta/Solegram-3.5.5-beta26-b358.sealed",
-  "size": 78099267,
-  "sha256": "7e9d718906ec849b499e4098387de7d570fd7c9c54d9b4f6efa64d1a326f9f5a",
-  "sealedSize": 78099267,
-  "sealedSha256": "3bfd2a83c29536d28f5522d5b1cc5e07834e843c666fe29475fe8521103f3e2e",
-  "iv": "c7286a03430bd96116dd39ebf157500e",
-  "mac": "c76492694c70b277458d0d908e16099553e1f683e8ae78c8fabf4234684b913d",
+  "check": "eb739e33ce803d59d5f17221fc6b2240216b434dc0ba075e921410b23d282cc7",
+  "version": "3.5.5-beta27",
+  "build": 359,
+  "apk": "beta/Solegram-3.5.5-beta27-b359.sealed",
+  "size": 78099597,
+  "sha256": "a61ea0761a965b56d149fdac3f1e080f48193adec0d82b1b9f7909e941d4f81d",
+  "sealedSize": 78099597,
+  "sealedSha256": "fb937cfbd58d91b5717f3c11096e81635a62acd2b98cfa0082a0d8f764233cee",
+  "iv": "9233309095b25383473d35a729d91aa3",
+  "mac": "fc919c0b47bc75bd2c61a19373bb25e61eceb9ca8b16658677d0c06475acd963",
   "changelog": {
-    "iv": "72ca2bb215ea56446a6125b18b199380",
-    "data": "1+akkgEARzjN3sOwhTofEygf9CTCNn9we1+CK4pajhirIykQPqNagalMnrXWEVcPVzrNUTje1XuV4dWIqwSp0vuOpt2yb4CTI89dsprVDtfC6MuHP02+M3mpzt6V1yaa2VXJzdNsANTVB5hhdRAkko7nku3ZRPhvNm1LBQwcs/Y+ZSDhpTNLKobbNVUN9Pi+X0+X1xaSHN1iep3BJkbVxTzKbt6U+NfTChFoEkDcdGJpi5z9n9gJgTkIEoMLYx6L+CYmXYCIJm8SN4gx3n7a9ijmbVNdBVXrwFHPS0kRhGDyM1PBbXWoxB20WRJCimSHMjBsU+JtICc3JvA1/4kH33SIO2ycKaaecOCUd01aFfEhWnMBFyWk4VSkInaHdsQ845FMgv0yc3aEElgFlT03SKVE+DUUNG7ajlqzRzlPLZy4hgm/V2KOhqYd2XvViyuXZqtsi4hbxG6H8ZnIoAXLl/ZNRX0q8ERUAR5rn0ESrRj47m02oq+L6yiEBRjwCT4dK2QD1p+vbw==",
-    "mac": "d6e25af0bd8018ab157a2104c740b7a9678fe5a27796715e3467bca0ddc4aa99"
+    "iv": "4ceab6f20449fa75284dedadf6ed3e34",
+    "data": "FvI1cnlS7EGOgB27BSFVMoMZcUPEBo086Qd6dE3ciNPr+/bYGX0ZwYKYPxwaASjR1VWGV9l17QrKepsKQL8qEHxk2+6RNqheCycStJM/cugYAH3WkCUj1+WYcEgHNrrICEhmy/dcWs4lKOuC8bMENedN78ftBsIbg3HJjA68FUCxXEuK25SsdLqzJ77z9xNsyYzsnIFwko2ZBe/VlDDxCkN0g2G+hLV4f1vplq89bJlMGEpapip1NINF0mJVeFwsGD3w8a7MGmGiD/DlpgL9ztiLnPyw/TWS/omiZgrznurGOwrudJQ2",
+    "mac": "3e0d35899bb0d7860dc3a1671c08161d93c1915cd48e9aa10376bfb84e6c277e"
   }
 }

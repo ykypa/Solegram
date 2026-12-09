@@ -51,6 +51,16 @@ public class LiquidGlassEffect {
     }
 
     private final boolean extended;
+    private boolean solegramRimOff;
+
+    /** Solegram: no light on the edge from the shader (its edge is a rounded rect; a glass with another outline draws its own). */
+    public void setRimOff(boolean off) {
+        solegramRimOff = off;
+    }
+
+    public boolean isExtended() {
+        return extended;
+    }
     private float dispersion = -1, rim = -1;
 
     private int downsample;
@@ -136,7 +146,7 @@ public class LiquidGlassEffect {
         intensity = com.solegram.messenger.SolegramGlass.intensity(intensity);
         index = com.solegram.messenger.SolegramGlass.index(index);
         final float dispersion = extended ? com.solegram.messenger.SolegramGlass.dispersion() : 0;
-        final float rim = extended ? com.solegram.messenger.SolegramGlass.rim() : 0;
+        final float rim = extended && !solegramRimOff ? com.solegram.messenger.SolegramGlass.rim() : 0;
 
         if (radiusLeftTop + radiusLeftBottom > height) {
             float a = radiusLeftTop / (radiusLeftTop + radiusLeftBottom);
