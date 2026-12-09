@@ -1164,6 +1164,11 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         builder.append(getString("TapToChange", R.string.TapToChange));
                     }
                     checkCell.setTextAndValueAndIconAndCheck(text, builder, icon, enabled, iconType, false, position != reactionsRow);
+                    if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+                        // Solegram: on a tile like every other settings section (neighbours differ)
+                        checkCell.solegramTileIcon(com.solegram.messenger.SolegramIcons.tileInRun(new int[]{R.drawable.msg_openprofile,
+                            R.drawable.msg_groups, R.drawable.msg_channel, R.drawable.msg_menu_stories, R.drawable.msg_reactions}, icon), icon);
+                    }
                     break;
                 }
                 case 4: {

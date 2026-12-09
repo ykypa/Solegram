@@ -3003,10 +3003,38 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             return LocaleController.isRTL ? getMeasuredWidth() - x : x;
         }
 
+        // Solegram: the icon on a tile, like every other settings row (not with the line style)
+        private android.graphics.drawable.Drawable sgTile, sgGlyph;
+        private int sgTileFor;
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
-            DrawableUtils.setBounds(drawable, rtl(dp(64) / 2), getMeasuredHeight() / 2f, Gravity.CENTER);
-            drawable.draw(canvas);
+            if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+                final int color = com.solegram.messenger.SolegramIcons.tileInRun(ThemeActivity.SG_TILE_RUN_LOOK, R.drawable.menu_edit_appearance);
+                final int key = color ^ com.solegram.messenger.SolegramIcons.lineColor(resourcesProvider) ^ (Theme.isCurrentThemeDark() ? 1 : 0);
+                if (sgTile == null || sgTileFor != key) {
+                    sgTileFor = key;
+                    sgTile = com.solegram.messenger.SolegramIcons.tile(color, color, resourcesProvider);
+                    sgGlyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), R.drawable.menu_edit_appearance, 18);
+                    if (sgGlyph != null) {
+                        sgGlyph = sgGlyph.mutate();
+                        sgGlyph.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(color, color, resourcesProvider), PorterDuff.Mode.SRC_IN));
+                    }
+                }
+                final int cx = rtl(dp(64) / 2), cy = getMeasuredHeight() / 2;
+                sgTile.setBounds(cx - dp(16), cy - dp(16), cx + dp(16), cy + dp(16));
+                sgTile.draw(canvas);
+                if (sgGlyph != null) {
+                    sgGlyph.setBounds(cx - dp(12), cy - dp(12), cx + dp(12), cy + dp(12));
+                    sgGlyph.draw(canvas);
+                } else {
+                    DrawableUtils.setBounds(drawable, cx, cy, Gravity.CENTER);
+                    drawable.draw(canvas);
+                }
+            } else {
+                DrawableUtils.setBounds(drawable, rtl(dp(64) / 2), getMeasuredHeight() / 2f, Gravity.CENTER);
+                drawable.draw(canvas);
+            }
             buttonText.ellipsize(getMeasuredWidth() - dp(64 + 7 + 100) - (lock != null ? lock.getIntrinsicWidth() + dp(8) : 0));
             float textX = LocaleController.isRTL ? getMeasuredWidth() - buttonText.getWidth() - dp(64 + 7) : dp(64 + 7);
             buttonText.draw(canvas, textX, getMeasuredHeight() / 2f);

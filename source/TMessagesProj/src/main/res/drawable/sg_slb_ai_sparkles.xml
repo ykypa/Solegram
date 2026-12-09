@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram: filled sparkles for Solegram AI on a settings tile (drawn for Solegram, the same stars as the line glyph) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:pathData="M10 6.2C10.75 11.1 12.6 12.95 17.6 13.75C12.6 14.55 10.75 16.4 10 21.3C9.25 16.4 7.4 14.55 2.4 13.75C7.4 12.95 9.25 11.1 10 6.2Z"
+        android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.2" android:strokeLineJoin="round"/>
+    <path android:pathData="M18 2.2C18.4 4.75 19.3 5.6 21.8 6C19.3 6.4 18.4 7.25 18 9.8C17.6 7.25 16.7 6.4 14.2 6C16.7 5.6 17.6 4.75 18 2.2Z"
+        android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="1" android:strokeLineJoin="round"/>
+    <path android:pathData="M19.6 15.4m-1.45 0a1.45 1.45 0 1 0 2.9 0a1.45 1.45 0 1 0 -2.9 0"
+        android:fillColor="#FFFFFFFF"/>
+</vector>

@@ -67,7 +67,10 @@ public abstract class UniversalFragment extends BaseFragment {
         }
 
         // Solegram: on Solegram's own screens every icon row sits on a tile (with the tile icon styles)
-        final boolean sgTiles = getClass().getName().startsWith("com.solegram.");
+        final String sgName = getClass().getName();
+        final boolean sgTiles = sgName.startsWith("com.solegram.") || this instanceof org.telegram.ui.web.WebBrowserSettings
+            || sgName.endsWith(".SpeechSettingsActivity") || sgName.endsWith(".HeaderSettingsActivity")
+            || sgName.endsWith(".BusinessLinksActivity") || sgName.endsWith(".BusinessIntroActivity") || sgName.endsWith(".DebugSettingsActivity");
         listView = new UniversalRecyclerView(this, (items, adapter) -> {
             fillItems(items, adapter);
             if (sgTiles) {

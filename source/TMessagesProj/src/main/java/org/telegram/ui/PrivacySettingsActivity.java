@@ -1028,6 +1028,17 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
         }
     }
 
+    // Solegram: the icons on tiles like every other settings section (neighbours differ)
+    private static final int[] SG_TILE_RUN = {R.drawable.menu_2sv, R.drawable.msg2_autodelete, R.drawable.msg2_secret,
+        R.drawable.msg2_permissions, R.drawable.msg2_email, R.drawable.msg2_block2, R.drawable.msg2_devices};
+
+    private static void sgTile(TextCell cell, int iconResId) {
+        if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+            final int c = com.solegram.messenger.SolegramIcons.tileInRun(SG_TILE_RUN, iconResId == R.drawable.menu_2sv_on ? R.drawable.menu_2sv : iconResId);
+            cell.setColorfulIcon(c, c, iconResId);
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
 
         private Context mContext;
@@ -1318,6 +1329,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                     break;
                 case 5:
                     TextCell textCell2 = (TextCell) holder.itemView;
+                    textCell2.clearColorfulIcon();
                     animated = holder.itemView.getTag() != null && ((Integer) holder.itemView.getTag()) == position;
                     holder.itemView.setTag(position);
                     showLoading = false;
@@ -1334,6 +1346,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = getString("PasswordOff", R.string.PasswordOff);
                         }
                         textCell2.setTextAndValueAndIcon(getString("AutoDeleteMessages", R.string.AutoDeleteMessages), value, true, R.drawable.msg2_autodelete, true);
+                        sgTile(textCell2, R.drawable.msg2_autodelete);
                     } else if (position == sessionsRow) {
                         String count = "";
                         if (devicesActivityPreload.getSessionsCount() == 0) {
@@ -1347,6 +1360,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         }
                         getMessagesController().lastKnownSessionsCount = devicesActivityPreload.getSessionsCount();
                         textCell2.setTextAndValueAndIcon(getString(R.string.SessionsTitle), count, true, R.drawable.msg2_devices, false);
+                        sgTile(textCell2, R.drawable.msg2_devices);
                     } else if (position == emailLoginRow) {
                         CharSequence val = "";
                         if (currentPassword == null) {
@@ -1366,6 +1380,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                         }
                         textCell2.setPrioritizeTitleOverValue(true);
                         textCell2.setTextAndSpoilersValueAndIcon(getString(R.string.EmailLogin), val, R.drawable.msg2_email, true);
+                        sgTile(textCell2, R.drawable.msg2_email);
                     } else if (position == passwordRow) {
                         value = "";
                         int icon = R.drawable.menu_2sv;
@@ -1378,6 +1393,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = getString(R.string.PasswordOff);
                         }
                         textCell2.setTextAndValueAndIcon(getString(R.string.TwoStepVerification), value, true, icon, true);
+                        sgTile(textCell2, icon);
                     } else if (position == passkeysRow) {
                         value = "";
                         if (currentPasskeys == null) {
@@ -1390,6 +1406,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = getString(R.string.PasswordOff);
                         }
                         textCell2.setTextAndValueAndIcon(getString(R.string.Passkey), value, true, R.drawable.msg2_permissions, true);
+                        sgTile(textCell2, R.drawable.msg2_permissions);
                     } else if (position == passcodeRow) {
                         int icon;
                         if (SharedConfig.passcodeHash.length() != 0) {
@@ -1400,6 +1417,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             icon = R.drawable.msg2_secret;
                         }
                         textCell2.setTextAndValueAndIcon(getString(R.string.Passcode), value, true, icon, true);
+                        sgTile(textCell2, icon);
                     } else if (position == blockedRow) {
                         int totalCount = getMessagesController().totalBlockedCount;
                         if (totalCount == 0) {
@@ -1411,6 +1429,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
                             value = "";
                         }
                         textCell2.setTextAndValueAndIcon(getString("BlockedUsers", R.string.BlockedUsers), value, true, R.drawable.msg2_block2, true);
+                        sgTile(textCell2, R.drawable.msg2_block2);
                     }
                     textCell2.setDrawLoading(showLoading, loadingLen, animated);
                     break;

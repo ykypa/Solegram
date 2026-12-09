@@ -252,7 +252,11 @@ public class StickersActivity extends BaseFragment implements NotificationCenter
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
 
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
+        listView = new UniversalRecyclerView(this, (items, adapter) -> {
+            fillItems(items, adapter);
+            // Solegram: icons on tiles like every other settings section
+            com.solegram.messenger.SolegramIcons.tileRows(items, getResourceProvider());
+        }, this::onClick, this::onLongClick);
         listView.setSections();
         listView.setFocusable(true);
         listView.setSectionsDrawBackground(true);

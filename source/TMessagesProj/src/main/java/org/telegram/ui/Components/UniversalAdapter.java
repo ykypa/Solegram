@@ -668,7 +668,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         settingsCell.setText(item.text, divider);
                     }
                 }
-                settingsCell.setIcon(item.iconResId);
+                if (item.iconTileTop != 0 && item.iconResId != 0) {
+                    // Solegram: a tiled icon (tile icon styles)
+                    settingsCell.setColorfulIcon(item.iconResId, item.iconTileBottom != 0 ? item.iconTileBottom : item.iconTileTop);
+                } else {
+                    settingsCell.setIcon(item.iconResId);
+                }
                 break;
             case VIEW_TYPE_TOPVIEW:
                 TopViewCell topCell = (TopViewCell) holder.itemView;

@@ -1534,6 +1534,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         value = type + " " + value;
                     }
                     checkCell.setTextAndValueAndIconAndCheck(getString("AutoNightTheme", R.string.AutoNightTheme), value, R.drawable.menu_night_mode_24, enabled, 0, false, true);
+                    checkCell.solegramTileIcon(sgTileColor(R.drawable.menu_night_mode_24), R.drawable.menu_night_mode_24);
                 } else {
                     presentFragment(new ThemeActivity(THEME_TYPE_NIGHT));
                 }
@@ -2177,6 +2178,48 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    // Solegram: the screen's icons on tiles (coloured / one-colour) like every other settings section; neighbours differ
+    // the rows as they stand on screen, one run per card
+    public static final int[] SG_TILE_RUN_LOOK = {R.drawable.msg_background, R.drawable.menu_edit_appearance, R.drawable.msg_theme, R.drawable.msg_colors};
+    private static final int[] SG_TILE_RUN_MORE = {R.drawable.menu_night_mode_24, R.drawable.msg2_language, R.drawable.msg2_animations,
+        R.drawable.msg2_sticker, R.drawable.msg2_speech};
+
+    private static int sgTileColor(int iconResId) {
+        for (int id : SG_TILE_RUN_LOOK) {
+            if (id == iconResId) {
+                return com.solegram.messenger.SolegramIcons.tileInRun(SG_TILE_RUN_LOOK, iconResId);
+            }
+        }
+        return com.solegram.messenger.SolegramIcons.tileInRun(SG_TILE_RUN_MORE, iconResId);
+    }
+
+    /** The tiled rows on screen bound again (a theme change: new accent, new tile and glyph colours). */
+    private void sgRetile() {
+        if (listView == null || listAdapter == null) {
+            return;
+        }
+        for (int i = 0, n = listView.getChildCount(); i < n; i++) {
+            final View child = listView.getChildAt(i);
+            final RecyclerView.ViewHolder holder = listView.getChildViewHolder(child);
+            if (holder == null) {
+                continue;
+            }
+            final int type = holder.getItemViewType(), pos = holder.getAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION && (type == ListAdapter.TYPE_TEXT_PREFERENCE || type == ListAdapter.TYPE_NIGHT_THEME)) {
+                listAdapter.onBindViewHolder(holder, pos);
+            } else if (child instanceof PeerColorActivity.ChangeNameColorCell) {
+                child.invalidate();
+            }
+        }
+    }
+
+    private static void sgTile(TextCell cell, int iconResId) {
+        if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+            final int c = sgTileColor(iconResId);
+            cell.setColorfulIcon(c, c, iconResId);
+        }
+    }
+
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
         private final static int TYPE_TEXT_SETTING = 1;
         private final static int TYPE_TEXT_INFO_PRIVACY = 2;
@@ -2795,8 +2838,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             value = type + " " + value;
                         }
                         checkCell.setTextAndValueAndIconAndCheck(getString("AutoNightTheme", R.string.AutoNightTheme), value, R.drawable.menu_night_mode_24, enabled, 0, false, true);
+                    checkCell.solegramTileIcon(sgTileColor(R.drawable.menu_night_mode_24), R.drawable.menu_night_mode_24);
                     } else if (position == browserRow) {
                         checkCell.setTextAndValueAndIconAndCheck(getString(R.string.InappBrowser), getString(R.string.InappBrowserInfo), R.drawable.msg2_language, getMessagesController().isWebBrowserInAppEnabled(), 0, false, true);
+                        checkCell.solegramTileIcon(sgTileColor(R.drawable.msg2_language), R.drawable.msg2_language);
                     }
                     break;
                 }
@@ -2823,21 +2868,26 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_TEXT_PREFERENCE: {
                     TextCell cell = (TextCell) holder.itemView;
                     cell.heightDp = 48;
+                    cell.clearColorfulIcon();
                     if (position == backgroundRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, changeUserColor >= 0);
+                        sgTile(cell, R.drawable.msg_background);
                     } else if (position == editThemeRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(getString(R.string.EditCurrentTheme), R.drawable.msg_theme, true);
+                        sgTile(cell, R.drawable.msg_theme);
                     } else if (position == createNewThemeRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(getString(R.string.CreateNewTheme), R.drawable.msg_colors, false);
+                        sgTile(cell, R.drawable.msg_colors);
                     } else if (position == liteModeRow) {
                         cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndIcon(getString(R.string.LiteMode), R.drawable.msg2_animations, true);
+                        sgTile(cell, R.drawable.msg2_animations);
                         cell.setSubtitle(getString(R.string.LiteModeInfo));
                         cell.heightDp = 60;
                         cell.offsetFromImage = 64;
@@ -2845,6 +2895,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     } else if (position == stickersRow) {
                         cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndIcon(getString(R.string.StickersName), R.drawable.msg2_sticker, true);
+                        sgTile(cell, R.drawable.msg2_sticker);
                         cell.setSubtitle(getString(R.string.StickersNameInfo2));
                         cell.offsetFromImage = 64;
                         cell.heightDp = 60;
@@ -2853,6 +2904,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
                         // [SPEECH-SETTINGS-ROW] user 11-27: the row is named as its page (Transcription); its second line says what is inside
                         cell.setTextAndIcon(LocaleController.getString(R.string.SpeechToTextPageTitle), R.drawable.msg2_speech, false);
+                        sgTile(cell, R.drawable.msg2_speech);
                         cell.setSubtitle(LocaleController.getString(R.string.SpeechToTextDictationRowSubtitle));
                         cell.offsetFromImage = 64;
                         cell.heightDp = 60;
@@ -2981,7 +3033,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
-        themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
+        if (com.solegram.messenger.SolegramIcons.lineStyle()) {
+            themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
+        } else {
+            // Solegram: tiles (their colours and white glyphs) are bound again for the new theme instead of tinted over
+            themeDescriptions.add(new ThemeDescription(null, 0, null, (Paint) null, null, this::sgRetile, Theme.key_windowBackgroundWhite));
+        }
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));

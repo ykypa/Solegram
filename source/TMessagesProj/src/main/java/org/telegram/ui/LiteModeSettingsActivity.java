@@ -469,7 +469,13 @@ public class LiteModeSettingsActivity extends BaseFragment {
             imageView = new ImageView(context);
             imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.iconColor(Theme.key_windowBackgroundWhiteGrayIcon, null), PorterDuff.Mode.MULTIPLY));
             imageView.setVisibility(View.GONE);
-            addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 20, 0, 20, 0));
+            if (com.solegram.messenger.SolegramIcons.lineStyle()) {
+                addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 20, 0, 20, 0));
+            } else {
+                // Solegram: room for a 28dp tile, centred where the icon was
+                imageView.setScaleType(ImageView.ScaleType.CENTER);
+                addView(imageView, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 18, 0, 18, 0));
+            }
 
             textView = new TextView(context) {
                 @Override
@@ -559,11 +565,34 @@ public class LiteModeSettingsActivity extends BaseFragment {
             );
         }
 
+        /** Solegram: the icon on a tile like every other settings section (neighbours differ). */
+        private void sgTile(int iconResId) {
+            if (com.solegram.messenger.SolegramIcons.lineStyle() || iconResId == 0) {
+                imageView.setBackground(null);
+                return;
+            }
+            int n = 0;
+            final int[] run = new int[items.size()];
+            for (Item it : items) {
+                if (it.viewType == VIEW_TYPE_SWITCH && it.iconResId != 0) {
+                    run[n++] = it.iconResId;
+                }
+            }
+            final int c = com.solegram.messenger.SolegramIcons.tileInRun(java.util.Arrays.copyOf(run, n), iconResId);
+            final android.graphics.drawable.Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), iconResId, 18);
+            if (glyph != null) {
+                imageView.setImageDrawable(glyph);
+            }
+            imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(c, c, null), PorterDuff.Mode.SRC_IN));
+            imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(c, c, null));
+        }
+
         public void set(Item item, boolean divider) {
             if (item.viewType == VIEW_TYPE_SWITCH) {
                 checkBoxView.setVisibility(GONE);
                 imageView.setVisibility(VISIBLE);
                 imageView.setImageResource(item.iconResId);
+                sgTile(item.iconResId);
                 textView.setText(item.text);
                 if (containing = item.getFlagsCount() > 1) {
                     updateCount(item, false);

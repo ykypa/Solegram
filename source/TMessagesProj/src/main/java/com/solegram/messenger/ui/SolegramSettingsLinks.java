@@ -90,7 +90,15 @@ public final class SolegramSettingsLinks {
                 cell.clearColorfulIcon();
                 cell.setTextAndIcon(org.telegram.messenger.LocaleController.getString(link.title), link.icon, i < links.size() - 1);
                 cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                // a Solegram row on a Telegram screen: a plain icon like Telegram's rows around it (no tile; owner's request)
+                if (!com.solegram.messenger.SolegramIcons.lineStyle()) {
+                    // a Solegram row on a Telegram screen: on a tile like the rest of the settings (neighbours differ)
+                    final int[] run = new int[links.size()];
+                    for (int k = 0; k < run.length; k++) {
+                        run[k] = links.get(k).icon;
+                    }
+                    final int c = com.solegram.messenger.SolegramIcons.tileInRun(run, link.icon);
+                    cell.setColorfulIcon(c, c, link.icon);
+                }
                 cell.setBackground(Theme.getSelectorDrawable(false));
             }
         };

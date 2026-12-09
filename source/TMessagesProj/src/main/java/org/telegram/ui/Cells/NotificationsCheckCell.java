@@ -150,9 +150,23 @@ public class NotificationsCheckCell extends FrameLayout {
         setTextAndValueAndIconAndCheck(text, value, iconResId, checked, iconType, multiline, divider, false);
     }
 
+    /** Solegram: the row's icon on a tile (white glyph) like every other settings row; nothing with the line style. */
+    public void solegramTileIcon(int color, int iconResId) {
+        if (imageView == null || iconResId == 0 || com.solegram.messenger.SolegramIcons.lineStyle()) {
+            return;
+        }
+        final android.graphics.drawable.Drawable glyph = com.solegram.messenger.SolegramIcons.tileGlyph(getContext(), iconResId, 18);
+        if (glyph != null) {
+            imageView.setImageDrawable(glyph);
+        }
+        imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.glyphOn(color, color, resourcesProvider), PorterDuff.Mode.SRC_IN));
+        imageView.setBackground(com.solegram.messenger.SolegramIcons.tile(color, color, resourcesProvider));
+    }
+
     public void setTextAndValueAndIconAndCheck(CharSequence text, CharSequence value, int iconResId, boolean checked, int iconType, boolean multiline, boolean divider, boolean animated) {
         textView.setText(text);
         if (imageView != null) {
+            imageView.setBackground(null);
             imageView.setImageResource(iconResId);
             imageView.setColorFilter(new PorterDuffColorFilter(com.solegram.messenger.SolegramIcons.accentIcons() ? com.solegram.messenger.SolegramIcons.lineColor(null) : Theme.getColor(Theme.key_dialogIcon), PorterDuff.Mode.MULTIPLY));
         }

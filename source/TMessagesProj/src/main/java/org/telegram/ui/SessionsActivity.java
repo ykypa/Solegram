@@ -922,6 +922,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             switch (holder.getItemViewType()) {
                 case VIEW_TYPE_TEXT:
                     TextCell textCell = (TextCell) holder.itemView;
+                    textCell.clearColorfulIcon();
                     if (position == terminateAllSessionsRow) {
                         textCell.setColors(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
                         textCell.setTag(Theme.key_text_RedRegular);
@@ -934,6 +935,12 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                         textCell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         textCell.setTag(Theme.key_windowBackgroundWhiteBlueText4);
                         textCell.setTextAndIcon(getString(R.string.AuthAnotherClient), R.drawable.msg_qrcode, !sessions.isEmpty());
+                    }
+                    if (!com.solegram.messenger.SolegramIcons.lineStyle() && (position == terminateAllSessionsRow || position == qrCodeRow)) {
+                        // Solegram: on a tile like every other settings row
+                        final boolean red = position == terminateAllSessionsRow;
+                        final int icon = red ? R.drawable.msg_block2 : R.drawable.msg_qrcode;
+                        textCell.setColorfulIcon(com.solegram.messenger.SolegramIcons.autoTileColor(icon, red, !red, getResourceProvider()), icon);
                     }
                     break;
                 case VIEW_TYPE_INFO:

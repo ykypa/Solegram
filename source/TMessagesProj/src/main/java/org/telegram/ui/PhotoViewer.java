@@ -23801,7 +23801,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long sgGlowSampledAt, sgGlowChangedAt;
     private boolean sgGlowCopying;
     private Object sgGlowPlayer;
-    private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 14;
+    private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 18;
+    private android.graphics.Bitmap sgGlowMask;
+    private Paint sgGlowFill, sgGlowDstIn;
 
     /**
      * Like YouTube's ambient mode: ~10 times a second a tiny copy of the frame is taken, blurred far past its edges into
@@ -23823,7 +23825,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         final long now = android.os.SystemClock.uptimeMillis();
-        if (now - sgGlowSampledAt > 100) {
+        if (now - sgGlowSampledAt > 120) {
             sgGlowSampledAt = now;
             sgSampleVideo(w, h);
         }
@@ -23831,11 +23833,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (cur == null) {
             return;
         }
-        final float fade = Math.min(1f, (now - sgGlowChangedAt) / 90f); // shorter than the 100 ms between samples
+        final float fade = Math.min(1f, (now - sgGlowChangedAt) / 110f); // shorter than the 120 ms between samples
         final float inner = SG_GLOW_W, sx = w / inner, sy = h / (float) (cur.getHeight() - 2 * SG_GLOW_PAD);
         final float pw = SG_GLOW_PAD * sx, ph = SG_GLOW_PAD * sy;
         AndroidUtilities.rectTmp.set(-pw, -ph, w + pw, h + ph);
-        final float strength = 0.62f * alpha;
+        final float strength = 0.92f * alpha;
         if (sgGlowWas != null && fade < 1f && !sgGlowWas.isRecycled()) {
             sgGlowPaint.setAlpha((int) (255 * strength * (1f - fade)));
             canvas.drawBitmap(sgGlowWas, null, AndroidUtilities.rectTmp, sgGlowPaint);
@@ -23845,7 +23847,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (fade < 1f) {
             containerView.postInvalidateOnAnimation();
         } else if (isPlaying) {
-            containerView.postInvalidateDelayed(100);
+            containerView.postInvalidateDelayed(120);
         }
     }
 
@@ -23881,7 +23883,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void sgBlurSample() {
-        final int pw = sgGlowSample.getWidth() + 2 * SG_GLOW_PAD, ph = sgGlowSample.getHeight() + 2 * SG_GLOW_PAD;
+        final int iw = sgGlowSample.getWidth(), ih = sgGlowSample.getHeight();
+        final int pw = iw + 2 * SG_GLOW_PAD, ph = ih + 2 * SG_GLOW_PAD;
         // two bitmaps swapped: the new sample, and the one it fades from
         android.graphics.Bitmap next = sgGlowWas;
         if (next == null || next.isRecycled() || next.getWidth() != pw || next.getHeight() != ph) {
@@ -23890,14 +23893,58 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (sgGlowCanvas == null) {
             sgGlowCanvas = new android.graphics.Canvas();
         }
+        if (sgGlowFill == null) {
+            // a little richer and brighter than the picture itself, like a light it gives off
+            final android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(1.45f);
+            final android.graphics.ColorMatrix lift = new android.graphics.ColorMatrix();
+            lift.setScale(1.18f, 1.18f, 1.18f, 1f);
+            cm.postConcat(lift);
+            sgGlowFill = new Paint(Paint.FILTER_BITMAP_FLAG);
+            sgGlowFill.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+            sgGlowDstIn = new Paint(Paint.FILTER_BITMAP_FLAG);
+            sgGlowDstIn.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+        }
+        // the edge colours carried outward (clamped), so the light leaves the picture from its very edge
+        final android.graphics.BitmapShader shader = new android.graphics.BitmapShader(sgGlowSample,
+            android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+        final android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setTranslate(SG_GLOW_PAD, SG_GLOW_PAD);
+        shader.setLocalMatrix(m);
+        sgGlowFill.setShader(shader);
         sgGlowCanvas.setBitmap(next);
         next.eraseColor(0);
-        sgGlowCanvas.drawBitmap(sgGlowSample, SG_GLOW_PAD, SG_GLOW_PAD, null);
+        sgGlowCanvas.drawRect(0, 0, pw, ph, sgGlowFill);
+        sgGlowFill.setShader(null);
         sgGlowCanvas.setBitmap(null);
-        Utilities.stackBlurBitmap(next, 9);
+        Utilities.stackBlurBitmap(next, 7);
+        // and fading out smoothly with the distance from the picture
+        if (sgGlowMask == null || sgGlowMask.getWidth() != pw || sgGlowMask.getHeight() != ph) {
+            sgGlowMask = sgGlowFalloff(iw, ih, SG_GLOW_PAD);
+        }
+        sgGlowCanvas.setBitmap(next);
+        sgGlowCanvas.drawBitmap(sgGlowMask, 0, 0, sgGlowDstIn);
+        sgGlowCanvas.setBitmap(null);
         sgGlowWas = sgGlowNow;
         sgGlowNow = next;
         sgGlowChangedAt = android.os.SystemClock.uptimeMillis();
+    }
+
+    /** Alpha 1 over the picture, then a smooth fall to 0 at {@code pad} px from it (round at the corners). */
+    private static android.graphics.Bitmap sgGlowFalloff(int iw, int ih, int pad) {
+        final int pw = iw + 2 * pad, ph = ih + 2 * pad;
+        final int[] px = new int[pw * ph];
+        for (int y = 0; y < ph; y++) {
+            final float dy = Math.max(0, Math.max(pad - y - 0.5f, y + 0.5f - (pad + ih)));
+            for (int x = 0; x < pw; x++) {
+                final float dx = Math.max(0, Math.max(pad - x - 0.5f, x + 0.5f - (pad + iw)));
+                final float d = (float) Math.sqrt(dx * dx + dy * dy) / pad;
+                final float f = Math.max(0f, 1f - d);
+                final float a = f * f * (3f - 2f * f); // smoothstep: bright at the edge, no visible end
+                px[y * pw + x] = ((int) (a * 255f + 0.5f)) << 24;
+            }
+        }
+        return android.graphics.Bitmap.createBitmap(px, pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
     }
     // endregion
 

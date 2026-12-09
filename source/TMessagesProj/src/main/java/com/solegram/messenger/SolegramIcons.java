@@ -223,12 +223,32 @@ public final class SolegramIcons {
         }
         for (org.telegram.ui.Components.UItem item : items) {
             if (item == null || item.viewType != org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT
+                && item.viewType != org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT_SETTINGS
                 || item.iconResId == 0 || item.iconTileTop != 0 || item.object instanceof Drawable) {
                 continue;
             }
             final int c = autoTileColor(item.iconResId, item.red, item.accent, resourcesProvider);
             item.setIconTile(androidx.core.graphics.ColorUtils.blendARGB(c, 0xFFFFFFFF, 0.14f), c);
         }
+    }
+
+    /**
+     * The tile colour of one row in a fixed run of rows (their icons in order): each row its own auto colour, changed when
+     * it would look the same as the row before it. For Telegram's older list screens that bind rows one by one.
+     */
+    public static int tileInRun(int[] iconIds, int iconResId) {
+        int prev = 0;
+        for (int id : iconIds) {
+            int c = AUTO_TILES[Math.abs((id * 0x9E3779B1) >>> 7) % AUTO_TILES.length];
+            if (prev != 0 && sameTile(c, prev)) {
+                c = unlike(prev, 0, id);
+            }
+            if (id == iconResId) {
+                return c;
+            }
+            prev = c;
+        }
+        return autoTileColor(iconResId, false, false, null);
     }
 
     /** Two tile colours a person sees as the same (hue within 22°, or both grey and close in lightness). */
@@ -284,7 +304,8 @@ public final class SolegramIcons {
                 if (item.iconResId == org.telegram.messenger.R.drawable.sg_settings_mark) {
                     c = 0x01000000; // fixed (the app icon's colour, read when drawn)
                 }
-            } else if (item.viewType == org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT && item.iconTileTop != 0
+            } else if ((item.viewType == org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT
+                || item.viewType == org.telegram.ui.Components.UniversalAdapter.VIEW_TYPE_TEXT_SETTINGS) && item.iconTileTop != 0
                     && !(item.object instanceof Drawable)) {
                 c = tileColors(item.iconTileTop, item.iconTileBottom != 0 ? item.iconTileBottom : item.iconTileTop, null)[0];
             }

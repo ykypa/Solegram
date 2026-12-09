@@ -3023,41 +3023,155 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     /** The avatar shape the title pill's left end is cut along (-1: none), and where the avatar is in this bar. */
     private int solegramPillForm = -1;
     private float solegramPillCx, solegramPillCy, solegramPillHalf;
-    private final Path solegramPillClip = new Path(), solegramPillShape = new Path(), solegramPillBody = new Path();
+    private final Path solegramPillShape = new Path(), solegramPillGlassPath = new Path();
     private final android.graphics.Matrix solegramPillMatrix = new android.graphics.Matrix();
-    private Paint solegramPillRim;
-    private final float[] solegramPillRadii = new float[8];
+    // the left end's mask (1 = glass) and its light edge, made once per shape/place and reused every frame
+    private android.graphics.Bitmap solegramPillMask, solegramPillRim;
+    private final float[] solegramPillMaskKey = new float[8], solegramPillKeyNow = new float[8];
+    private Paint solegramPillDstIn, solegramPillRimPaint;
+    private int solegramPillRimColor;
 
-    /** The title pill's glass, its left end cut along the avatar's shape (grown by the gap round it) when it has one. */
+    /**
+     * The title pill's glass, its left end following the avatar's shape: the shape grown by an even gap, joined to the
+     * pill's straight sides by soft rounded fillets (a gooey union: blurred, then cut at half), anti-aliased, with the
+     * glass's light edge drawn along the new outline. The rest of the pill is the glass as it is.
+     */
     private void solegramDrawTitleGlass(Canvas canvas, int left, int t, int right, int b) {
-        if (solegramPillForm < 0 || solegramPillCx <= left || solegramPillCx >= right) {
+        if (solegramPillForm < 0 || solegramPillCx <= left || solegramPillCx >= right || glassDrawable.getAlpha() <= 0) {
             glassDrawable.draw(canvas);
             return;
         }
-        final float grown = solegramPillHalf + dp(2.33f), round = dp(23);
-        AndroidUtilities.rectTmp.set(solegramPillCx - grown, solegramPillCy - grown, solegramPillCx + grown, solegramPillCy + grown);
-        com.solegram.messenger.SolegramAvatarShape.fill(solegramPillForm, AndroidUtilities.rectTmp, solegramPillMatrix, solegramPillShape);
-        solegramPillBody.rewind();
-        AndroidUtilities.rectTmp.set(solegramPillCx, t, right, b);
-        java.util.Arrays.fill(solegramPillRadii, 2, 6, round);
-        solegramPillBody.addRoundRect(AndroidUtilities.rectTmp, solegramPillRadii, Path.Direction.CW);
-        solegramPillClip.rewind();
-        solegramPillClip.op(solegramPillShape, solegramPillBody, Path.Op.UNION);
+        final Rect v = glassDrawable.getPaddedBounds();
+        final int vh = v.height();
+        if (vh <= 0) {
+            glassDrawable.draw(canvas);
+            return;
+        }
+        final float half = solegramPillHalf, gap = dp(2.33f);
+        final int margin = dp(7), reach = (int) Math.ceil(half + gap);
+        final int L = reach + margin, R = reach + dp(16) + margin, H = vh + 2 * margin;
+        final float base = (float) Math.floor(solegramPillCx), frac = solegramPillCx - base;
+        final float ox = base - L, oy = v.top - margin;
+        final float cyLocal = solegramPillCy - oy;
+        final float[] key = solegramPillKeyNow;
+        key[0] = solegramPillForm;
+        key[1] = Math.round(frac * 4);
+        key[2] = Math.round(cyLocal * 4);
+        key[3] = Math.round(half * 4);
+        key[4] = vh;
+        key[5] = Math.round(solegramTitleLeftRadius * 4);
+        key[6] = Math.round((v.left - ox) * 4);
+        key[7] = AndroidUtilities.density;
+        if (solegramPillMask == null || !java.util.Arrays.equals(key, solegramPillMaskKey)) {
+            if (!solegramBuildPillMask(L + R, H, L + frac, cyLocal, half, gap, margin, vh, ox, oy)) {
+                glassDrawable.draw(canvas);
+                return;
+            }
+            System.arraycopy(key, 0, solegramPillMaskKey, 0, key.length);
+        }
+        final int split = (int) base + R - margin; // from here on the mask is 1: the glass as it is
+        // the plain part, with its own edges and shadow
         canvas.save();
-        canvas.clipPath(solegramPillClip);
+        canvas.clipRect(split, t - dp(8), right + dp(8), b + dp(8));
         glassDrawable.draw(canvas);
         canvas.restore();
-        // the glass's light edge, along the shape's part that is the pill's left end
-        if (solegramPillRim == null) {
-            solegramPillRim = new Paint(Paint.ANTI_ALIAS_FLAG);
-            solegramPillRim.setStyle(Paint.Style.STROKE);
-        }
-        solegramPillRim.setStrokeWidth(dp(1));
-        solegramPillRim.setColor(Theme.isCurrentThemeDark() ? 0x2EFFFFFF : 0x1F000000);
+        // the glass's own shadow above and below the straight part of the shaped piece (the mask keeps only the inside)
         canvas.save();
-        canvas.clipRect(left - dp(4), t - dp(4), solegramPillCx, b + dp(4));
-        canvas.drawPath(solegramPillShape, solegramPillRim);
+        final int band = (int) base + dp(8); // past the fillets, where the outline is the pill's straight side again
+        canvas.clipRect(band, t - dp(8), split, b + dp(8));
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            canvas.clipOutRect(band, v.top, split, v.bottom);
+        } else {
+            canvas.clipRect(band, v.top, split, v.bottom, android.graphics.Region.Op.DIFFERENCE);
+        }
+        glassDrawable.draw(canvas);
         canvas.restore();
+        // the shaped part
+        final int sc = canvas.saveLayer(ox, oy, split, oy + H, null);
+        glassDrawable.draw(canvas);
+        canvas.drawBitmap(solegramPillMask, ox, oy, solegramPillDstIn);
+        canvas.restoreToCount(sc);
+        // its light edge
+        final int rim = Theme.isCurrentThemeDark() ? 0x40FFFFFF : 0x26000000;
+        if (rim != solegramPillRimColor) {
+            solegramPillRimColor = rim;
+            solegramPillRimPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(rim, android.graphics.PorterDuff.Mode.SRC_IN));
+        }
+        solegramPillRimPaint.setAlpha(glassDrawable.getAlpha());
+        canvas.save();
+        canvas.clipRect(ox, oy, split, oy + H);
+        canvas.drawBitmap(solegramPillRim, ox, oy, solegramPillRimPaint);
+        canvas.restore();
+    }
+
+    private boolean solegramBuildPillMask(int w, int h, float cx, float cy, float half, float gap, int margin, int vh, float ox, float oy) {
+        try {
+            if (solegramPillMask == null || solegramPillMask.getWidth() != w || solegramPillMask.getHeight() != h) {
+                solegramPillMask = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                solegramPillRim = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            }
+            if (solegramPillDstIn == null) {
+                solegramPillDstIn = new Paint(Paint.FILTER_BITMAP_FLAG);
+                solegramPillDstIn.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+                solegramPillRimPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+                solegramPillRimColor = 0;
+            }
+            final android.graphics.Bitmap field = solegramPillMask, glass = solegramPillRim;
+            final Canvas c = new Canvas(field);
+            field.eraseColor(0);
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFFFFFFFF);
+            // the avatar's shape grown by an even gap (stroked round, so every point of it keeps the gap)
+            AndroidUtilities.rectTmp.set(cx - half, cy - half, cx + half, cy + half);
+            com.solegram.messenger.SolegramAvatarShape.fill(solegramPillForm, AndroidUtilities.rectTmp, solegramPillMatrix, solegramPillShape);
+            p.setStyle(Paint.Style.FILL_AND_STROKE);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(gap * 2f);
+            c.drawPath(solegramPillShape, p);
+            // the pill's straight body from the avatar's centre on
+            p.setStyle(Paint.Style.FILL);
+            c.drawRect(cx, margin, w + margin, margin + vh, p);
+            // the glass's own outline, a little inside: where the new outline lies on it, its own light edge is there
+            final Canvas g = new Canvas(glass);
+            glass.eraseColor(0);
+            solegramPillGlassPath.set(glassDrawable.getPath());
+            solegramPillGlassPath.offset(-ox, -oy);
+            g.drawPath(solegramPillGlassPath, p);
+            final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+            clear.setStyle(Paint.Style.STROKE);
+            clear.setStrokeWidth(dp(2.6f));
+            g.drawPath(solegramPillGlassPath, clear);
+            // soft fillets: blur the union, then cut it at half (a 1.5 px anti-aliased edge)
+            final int r = Math.max(2, Math.min(24, dp(4)));
+            org.telegram.messenger.Utilities.stackBlurBitmap(field, r);
+            final int n = w * h;
+            final int[] fp = new int[n], gp = new int[n];
+            field.getPixels(fp, 0, w, 0, 0, w, h);
+            glass.getPixels(gp, 0, w, 0, 0, w, h);
+            final float slope = 1f / (r + 1f), aa = 0.75f * slope, inner = 0.5f + dp(1.1f) * slope;
+            for (int i = 0; i < n; i++) {
+                final float a = (fp[i] >>> 24) / 255f;
+                final float m = solegramSmooth(0.5f - aa, 0.5f + aa, a);
+                final float e = m - solegramSmooth(inner - aa, inner + aa, a);
+                final float rim = Math.max(0f, e) * ((gp[i] >>> 24) / 255f);
+                fp[i] = ((int) (m * 255f + 0.5f)) << 24;
+                gp[i] = (((int) (rim * 255f + 0.5f)) << 24) | 0xFFFFFF;
+            }
+            field.setPixels(fp, 0, w, 0, 0, w, h);
+            glass.setPixels(gp, 0, w, 0, 0, w, h);
+            return true;
+        } catch (Throwable e) {
+            org.telegram.messenger.FileLog.e(e);
+            solegramPillMask = null;
+            solegramPillRim = null;
+            return false;
+        }
+    }
+
+    private static float solegramSmooth(float e0, float e1, float x) {
+        final float f = Math.max(0f, Math.min(1f, (x - e0) / (e1 - e0)));
+        return f * f * (3f - 2f * f);
     }
 
     /**

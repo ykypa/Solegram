@@ -1838,7 +1838,7 @@ final class SolegramIconMaps {
         return new int[]{
             R.drawable.sg_sls_chats_pin, R.drawable.sg_slb_pin,
             R.drawable.sg_sls_chats_unpin, R.drawable.sg_slb_pin,
-            R.drawable.sg_sls_feature_ai, R.drawable.sg_slb_stars_minimalistic,
+            R.drawable.sg_sls_feature_ai, R.drawable.sg_slb_ai_sparkles,
             R.drawable.sg_sls_filled_fab_compose_32, R.drawable.sg_slb_pen,
             R.drawable.sg_sls_filled_profile_call_24, R.drawable.sg_slb_phone,
             R.drawable.sg_sls_filled_profile_edit_24, R.drawable.sg_slb_pen,
