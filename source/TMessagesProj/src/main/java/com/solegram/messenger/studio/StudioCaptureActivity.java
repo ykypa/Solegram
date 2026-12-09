@@ -100,12 +100,12 @@ public class StudioCaptureActivity extends Activity {
         onStarted = null;
         onFailed = null;
         if (resultCode == RESULT_OK && resultData != null) {
-            StudioRecordService.say(getString(org.telegram.messenger.R.string.SG_StudioAllowed));
+            StudioRecordService.say(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_StudioAllowed));
             StudioRecordService.start(this, resultCode, resultData, started, failed);
             // the recorder answers within moments: when it does not, the person is told
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 if (!StudioRecordService.ready() && StudioRecordService.lastError == null) {
-                    StudioRecordService.say(org.telegram.messenger.ApplicationLoader.applicationContext.getString(org.telegram.messenger.R.string.SG_StudioRecordFailed) + ": no answer from the recorder");
+                    StudioRecordService.say(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_StudioRecordFailed) + ": no answer from the recorder");
                     if (failed != null) {
                         failed.run("no answer from the recorder");
                     }
@@ -117,7 +117,7 @@ public class StudioCaptureActivity extends Activity {
                 overridePendingTransition(0, 0);
             }, 400);
         } else {
-            StudioRecordService.say(getString(org.telegram.messenger.R.string.SG_StudioNotAllowed) + " (" + resultCode + (resultData == null ? ", no data" : "") + ")");
+            StudioRecordService.say(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_StudioNotAllowed) + " (" + resultCode + (resultData == null ? ", no data" : "") + ")");
             finish();
             overridePendingTransition(0, 0);
         }

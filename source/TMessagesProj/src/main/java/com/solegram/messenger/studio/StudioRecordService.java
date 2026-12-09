@@ -97,7 +97,7 @@ public class StudioRecordService extends Service {
 
     private static void fail(String why) {
         lastError = why;
-        say(org.telegram.messenger.ApplicationLoader.applicationContext.getString(org.telegram.messenger.R.string.SG_StudioRecordFailed) + ": " + why);
+        say(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_StudioRecordFailed) + ": " + why);
         final Utilities.Callback<String> f = onFailed;
         onFailed = null;
         onReady = null;
@@ -174,7 +174,7 @@ public class StudioRecordService extends Service {
             final Runnable r = onReady;
             onReady = null;
             onFailed = null;
-            say(getString(org.telegram.messenger.R.string.SG_StudioReady) + " · " + width + "×" + height + " · " + fps + " fps");
+            say(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_StudioReady) + " · " + width + "×" + height + " · " + fps + " fps");
             if (r != null) {
                 new Handler(Looper.getMainLooper()).post(r);
             }
@@ -264,7 +264,7 @@ public class StudioRecordService extends Service {
         final Notification n = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.notification)
             .setContentTitle("Solegram Studio")
-            .setContentText(getString(R.string.SG_StudioRecordingNote))
+            .setContentText(org.telegram.messenger.LocaleController.getString(R.string.SG_StudioRecordingNote))
             .setOngoing(true)
             .build();
         if (Build.VERSION.SDK_INT >= 29) {
