@@ -412,6 +412,21 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             return; // Solegram: something else draws the outline over it (the liquid menu's rim)
         }
         final Rect r = boundProps.boundsWithPadding;
+        if (boundProps.hasCustom) {
+            final int top = Theme.multAlpha(strokeColorTop, alpha), bottom = Theme.multAlpha(strokeColorBottom, alpha);
+            final float band = r.height(); // as the plain pill: both strokes run the whole outline, the top one fading down
+            if (Color.alpha(top) != 0) {
+                solegramPaintStrokeTop.setColor(top);
+                solegramPaintStrokeTop.setStrokeWidth(boundProps.strokeWidthTop);
+                solegramDrawShapeStroke(canvas, r, boundProps.strokeWidthTop, true, solegramPaintStrokeTop, band);
+            }
+            if (Color.alpha(bottom) != 0) {
+                solegramPaintStrokeBottom.setColor(bottom);
+                solegramPaintStrokeBottom.setStrokeWidth(boundProps.strokeWidthBottom);
+                solegramDrawShapeStroke(canvas, r, boundProps.strokeWidthBottom, false, solegramPaintStrokeBottom, band);
+            }
+            return;
+        }
         if (boundProps.squircle) {
             final int top = Theme.multAlpha(strokeColorTop, alpha), bottom = Theme.multAlpha(strokeColorBottom, alpha);
             if (Color.alpha(top) != 0) {
@@ -496,6 +511,15 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             return arrowSide != ARROW_NONE && arrowHeight > 0;
         }
 
+        /** Solegram: an outline given from outside (e.g. the chat title pill hugging the avatar's shape). */
+        final Path custom = new Path();
+        boolean hasCustom;
+
+        /** Any outline that is not a plain / squircle rounded rect: drawn and clipped as a path. */
+        boolean shaped() {
+            return hasArrow() || hasCustom;
+        }
+
         void build() {
             radiiAreSame = RadiiUtils.radiiAreSame(radii);
 
@@ -508,9 +532,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             final int sw = boundsWithPadding.width(), sh = boundsWithPadding.height();
             // round buttons stay circles, as on iOS
             final boolean circle = Math.abs(sw - sh) <= Math.max(sw, sh) * 0.1f && radii[0] >= Math.min(sw, sh) / 2f - 1;
-            squircle = squircleSetting && squircleAllowed && !hasArrow() && radiiAreSame && radii[0] >= dp(6)
+            squircle = squircleSetting && squircleAllowed && !shaped() && radiiAreSame && radii[0] >= dp(6)
                 && sw > 0 && sh > 0 && !circle;
-            if (hasArrow()) {
+            if (hasCustom) {
+                path.set(custom);
+            } else if (hasArrow()) {
                 buildArrowPath();
             } else if (squircle) {
                 com.solegram.messenger.ui.SolegramSquircle.addTo(path,
@@ -657,7 +683,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
 
         void drawShadows(Canvas canvas, Paint paint, boolean useInAppKeyboardOptimization) {
-            if (useInAppKeyboardOptimization && !hasArrow() && !squircle) {
+            if (useInAppKeyboardOptimization && !shaped() && !squircle) {
                 final float bottom = MathUtils.clamp(boundsWithPadding.top + radii[0] * 2,
                         boundsWithPadding.top, boundsWithPadding.bottom);
 
@@ -672,7 +698,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
 
         void draw(Canvas canvas, Paint paint) {
-            if (radiiAreSame && !hasArrow() && !squircle) {
+            if (radiiAreSame && !shaped() && !squircle) {
                 canvas.drawRoundRect(
                     boundsWithPadding.left,
                     boundsWithPadding.top,
@@ -705,7 +731,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
     @Override
     public void getOutline(@NonNull Outline outline) {
-        if (boundProps.hasArrow()) {
+        if (boundProps.shaped()) {
             // a path with the fillets is not convex: before Android 11 the outline is the rect alone
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 outline.setPath(boundProps.path);
@@ -801,6 +827,30 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         solegramPaintStrokeBottom.setStyle(Paint.Style.STROKE);
     }
 
+    /**
+     * Solegram: the glass takes this outline (in the drawable's own coordinates, like its bounds) instead of its rounded
+     * rect — blur, tint, shadow, light edge and clip all follow it; null gives the rounded rect back.
+     */
+    public void solegramSetShape(@Nullable Path shape) {
+        if (shape == null) {
+            if (!boundProps.hasCustom) {
+                return;
+            }
+            boundProps.hasCustom = false;
+            boundProps.custom.rewind();
+        } else {
+            boundProps.custom.set(shape);
+            boundProps.hasCustom = true;
+        }
+        boundProps.build();
+        onBoundPropsChanged();
+        invalidateSelf();
+    }
+
+    public boolean solegramHasShape() {
+        return boundProps.hasCustom;
+    }
+
     private final Path solegramStrokePath = new Path();
     private final Matrix solegramStrokeMatrix = new Matrix();
 
@@ -809,6 +859,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
      * wider and moved in by half the stroke, so the line lies just inside the edge and thins out down the sides.
      */
     private void solegramDrawShapeStroke(Canvas canvas, Rect r, float strokeWidth, boolean isTop, Paint paint) {
+        solegramDrawShapeStroke(canvas, r, strokeWidth, isTop, paint, boundProps.radii[0] * 2);
+    }
+
+    private void solegramDrawShapeStroke(Canvas canvas, Rect r, float strokeWidth, boolean isTop, Paint paint, float band) {
         final float w = r.width();
         if (w <= 0 || strokeWidth <= 0) {
             return;
@@ -817,7 +871,6 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         solegramStrokeMatrix.setScale((w + 2 * half) / w, 1f, r.exactCenterX(), 0);
         solegramStrokeMatrix.postTranslate(0, isTop ? half : -half);
         boundProps.path.transform(solegramStrokeMatrix, solegramStrokePath);
-        final float band = boundProps.radii[0] * 2;
         canvas.save();
         final boolean visible = isTop
             ? canvas.clipRect(r.left - half, r.top, r.right + half, MathUtils.clamp(r.top + band, r.top, r.bottom))
@@ -1298,7 +1351,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             if (Color.alpha(fillColor) == 0 && Color.alpha(shadowColor) == 0) {
                 return;
             }
-            if (boundProps.hasArrow()) {
+            if (boundProps.shaped()) {
                 // not sliceable: the path with its shadow
                 final float alpha = getAlpha() / 255f;
                 arrowPaint.setColor(Theme.multAlpha(fillColor, alpha));
@@ -1496,7 +1549,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         void setClipToOutline(boolean clipToOutline) {
             this.clipToOutline = clipToOutline;
             // the arrow's path is not an outline every Android clips by: the canvas clips it
-            renderNode.setClipToOutline(clipToOutline && !boundProps.hasArrow() && !boundProps.squircle);
+            renderNode.setClipToOutline(clipToOutline && !boundProps.shaped() && !boundProps.squircle);
         }
 
         @Override
@@ -1539,7 +1592,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 renderNodeFill.setPosition(0, 0, b.width(), b.height());
                 renderNode.setPosition(0, 0, b.width(), b.height());
                 renderNode.setOutline(outline);
-                renderNode.setClipToOutline(clipToOutline && !boundProps.hasArrow() && !boundProps.squircle);
+                renderNode.setClipToOutline(clipToOutline && !boundProps.shaped() && !boundProps.squircle);
                 invalidated = true;
             }
         }
@@ -1674,7 +1727,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
             final Rect b = boundProps.boundsWithPadding;
             canvas.save();
-            if (boundProps.hasArrow() || boundProps.squircle && clipToOutline) {
+            if (boundProps.shaped() || boundProps.squircle && clipToOutline) {
                 // the canvas clips a shape the render node's outline cannot (before Android 13)
                 canvas.clipPath(boundProps.path);
             }
