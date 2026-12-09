@@ -119,8 +119,17 @@ public class Emoji {
             Utilities.globalQueue.postRunnable(() -> {
                 Bitmap bitmap = null;
                 try {
-                    final EmojiPack emojiPack = EmojiPack.getInstance();
-                    bitmap = emojiPack.getEmoji(page, page2);
+                    // Solegram: the user's emoji font draws the picture when it has the emoji
+                    try {
+                        bitmap = com.solegram.messenger.SolegramFontsEmoji.active()
+                            ? com.solegram.messenger.SolegramFontsEmoji.render(EmojiData.data[page][page2]) : null;
+                    } catch (Throwable t) {
+                        bitmap = null;
+                    }
+                    if (bitmap == null) {
+                        final EmojiPack emojiPack = EmojiPack.getInstance();
+                        bitmap = emojiPack.getEmoji(page, page2);
+                    }
                 } catch (Exception e) {
                     FileLog.e(e);
                 }

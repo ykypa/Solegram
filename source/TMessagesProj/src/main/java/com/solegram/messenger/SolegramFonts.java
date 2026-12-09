@@ -239,9 +239,16 @@ public final class SolegramFonts {
 
     public static final class FontException extends Exception {
         public final boolean tooBig;
+        /** An emoji font was asked for and this is not a colour emoji font Android can draw. */
+        public final boolean notEmoji;
 
         FontException(boolean tooBig) {
+            this(tooBig, false);
+        }
+
+        FontException(boolean tooBig, boolean notEmoji) {
             this.tooBig = tooBig;
+            this.notEmoji = notEmoji;
         }
     }
 

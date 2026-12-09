@@ -116,6 +116,9 @@ public class SolegramMentionBubble {
     private final TextPaint bioPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint chipPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Paint notchPaint;
+    private final Path notchPath = new Path();
+    private final android.graphics.Matrix notchMatrix = new android.graphics.Matrix();
     private final Path clip = new Path();
     private final RectF rect = new RectF();
     private final RectF cardRect = new RectF();
@@ -557,9 +560,25 @@ public class SolegramMentionBubble {
         // avatar with a ring that follows its shape: the same corners, grown by the ring's width
         final float ax = left + dp(SIDE), ay = top + dp(AVATAR_TOP), size = dp(AVATAR), ring = dp(RING);
         final float avatarRadius = SolegramUi.avatarRadius(dp(AVATAR));
-        paint.setColor(surface);
-        rect.set(ax - ring, ay - ring, ax + size + ring, ay + size + ring);
-        canvas.drawRoundRect(rect, avatarRadius + ring, avatarRadius + ring, paint);
+        // the notch follows the avatar's own shape (its personal one or the app's), grown by the ring round it
+        final int form = com.solegram.messenger.SolegramAvatarShape.forPeer(avatarImage.solegramShape, user != null ? user.id : 0);
+        if (form >= 0) {
+            if (notchPaint == null) {
+                notchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                notchPaint.setStyle(Paint.Style.FILL_AND_STROKE);
+                notchPaint.setStrokeJoin(Paint.Join.ROUND);
+                notchPaint.setStrokeCap(Paint.Cap.ROUND);
+            }
+            rect.set(ax, ay, ax + size, ay + size);
+            com.solegram.messenger.SolegramAvatarShape.fill(form, rect, notchMatrix, notchPath);
+            notchPaint.setColor(surface);
+            notchPaint.setStrokeWidth(ring * 2f);
+            canvas.drawPath(notchPath, notchPaint);
+        } else {
+            paint.setColor(surface);
+            rect.set(ax - ring, ay - ring, ax + size + ring, ay + size + ring);
+            canvas.drawRoundRect(rect, avatarRadius + ring, avatarRadius + ring, paint);
+        }
         avatarImage.setImageCoords(ax, ay, size, size);
         avatarImage.draw(canvas);
 

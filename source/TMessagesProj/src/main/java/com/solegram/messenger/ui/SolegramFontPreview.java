@@ -62,6 +62,39 @@ public class SolegramFontPreview extends View {
         invalidate();
     }
 
+    /** The emoji font being looked at (null = Telegram's emoji pictures). */
+    private Typeface emojiFace;
+
+    public void setEmojiFace(Typeface face) {
+        emojiFace = face;
+        laidOutWidth = -1;
+        requestLayout();
+        invalidate();
+    }
+
+    /** Emoji in the emoji font (only their own characters take it: the font may have no letters). */
+    private CharSequence emojiText(CharSequence s) {
+        if (emojiFace == null) {
+            return Emoji.replaceEmoji(s, text.getFontMetricsInt(), false);
+        }
+        final android.text.SpannableString out = new android.text.SpannableString(s);
+        final Typeface face = emojiFace;
+        for (Emoji.EmojiSpanRange r : Emoji.parseEmojis(s)) {
+            out.setSpan(new android.text.style.MetricAffectingSpan() {
+                @Override
+                public void updateMeasureState(android.text.TextPaint p) {
+                    p.setTypeface(face);
+                }
+
+                @Override
+                public void updateDrawState(android.text.TextPaint p) {
+                    p.setTypeface(face);
+                }
+            }, r.start, r.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return out;
+    }
+
     /** The faces to show; the preview is laid out again with them (a cross-fade makes the change soft). */
     public void setFaces(Typeface regular, Typeface medium) {
         if (regular == null) {
@@ -92,8 +125,8 @@ public class SolegramFontPreview extends View {
         time.setTextSize(dp(12));
         time.setTypeface(regular);
         final int max = (int) (width * 0.72f) - dp(24);
-        final CharSequence in = Emoji.replaceEmoji(LocaleController.getString(R.string.SG_FontPreviewIn), text.getFontMetricsInt(), false);
-        final CharSequence out = Emoji.replaceEmoji(LocaleController.getString(R.string.SG_FontPreviewOut), text.getFontMetricsInt(), false);
+        final CharSequence in = emojiText(LocaleController.getString(R.string.SG_FontPreviewIn));
+        final CharSequence out = emojiText(LocaleController.getString(R.string.SG_FontPreviewOut));
         inLayout = make(in, text, max);
         outLayout = make(out, text, max);
         nameLayout = make(LocaleController.getString(R.string.SG_FontPreviewName), name, max);

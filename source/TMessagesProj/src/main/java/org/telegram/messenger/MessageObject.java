@@ -2162,7 +2162,7 @@ public class MessageObject {
                 if (!TextUtils.isEmpty(emojiAnimatedStickerColor) && index + 2 < messageText.length()) {
                     emoji = emoji.toString() + messageText.subSequence(index + 2, messageText.length()).toString();
                 }
-                if (TextUtils.isEmpty(emojiAnimatedStickerColor) || EmojiData.emojiColoredMap.contains(emoji.toString())) {
+                if (!com.solegram.messenger.SolegramFontsEmoji.active() && (TextUtils.isEmpty(emojiAnimatedStickerColor) || EmojiData.emojiColoredMap.contains(emoji.toString()))) {
                     emojiAnimatedSticker = MediaDataController.getInstance(currentAccount).getEmojiAnimatedSticker(emoji);
                 }
             } else if (messageOwner.entities.size() == 1 && messageOwner.entities.get(0) instanceof TLRPC.TL_messageEntityCustomEmoji) {
@@ -8263,7 +8263,8 @@ public class MessageObject {
     }
 
     public void replaceEmojiToLottieFrame(CharSequence text, int[] emojiOnly) {
-        if (!(text instanceof Spannable)) {
+        // Solegram: with the user's emoji font the emoji stay in that font (Telegram's animated ones are its own style)
+        if (!(text instanceof Spannable) || com.solegram.messenger.SolegramFontsEmoji.active()) {
             return;
         }
         Spannable spannable = (Spannable) text;

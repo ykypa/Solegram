@@ -14581,5 +14581,12 @@
     <string name="SG_LaunchOwnShort">Custom</string>
     <string name="SG_VideoGlow">Glow around videos</string>
     <string name="SG_VideoGlowInfo">While a video plays, its edges softly glow in the colours near the edges of the frame</string>
+    <string name="SG_EmojiFont">Emoji font</string>
+    <string name="SG_EmojiFontTelegram">Telegram emoji</string>
+    <string name="SG_EmojiFontAdd">Add an emoji font</string>
+    <string name="SG_EmojiFontInfo">A colour emoji font (TTF/OTF/TTC) from a file: every standard emoji in the app is drawn with it. Emoji the font lacks stay as in Telegram. Hold a font to delete it. Takes effect after a restart.</string>
+    <string name="SG_EmojiFontDelete">Delete emoji font</string>
+    <string name="SG_EmojiFontNotEmoji">This is not a colour emoji font Android can show</string>
+    <string name="SG_EmojiFontTooBig">The file is too big (over 64 MB)</string>
     <!-- SOLEGRAM END -->
 </resources>

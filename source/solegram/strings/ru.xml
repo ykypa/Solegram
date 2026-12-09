@@ -2464,4 +2464,11 @@
     <string name="SG_LaunchOwnShort">Своя</string>
     <string name="SG_VideoGlow">Свечение вокруг видео</string>
     <string name="SG_VideoGlowInfo">При просмотре видео по краям мягко светятся цвета того, что сейчас у края кадра</string>
+    <string name="SG_EmojiFont">Шрифт эмодзи</string>
+    <string name="SG_EmojiFontTelegram">Эмодзи Telegram</string>
+    <string name="SG_EmojiFontAdd">Добавить шрифт эмодзи</string>
+    <string name="SG_EmojiFontInfo">Цветной шрифт эмодзи (TTF/OTF/TTC) из файла: все обычные эмодзи в приложении будут нарисованы им. Эмодзи, которых в шрифте нет, останутся как в Telegram. Удержите шрифт, чтобы удалить. Применится после перезапуска.</string>
+    <string name="SG_EmojiFontDelete">Удалить шрифт эмодзи</string>
+    <string name="SG_EmojiFontNotEmoji">Это не цветной шрифт эмодзи, который умеет показывать Android</string>
+    <string name="SG_EmojiFontTooBig">Файл слишком большой (больше 64 МБ)</string>
 </resources>
