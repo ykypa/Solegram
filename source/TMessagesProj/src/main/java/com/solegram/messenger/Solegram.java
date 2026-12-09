@@ -123,6 +123,10 @@ public final class Solegram {
             return;
         }
         postInited = true;
+        // a Studio run cut short (the app closed mid-scene): the looks it showed for a moment go back
+        if (!com.solegram.messenger.studio.SolegramStudio.isRunning()) {
+            AndroidUtilities.runOnUIThread(() -> com.solegram.messenger.studio.SolegramStudio.restoreSettings(null));
+        }
         // a theme tried on when the app was closed: the look before it comes back
         if (SolegramThemeShare.hasPreviewSnapshot()) {
             SolegramThemeShare.restorePreviewSnapshot();

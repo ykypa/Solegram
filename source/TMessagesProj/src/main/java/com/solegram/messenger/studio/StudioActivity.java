@@ -352,8 +352,16 @@ public class StudioActivity extends BaseFragment {
                     final long ms = p.length() > 4 ? Math.max(80, Math.min(4000, p.getLong(4))) : 500;
                     SolegramStudio.swipe(a, (float) p.getDouble(0), (float) p.getDouble(1), (float) p.getDouble(2), (float) p.getDouble(3), ms, marks);
                     after = ms + 200;
+                } else if (s.has("set")) {
+                    SolegramStudio.set(a, s.getString("set"), s.opt("value"));
+                    after = 500;
                 } else if (s.has("back")) {
-                    a.onBackPressed();
+                    // never out of the app: on the main screen (and no viewer open) a "back" does nothing
+                    final org.telegram.ui.ActionBar.BaseFragment top = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+                    final boolean viewer = org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().isVisible();
+                    if (viewer || !(top instanceof org.telegram.ui.MainTabsActivity)) {
+                        a.onBackPressed();
+                    }
                     after = 450;
                 } else if (s.has("shot")) {
                     final String name = s.getString("shot");
@@ -390,6 +398,7 @@ public class StudioActivity extends BaseFragment {
             running = false;
             SolegramStudio.setRunning(false);
             SolegramStudio.stopOwnMusic();
+            SolegramStudio.restoreSettings(a);
             if (marks != null) {
                 marks.detach();
             }

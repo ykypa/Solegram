@@ -206,6 +206,26 @@ public final class SolegramStudio {
             }
             case "stars":
                 return f.presentFragment(new org.telegram.ui.Stars.StarsIntroActivity());
+            // 3.5.5's screens
+            case "appearance":
+                return f.presentFragment(new com.solegram.messenger.ui.SolegramSettingsActivity(com.solegram.messenger.ui.SolegramSettingsActivity.PAGE_APPEARANCE));
+            case "fonts":
+                return f.presentFragment(new com.solegram.messenger.ui.SolegramFontsActivity());
+            case "profile_look":
+                return f.presentFragment(new org.telegram.ui.PeerColorActivity(0).startOnProfile());
+            case "theme_create":
+                return f.presentFragment(new com.solegram.messenger.ui.SolegramThemeQuickActivity());
+            case "launch_animation":
+                return f.presentFragment(new com.solegram.messenger.ui.SolegramLaunchAnimationActivity());
+            case "feed": {
+                final org.telegram.ui.MainTabsActivity main = mainTabs();
+                return main != null && main.solegramOpenPage(com.solegram.messenger.SolegramTabs.FEED);
+            }
+            case "saved_video":
+                openSavedVideo(f);
+                return true;
+            case "first_chat":
+                return openFirstChat(f, account);
         }
         // a Telegram link inside the app: a chat, a channel, a post
         if (target.startsWith("https://t.me/") || target.startsWith("tg://")) {
@@ -213,6 +233,199 @@ public final class SolegramStudio {
             return true;
         }
         return false;
+    }
+
+    /** The main screen with the tab bar, if it is in the stack. */
+    private static org.telegram.ui.MainTabsActivity mainTabs() {
+        final BaseFragment last = LaunchActivity.getSafeLastFragment();
+        if (last == null || last.getParentLayout() == null) {
+            return null;
+        }
+        for (BaseFragment f : last.getParentLayout().getFragmentStack()) {
+            if (f instanceof org.telegram.ui.MainTabsActivity) {
+                return (org.telegram.ui.MainTabsActivity) f;
+            }
+        }
+        return null;
+    }
+
+    /** The first chat with a person in the Studio's folder (to show a chat header with someone's avatar). */
+    private static boolean openFirstChat(BaseFragment f, int account) {
+        final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+        java.util.List<org.telegram.tgnet.TLRPC.Dialog> list = null;
+        final int folder = folderId();
+        if (folder != 0) {
+            for (org.telegram.messenger.MessagesController.DialogFilter filter : mc.dialogFilters) {
+                if (filter.id == folder) {
+                    list = filter.dialogs;
+                    break;
+                }
+            }
+        }
+        if (list == null || list.isEmpty()) {
+            list = mc.getDialogs(0);
+        }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        for (org.telegram.tgnet.TLRPC.Dialog d : list) {
+            if (d == null || !org.telegram.messenger.DialogObject.isUserDialog(d.id) || d.id == self || d.id == 777000) {
+                continue;
+            }
+            final org.telegram.tgnet.TLRPC.User u = mc.getUser(d.id);
+            if (u == null || u.bot) {
+                continue;
+            }
+            final Bundle args = new Bundle();
+            args.putLong("user_id", d.id);
+            return f.presentFragment(new org.telegram.ui.ChatActivity(args));
+        }
+        return false;
+    }
+
+    /** The newest video in Saved Messages, opened in the viewer (for the video's glow); nothing when there is none. */
+    private static void openSavedVideo(BaseFragment f) {
+        final int account = f.getCurrentAccount();
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final org.telegram.tgnet.TLRPC.TL_messages_search req = new org.telegram.tgnet.TLRPC.TL_messages_search();
+        req.peer = org.telegram.messenger.MessagesController.getInstance(account).getInputPeer(self);
+        req.q = "";
+        req.filter = new org.telegram.tgnet.TLRPC.TL_inputMessagesFilterVideo();
+        req.limit = 1;
+        org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!(response instanceof org.telegram.tgnet.TLRPC.messages_Messages)) {
+                return;
+            }
+            final org.telegram.tgnet.TLRPC.messages_Messages res = (org.telegram.tgnet.TLRPC.messages_Messages) response;
+            if (res.messages.isEmpty()) {
+                return;
+            }
+            org.telegram.messenger.MessagesController.getInstance(account).putUsers(res.users, false);
+            org.telegram.messenger.MessagesController.getInstance(account).putChats(res.chats, false);
+            final org.telegram.messenger.MessageObject mo = new org.telegram.messenger.MessageObject(account, res.messages.get(0), false, true);
+            final BaseFragment top = LaunchActivity.getSafeLastFragment();
+            if (top == null || top.getParentActivity() == null || !mo.isVideo()) {
+                return;
+            }
+            org.telegram.ui.PhotoViewer.getInstance().setParentActivity(top);
+            org.telegram.ui.PhotoViewer.getInstance().openPhoto(mo, self, 0, 0, new org.telegram.ui.PhotoViewer.EmptyPhotoViewerProvider(), false);
+        }));
+    }
+
+    // ------------------------------------------------------------------ settings a scene changes for a moment
+
+    // Each setting a scene changes is saved (on disk, so even a run cut short by the app closing is undone at the
+    // next start) before its first change, and put back when the run ends.
+    private static final String U_SHAPE = "undo_avatarShape", U_OWN = "undo_ownAvatarShape", U_MONET = "undo_monet",
+        U_SEED = "undo_monetSeed", U_COLORS = "undo_colors";
+
+    /**
+     * A scene step {"set": name, "value": v}: shows a look on screen while recording — avatar_shape (the shape id for
+     * everyone's avatars, -1 = the usual), own_avatar_shape (the own avatar's shape, not sent to the cloud),
+     * system_colors (true/false). Everything is put back by {@link #restoreSettings}.
+     */
+    static void set(Activity a, String name, Object value) {
+        final android.content.SharedPreferences p = prefs();
+        switch (name) {
+            case "avatar_shape": {
+                if (!p.contains(U_SHAPE)) {
+                    p.edit().putInt(U_SHAPE, com.solegram.messenger.SolegramConfig.avatarShape).commit();
+                }
+                com.solegram.messenger.SolegramConfig.putInt("avatarShape", toInt(value, -1));
+                refreshLooks();
+                break;
+            }
+            case "own_avatar_shape": {
+                if (!p.contains(U_OWN)) {
+                    p.edit().putInt(U_OWN, com.solegram.messenger.SolegramConfig.ownAvatarShape).commit();
+                }
+                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", toInt(value, -1));
+                refreshLooks();
+                break;
+            }
+            case "system_colors": {
+                if (!p.contains(U_MONET)) {
+                    final org.json.JSONObject colors = new org.json.JSONObject();
+                    try {
+                        for (java.util.Map.Entry<String, Object> c : com.solegram.messenger.SolegramThemeColors.snapshotAll().entrySet()) {
+                            if (c.getValue() instanceof Number) {
+                                colors.put(c.getKey(), ((Number) c.getValue()).intValue());
+                            }
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    final String seed = com.solegram.messenger.SolegramConfig.prefs().getString("monetSeed", null);
+                    final android.content.SharedPreferences.Editor e = p.edit()
+                        .putBoolean(U_MONET, com.solegram.messenger.SolegramConfig.monetAccent)
+                        .putString(U_COLORS, colors.toString());
+                    if (seed != null) {
+                        e.putString(U_SEED, seed);
+                    }
+                    e.commit();
+                }
+                final boolean on = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)) || toInt(value, 0) == 1;
+                if (on != com.solegram.messenger.SolegramConfig.monetAccent) {
+                    if (on) {
+                        com.solegram.messenger.MonetTheme.enable(a);
+                    } else {
+                        com.solegram.messenger.MonetTheme.disable(a);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    /** Puts back every setting the scenes changed (at the end of a run, or at the next start after a cut-short run). */
+    public static void restoreSettings(Activity a) {
+        final android.content.SharedPreferences p = prefs();
+        if (!p.contains(U_SHAPE) && !p.contains(U_OWN) && !p.contains(U_MONET)) {
+            return;
+        }
+        try {
+            if (p.contains(U_SHAPE)) {
+                com.solegram.messenger.SolegramConfig.putInt("avatarShape", p.getInt(U_SHAPE, -1));
+            }
+            if (p.contains(U_OWN)) {
+                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", p.getInt(U_OWN, -1));
+            }
+            if (p.contains(U_MONET)) {
+                final java.util.HashMap<String, Object> colors = new java.util.HashMap<>();
+                try {
+                    final org.json.JSONObject o = new org.json.JSONObject(p.getString(U_COLORS, "{}"));
+                    for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
+                        final String k = it.next();
+                        colors.put(k, o.getInt(k));
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                com.solegram.messenger.MonetTheme.restoreSnapshot(a, p.getBoolean(U_MONET, false), p.getString(U_SEED, null), colors);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        p.edit().remove(U_SHAPE).remove(U_OWN).remove(U_MONET).remove(U_SEED).remove(U_COLORS).commit();
+        refreshLooks();
+    }
+
+    private static int toInt(Object v, int def) {
+        if (v instanceof Number) {
+            return ((Number) v).intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(v));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    /** Redraws the avatars everywhere, and the shape picker of an open settings page. */
+    private static void refreshLooks() {
+        com.solegram.messenger.ui.SolegramSettingsActivity.redrawEverything();
+        final BaseFragment top = LaunchActivity.getSafeLastFragment();
+        if (top instanceof com.solegram.messenger.ui.SolegramSettingsActivity) {
+            ((com.solegram.messenger.ui.SolegramSettingsActivity) top).solegramStudioRefresh();
+        }
     }
 
     private static boolean startedMusic;

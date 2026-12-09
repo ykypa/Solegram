@@ -1,43 +1,476 @@
 {
-  "version": 2,
-  "note": "Solegram Studio scenes. Every scene starts on the main screen showing the chosen chat folder. Steps: open (chats, wallet, vault, music, player, soledrop, settings, solegram_settings, chat_settings, privacy_settings, glass_settings, profile_editor, profile, stars, or a t.me link), wait (ms), tap [x, y] and swipe [x1, y1, x2, y2, ms] in parts of the screen, back, shot (frame name).",
-  "scenes": [
-    {"id": "chats", "title": "Главный экран и стекло", "steps": [
-      {"wait": 1800}, {"shot": "chats"},
-      {"swipe": [0.5, 0.78, 0.5, 0.38, 1400]}, {"wait": 1200}, {"shot": "chats-scrolled"},
-      {"swipe": [0.5, 0.38, 0.5, 0.78, 1400]}, {"wait": 1200}
-    ]},
-    {"id": "music", "title": "Вкладка «Музыка»", "steps": [
-      {"open": "music"}, {"wait": 2200}, {"shot": "music"},
-      {"swipe": [0.5, 0.8, 0.5, 0.45, 1200]}, {"wait": 1200}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "player", "title": "Плеер", "steps": [
-      {"open": "player"}, {"wait": 3500}, {"shot": "player"}, {"wait": 3000}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "wallet", "title": "SoleWallet", "steps": [
-      {"open": "wallet"}, {"wait": 2000},
-      {"swipe": [0.25, 0.26, 0.85, 0.26, 700]}, {"wait": 1400}, {"tap": [0.5, 0.26]}, {"wait": 1600}, {"tap": [0.5, 0.26]}, {"wait": 1400},
-      {"shot": "wallet"}, {"swipe": [0.5, 0.82, 0.5, 0.4, 1000]}, {"wait": 1400}, {"shot": "wallet-goals"}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "collection", "title": "Коллекция и хранилище", "steps": [
-      {"open": "vault"}, {"wait": 3000}, {"shot": "collection"}, {"swipe": [0.5, 0.8, 0.5, 0.45, 1000]}, {"wait": 1400}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "stars", "title": "Звёзды", "steps": [
-      {"open": "stars"}, {"wait": 2500}, {"shot": "stars"}, {"swipe": [0.5, 0.8, 0.5, 0.4, 1200]}, {"wait": 1400}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "soledrop", "title": "SoleDrop", "steps": [
-      {"open": "soledrop"}, {"wait": 3000}, {"shot": "soledrop"}, {"wait": 2000}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "profile", "title": "Профиль", "steps": [
-      {"open": "profile"}, {"wait": 2500}, {"shot": "profile"}, {"swipe": [0.5, 0.8, 0.5, 0.35, 1400]}, {"wait": 1500}, {"shot": "profile-posts"}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "editor", "title": "Редактор профиля", "steps": [
-      {"open": "profile_editor"}, {"wait": 2500}, {"shot": "editor"}, {"swipe": [0.5, 0.8, 0.5, 0.45, 1200]}, {"wait": 1400}, {"back": true}, {"wait": 600}
-    ]},
-    {"id": "settings", "title": "Настройки", "steps": [
-      {"open": "settings"}, {"wait": 1800}, {"swipe": [0.5, 0.8, 0.5, 0.35, 1200]}, {"wait": 1200}, {"shot": "settings"}, {"back": true}, {"wait": 600},
-      {"open": "chat_settings"}, {"wait": 1800}, {"shot": "chat-settings"}, {"back": true}, {"wait": 600},
-      {"open": "glass_settings"}, {"wait": 2000}, {"shot": "glass-settings"}, {"back": true}, {"wait": 600}
-    ]}
-  ]
+ "version": 3,
+ "note": "Solegram Studio scenes: the 3.5.5 trailer. Every scene starts on the main screen showing the chosen chat folder. Steps: open (chats, music, player, settings, solegram_settings, chat_settings, privacy_settings, glass_settings, profile_editor, profile, stars, appearance, fonts, profile_look, theme_create, launch_animation, feed, saved_video, first_chat, or a t.me link), wait (ms), tap [x, y] and swipe [x1, y1, x2, y2, ms] in parts of the screen, back, shot (frame name), set (avatar_shape / own_avatar_shape: a shape id, -1 = usual; system_colors: true/false — put back when the run ends).",
+ "scenes": [
+  {
+   "id": "t01_chats",
+   "title": "1. Главный экран",
+   "steps": [
+    {
+     "wait": 1500
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1600
+     ]
+    },
+    {
+     "wait": 700
+    },
+    {
+     "swipe": [
+      0.5,
+      0.38,
+      0.5,
+      0.78,
+      1600
+     ]
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "shot": "t01-chats"
+    }
+   ]
+  },
+  {
+   "id": "t02_shapes",
+   "title": "2. Формы аватарок",
+   "steps": [
+    {
+     "open": "appearance"
+    },
+    {
+     "wait": 1600
+    },
+    {
+     "set": "avatar_shape",
+     "value": 2
+    },
+    {
+     "wait": 1400
+    },
+    {
+     "set": "avatar_shape",
+     "value": 3
+    },
+    {
+     "wait": 1400
+    },
+    {
+     "set": "avatar_shape",
+     "value": 4
+    },
+    {
+     "wait": 1400
+    },
+    {
+     "set": "avatar_shape",
+     "value": 2
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "shot": "t02-shapes"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 1400
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1500
+     ]
+    },
+    {
+     "wait": 1200
+    }
+   ]
+  },
+  {
+   "id": "t03_own_shape",
+   "title": "3. Своя форма и шапка чата",
+   "steps": [
+    {
+     "open": "profile_look"
+    },
+    {
+     "wait": 2200
+    },
+    {
+     "set": "own_avatar_shape",
+     "value": 3
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "set": "own_avatar_shape",
+     "value": 2
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "shot": "t03-own-shape"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    },
+    {
+     "set": "avatar_shape",
+     "value": 2
+    },
+    {
+     "open": "first_chat"
+    },
+    {
+     "wait": 2600
+    },
+    {
+     "shot": "t03-chat-header"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "t04_profile",
+   "title": "4. Профиль",
+   "steps": [
+    {
+     "open": "profile"
+    },
+    {
+     "wait": 3000
+    },
+    {
+     "shot": "t04-profile"
+    },
+    {
+     "swipe": [
+      0.5,
+      0.75,
+      0.5,
+      0.45,
+      1500
+     ]
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "swipe": [
+      0.5,
+      0.45,
+      0.5,
+      0.8,
+      1500
+     ]
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "t05_fonts",
+   "title": "5. Шрифты",
+   "steps": [
+    {
+     "open": "fonts"
+    },
+    {
+     "wait": 2200
+    },
+    {
+     "shot": "t05-fonts"
+    },
+    {
+     "swipe": [
+      0.5,
+      0.8,
+      0.5,
+      0.45,
+      1800
+     ]
+    },
+    {
+     "wait": 1500
+    },
+    {
+     "swipe": [
+      0.5,
+      0.8,
+      0.5,
+      0.45,
+      1800
+     ]
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "t06_system_colors",
+   "title": "6. Цвета системы",
+   "steps": [
+    {
+     "open": "theme_create"
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "set": "system_colors",
+     "value": true
+    },
+    {
+     "wait": 2600
+    },
+    {
+     "shot": "t06-system-colors"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1400
+     ]
+    },
+    {
+     "wait": 1000
+    }
+   ]
+  },
+  {
+   "id": "t07_feed",
+   "title": "7. Лента",
+   "steps": [
+    {
+     "open": "feed"
+    },
+    {
+     "wait": 2500
+    },
+    {
+     "shot": "t07-feed"
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1600
+     ]
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1600
+     ]
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1600
+     ]
+    },
+    {
+     "wait": 1500
+    }
+   ]
+  },
+  {
+   "id": "t08_video",
+   "title": "8. Свечение у видео",
+   "steps": [
+    {
+     "open": "saved_video"
+    },
+    {
+     "wait": 6000
+    },
+    {
+     "shot": "t08-video"
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 1000
+    }
+   ]
+  },
+  {
+   "id": "t09_settings",
+   "title": "9. Плитки настроек",
+   "steps": [
+    {
+     "open": "settings"
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "shot": "t09-settings"
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1500
+     ]
+    },
+    {
+     "wait": 1000
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 600
+    },
+    {
+     "open": "solegram_settings"
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "swipe": [
+      0.5,
+      0.78,
+      0.5,
+      0.38,
+      1500
+     ]
+    },
+    {
+     "wait": 1200
+    },
+    {
+     "back": true
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "t10_folders",
+   "title": "10. Папки — финал",
+   "steps": [
+    {
+     "wait": 1200
+    },
+    {
+     "swipe": [
+      0.82,
+      0.55,
+      0.18,
+      0.55,
+      500
+     ]
+    },
+    {
+     "wait": 1300
+    },
+    {
+     "swipe": [
+      0.82,
+      0.55,
+      0.18,
+      0.55,
+      500
+     ]
+    },
+    {
+     "wait": 1300
+    },
+    {
+     "swipe": [
+      0.18,
+      0.55,
+      0.82,
+      0.55,
+      500
+     ]
+    },
+    {
+     "wait": 900
+    },
+    {
+     "swipe": [
+      0.18,
+      0.55,
+      0.82,
+      0.55,
+      500
+     ]
+    },
+    {
+     "wait": 1800
+    },
+    {
+     "shot": "t10-final"
+    }
+   ]
+  }
+ ]
 }

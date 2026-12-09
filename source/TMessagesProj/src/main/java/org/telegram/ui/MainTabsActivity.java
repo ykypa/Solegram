@@ -821,6 +821,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    /** Solegram Studio: goes to a page by its SolegramTabs name; false when that page isn't in the bar. */
+    public boolean solegramOpenPage(String name) {
+        final int position = sgPages.indexOf(name);
+        if (position < 0 || viewPager == null) {
+            return false;
+        }
+        viewPager.solegramSettle();
+        selectTab(position, true);
+        viewPager.solegramGoTo(position);
+        return true;
+    }
+
     /** Solegram Studio: the chats tab, showing a folder (its filter id; 0 = all chats). */
     public void solegramShowChatsFolder(int folderId) {
         openFolder(folderId);

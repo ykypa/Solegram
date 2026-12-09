@@ -144,6 +144,24 @@ public final class SolegramThemeColors {
         e.apply();
     }
 
+    /** Every stored colour (Solegram Studio keeps it to put the person's theme back exactly). */
+    public static java.util.Map<String, Object> snapshotAll() {
+        return new java.util.HashMap<>(prefs().getAll());
+    }
+
+    /** Replaces every stored colour with a snapshot taken by {@link #snapshotAll}. */
+    public static void restoreAll(java.util.Map<String, Object> colors) {
+        final SharedPreferences.Editor e = prefs().edit().clear();
+        if (colors != null) {
+            for (java.util.Map.Entry<String, Object> c : colors.entrySet()) {
+                if (c.getValue() instanceof Number) {
+                    e.putInt(c.getKey(), ((Number) c.getValue()).intValue());
+                }
+            }
+        }
+        e.apply();
+    }
+
     public static void resetAll(boolean dark) {
         final SharedPreferences.Editor e = prefs().edit();
         for (Slot s : SLOTS) {

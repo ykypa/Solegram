@@ -206,6 +206,23 @@ public final class MonetTheme {
         }
     }
 
+    /**
+     * Solegram Studio: puts back the colours exactly as they were before a scene turned the system colours on —
+     * the switch, the palette key and every theme colour slot (the person's own theme included).
+     */
+    public static void restoreSnapshot(Activity activity, boolean on, String seed, java.util.Map<String, Object> colors) {
+        SolegramConfig.putBoolean("monetAccent", on);
+        final SharedPreferences.Editor e = SolegramConfig.prefs().edit();
+        if (seed == null) {
+            e.remove(SEED_KEY);
+        } else {
+            e.putString(SEED_KEY, seed);
+        }
+        e.apply();
+        SolegramThemeColors.restoreAll(colors);
+        refresh(activity);
+    }
+
     private static void refresh(Activity activity) {
         applying = true;
         try {

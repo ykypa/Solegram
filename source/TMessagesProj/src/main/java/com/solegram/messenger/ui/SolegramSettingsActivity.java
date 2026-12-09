@@ -3404,6 +3404,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         redrawEverything();
     }
 
+    /** Solegram Studio changed a look (the avatar shape): the picker and the rows show it now. */
+    public void solegramStudioRefresh() {
+        if (avatarShapePicker != null) {
+            avatarShapePicker.refresh();
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
     /** Forces every visible chat/dialog cell to redraw so appearance options apply instantly. */
     public static void redrawEverything() {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "redraw");
