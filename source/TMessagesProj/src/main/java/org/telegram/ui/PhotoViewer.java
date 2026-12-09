@@ -23804,11 +23804,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 18;
     private android.graphics.Bitmap sgGlowMask;
     private Paint sgGlowFill, sgGlowDstIn;
+    // what is drawn: each pixel eases toward the newest sample (no cross-fade dips → no flicker)
+    private android.graphics.Bitmap sgGlowShown;
+    private float[] sgGlowCur;
+    private int[] sgGlowTargetPx, sgGlowOutPx, sgGlowSamplePx;
+    private long sgGlowTargetAt, sgGlowStepAt;
+    private int sgGlowDarkSkips;
+    private float sgGlowLastLuma = -1;
 
     /**
      * Like YouTube's ambient mode: ~10 times a second a tiny copy of the frame is taken, blurred far past its edges into
      * a transparent border, and drawn behind the video a little larger, so a soft light in the colours near each edge
-     * spills round the picture. Cross-fades between samples; only while a video is shown in the viewer, not in editing.
+     * spills round the picture. The drawn glow eases toward each new sample (no cross-fades, so it never blinks); only
+     * while a video is shown in the viewer, not in editing.
      */
     private void solegramDrawVideoGlow(Canvas canvas, int w, int h, float alpha) {
         if (!com.solegram.messenger.SolegramConfig.videoGlow || w <= 0 || h <= 0 || alpha <= 0.01f || currentEditMode != EDIT_MODE_NONE
@@ -23820,6 +23828,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             sgGlowPlayer = videoPlayer;
             sgGlowNow = null;
             sgGlowWas = null;
+            sgGlowCur = null; // the new video's glow eases in from nothing
+            sgGlowLastLuma = -1;
+            sgGlowDarkSkips = 0;
         }
         if (!videoCrossfadeStarted) {
             return;
@@ -23829,23 +23840,75 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             sgGlowSampledAt = now;
             sgSampleVideo(w, h);
         }
-        final android.graphics.Bitmap cur = sgGlowNow;
-        if (cur == null) {
+        final android.graphics.Bitmap target = sgGlowNow;
+        if (target == null || target.isRecycled()) {
             return;
         }
-        final float fade = Math.min(1f, (now - sgGlowChangedAt) / 110f); // shorter than the 120 ms between samples
-        final float inner = SG_GLOW_W, sx = w / inner, sy = h / (float) (cur.getHeight() - 2 * SG_GLOW_PAD);
+        final int gw = target.getWidth(), gh = target.getHeight(), n = gw * gh;
+        if (sgGlowShown == null || sgGlowShown.getWidth() != gw || sgGlowShown.getHeight() != gh || sgGlowCur == null || sgGlowCur.length != n * 4) {
+            // the same video at a new size (rotation, rounding) carries on from what is shown; a new video starts empty
+            final android.graphics.Bitmap old = sgGlowCur != null ? sgGlowShown : null;
+            if (sgGlowShown == null || sgGlowShown.getWidth() != gw || sgGlowShown.getHeight() != gh) {
+                sgGlowShown = android.graphics.Bitmap.createBitmap(gw, gh, android.graphics.Bitmap.Config.ARGB_8888);
+            }
+            sgGlowCur = new float[n * 4];
+            sgGlowTargetPx = new int[n];
+            sgGlowOutPx = new int[n];
+            if (old != null && old != sgGlowShown && !old.isRecycled()) {
+                final android.graphics.Canvas seed = new android.graphics.Canvas(sgGlowShown);
+                sgGlowShown.eraseColor(0);
+                seed.drawBitmap(old, null, new android.graphics.Rect(0, 0, gw, gh), new Paint(Paint.FILTER_BITMAP_FLAG));
+                sgGlowShown.getPixels(sgGlowOutPx, 0, gw, 0, 0, gw, gh);
+                for (int i = 0, j = 0; i < n; i++, j += 4) {
+                    final int c = sgGlowOutPx[i];
+                    sgGlowCur[j] = c >>> 24;
+                    sgGlowCur[j + 1] = (c >> 16) & 0xFF;
+                    sgGlowCur[j + 2] = (c >> 8) & 0xFF;
+                    sgGlowCur[j + 3] = c & 0xFF;
+                }
+            } else {
+                sgGlowShown.eraseColor(0);
+            }
+            sgGlowTargetAt = 0;
+            sgGlowStepAt = now - 30;
+        }
+        if (sgGlowTargetAt != sgGlowChangedAt) {
+            sgGlowTargetAt = sgGlowChangedAt;
+            target.getPixels(sgGlowTargetPx, 0, gw, 0, 0, gw, gh);
+            sgGlowStepAt = Math.max(sgGlowStepAt, now - 30); // the first step toward it is an ordinary small one
+        }
+        // every pixel eases toward the newest sample (~170 ms), ~30 steps a second: steady light, no blinking
+        boolean moving = false;
+        final long dt = now - sgGlowStepAt;
+        if (dt >= 30) {
+            sgGlowStepAt = now;
+            final float k = 1f - (float) Math.exp(-Math.min(dt, 40) / 170f);
+            final float[] cur = sgGlowCur;
+            final int[] t = sgGlowTargetPx, out = sgGlowOutPx;
+            float most = 0;
+            for (int i = 0, j = 0; i < n; i++, j += 4) {
+                final int c = t[i];
+                final float da = ((c >>> 24) - cur[j]) * k, dr = (((c >> 16) & 0xFF) - cur[j + 1]) * k,
+                    dg = (((c >> 8) & 0xFF) - cur[j + 2]) * k, db = ((c & 0xFF) - cur[j + 3]) * k;
+                cur[j] += da;
+                cur[j + 1] += dr;
+                cur[j + 2] += dg;
+                cur[j + 3] += db;
+                most = Math.max(most, Math.max(Math.max(Math.abs(da), Math.abs(dr)), Math.max(Math.abs(dg), Math.abs(db))));
+                out[i] = ((int) (cur[j] + 0.5f) << 24) | ((int) (cur[j + 1] + 0.5f) << 16) | ((int) (cur[j + 2] + 0.5f) << 8) | (int) (cur[j + 3] + 0.5f);
+            }
+            sgGlowShown.setPixels(out, 0, gw, 0, 0, gw, gh);
+            moving = most > 0.4f;
+        } else {
+            moving = true;
+        }
+        final float inner = SG_GLOW_W, sx = w / inner, sy = h / (float) (gh - 2 * SG_GLOW_PAD);
         final float pw = SG_GLOW_PAD * sx, ph = SG_GLOW_PAD * sy;
         AndroidUtilities.rectTmp.set(-pw, -ph, w + pw, h + ph);
-        final float strength = 0.92f * alpha;
-        if (sgGlowWas != null && fade < 1f && !sgGlowWas.isRecycled()) {
-            sgGlowPaint.setAlpha((int) (255 * strength * (1f - fade)));
-            canvas.drawBitmap(sgGlowWas, null, AndroidUtilities.rectTmp, sgGlowPaint);
-        }
-        sgGlowPaint.setAlpha((int) (255 * strength * fade));
-        canvas.drawBitmap(cur, null, AndroidUtilities.rectTmp, sgGlowPaint);
-        if (fade < 1f) {
-            containerView.postInvalidateOnAnimation();
+        sgGlowPaint.setAlpha((int) (255 * 0.92f * alpha));
+        canvas.drawBitmap(sgGlowShown, null, AndroidUtilities.rectTmp, sgGlowPaint);
+        if (moving) {
+            containerView.postInvalidateDelayed(30);
         } else if (isPlaying) {
             containerView.postInvalidateDelayed(120);
         }
@@ -23854,6 +23917,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     /** A tiny copy of the current frame → padded, blurred bitmap (TextureView now; a SurfaceView through PixelCopy). */
     private void sgSampleVideo(int w, int h) {
         final int sw = SG_GLOW_W, sh = Math.max(4, Math.min(80, Math.round(SG_GLOW_W * h / (float) w)));
+        if (sgGlowCopying) {
+            return; // a copy into the current sample is still on its way
+        }
         if (sgGlowSample == null || sgGlowSample.getWidth() != sw || sgGlowSample.getHeight() != sh) {
             sgGlowSample = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888);
         }
@@ -23866,10 +23932,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         } else if (usedSurfaceView && videoSurfaceView != null && Build.VERSION.SDK_INT >= 24 && !sgGlowCopying
             && videoSurfaceView.getHolder().getSurface() != null && videoSurfaceView.getHolder().getSurface().isValid()) {
             sgGlowCopying = true;
+            final Object forPlayer = videoPlayer;
+            final android.graphics.Bitmap into = sgGlowSample;
             try {
-                android.view.PixelCopy.request(videoSurfaceView, sgGlowSample, result -> {
+                android.view.PixelCopy.request(videoSurfaceView, into, result -> {
                     sgGlowCopying = false;
-                    if (result == android.view.PixelCopy.SUCCESS) {
+                    // a copy that comes back after the video (or the sample) changed belongs to nothing shown now
+                    if (result == android.view.PixelCopy.SUCCESS && forPlayer == sgGlowPlayer && into == sgGlowSample) {
                         sgBlurSample();
                         if (containerView != null) {
                             containerView.invalidate();
@@ -23884,6 +23953,24 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private void sgBlurSample() {
         final int iw = sgGlowSample.getWidth(), ih = sgGlowSample.getHeight();
+        // a frame read back empty / black for a moment (between frames, a surface hiccup) is not taken at once:
+        // only when it stays (a really dark scene) — otherwise the glow would dip and blink
+        if (sgGlowSamplePx == null || sgGlowSamplePx.length != iw * ih) {
+            sgGlowSamplePx = new int[iw * ih];
+        }
+        final int[] px = sgGlowSamplePx;
+        sgGlowSample.getPixels(px, 0, iw, 0, 0, iw, ih);
+        float luma = 0;
+        for (int c : px) {
+            luma += ((c >>> 24) / 255f) * (0.3f * ((c >> 16) & 0xFF) + 0.59f * ((c >> 8) & 0xFF) + 0.11f * (c & 0xFF));
+        }
+        luma /= px.length;
+        if (sgGlowLastLuma > 24 && luma < sgGlowLastLuma * 0.15f && sgGlowDarkSkips < 3) {
+            sgGlowDarkSkips++;
+            return;
+        }
+        sgGlowDarkSkips = 0;
+        sgGlowLastLuma = luma;
         final int pw = iw + 2 * SG_GLOW_PAD, ph = ih + 2 * SG_GLOW_PAD;
         // two bitmaps swapped: the new sample, and the one it fades from
         android.graphics.Bitmap next = sgGlowWas;
