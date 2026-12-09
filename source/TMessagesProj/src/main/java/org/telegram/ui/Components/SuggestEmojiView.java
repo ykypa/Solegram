@@ -760,6 +760,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignore) {}
         Emoji.addRecentEmoji(emojiSource);
+        Emoji.saveRecentEmoji(); // Solegram: kept (the panel re-sorts its recent row when shown)
         show = false;
         forceClose = true;
         lastQueryType = 0;

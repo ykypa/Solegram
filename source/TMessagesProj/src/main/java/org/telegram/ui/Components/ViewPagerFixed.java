@@ -212,7 +212,7 @@ public class ViewPagerFixed extends FrameLayout {
         super(context);
         this.resourcesProvider = resourcesProvider;
 
-        touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
+        touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true) * com.solegram.messenger.SolegramUiScale.touchScale();
         maximumVelocity = ViewConfiguration.get(context).getScaledMaximumFlingVelocity();
 
         viewTypes = new int[2];

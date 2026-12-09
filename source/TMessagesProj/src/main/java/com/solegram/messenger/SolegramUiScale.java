@@ -160,6 +160,17 @@ public final class SolegramUiScale {
         }
     }
 
+    /**
+     * App density / system density: a physical distance (cm, from xdpi) times this keeps its ratio to the app's dp
+     * sizes (touch slops of lists are in app dp), as at 100%.
+     */
+    public static float touchScale() {
+        if (!active() || systemDpi == 0) {
+            return 1f;
+        }
+        return scaledDpi / (float) systemDpi;
+    }
+
     /** True when the app draws at a density other than the system's. */
     public static boolean active() {
         return percent > 0 && percent != 100 && scaledDpi != 0;

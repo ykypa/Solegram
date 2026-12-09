@@ -4726,6 +4726,21 @@ public class EmojiView extends FrameLayout implements
 
     private ArrayList<String> lastRecentArray;
     private int lastRecentCount;
+    private final Runnable sgSortRecent = new Runnable() {
+        @Override
+        public void run() {
+            if (getVisibility() != VISIBLE || emojiAdapter == null) {
+                return; // sorted when the panel is shown again
+            }
+            if (frozen || emojiGridView != null && emojiGridView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                postDelayed(this, 700); // not under a moving finger
+                return;
+            }
+            Emoji.sortEmoji();
+            lastRecentCount = -1;
+            emojiAdapter.notifyDataSetChanged();
+        }
+    };
     public ArrayList<String> getRecentEmoji() {
         if (allowAnimatedEmoji) {
             return Emoji.recentEmoji;
@@ -4752,7 +4767,13 @@ public class EmojiView extends FrameLayout implements
         Emoji.addRecentEmoji(code);
         if (getVisibility() != VISIBLE || pager.getCurrentItem() != 0) {
             Emoji.sortEmoji();
+            lastRecentCount = -1;
             emojiAdapter.notifyDataSetChanged();
+        } else {
+            // Solegram: the panel is open on the emoji page — re-sort the recent row once the picking pauses
+            // (Telegram waited until the panel was hidden and shown again, so the row looked stuck)
+            removeCallbacks(sgSortRecent);
+            postDelayed(sgSortRecent, 1500);
         }
         Emoji.saveRecentEmoji();
 
@@ -6298,6 +6319,7 @@ public class EmojiView extends FrameLayout implements
         if (changed) {
             if (visibility != GONE) {
                 Emoji.sortEmoji();
+                lastRecentCount = -1;
                 emojiAdapter.notifyDataSetChanged();
                 // weak: these used to be strong observers that nothing removed, leaking the view (and its activity)
                 if (visibleObserversGroup == null) {

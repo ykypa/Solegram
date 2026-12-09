@@ -1517,7 +1517,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                     if (maybeStartTracking && !startedTracking) {
-                        float touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
+                        float touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true) * com.solegram.messenger.SolegramUiScale.touchScale();
                         int dxLocal = (int) (ev.getX() - startedTrackingX);
                         if (Math.abs(dxLocal) >= touchSlop && Math.abs(dxLocal) > dy) {
                             prepareForMoving(ev, dx < 0);
@@ -1713,7 +1713,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         // region Solegram: a tap on a chat always reaches the chat
-        private static final int SG_TOUCH_NONE = 0, SG_TOUCH_TAP = 1, SG_TOUCH_LIST = 2;
+        private static final int SG_TOUCH_NONE = 0, SG_TOUCH_TAP = 1, SG_TOUCH_LIST = 2, SG_TOUCH_SIDE = 3;
+        private boolean solegramSideList;
+
+        /** A sideways gesture begun on a top chat: the folder swipe once it starts, the list until then. */
+        private void solegramSide(MotionEvent ev, DialogsRecyclerView list, ViewPage page) {
+            onTouchEvent(ev);
+            if (!solegramSideList) {
+                return;
+            }
+            if (startedTracking) {
+                // the folders took it: the list lets go
+                solegramSideList = false;
+                final MotionEvent cancel = MotionEvent.obtain(ev);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                solegramForward(cancel, list, page);
+                cancel.recycle();
+                return;
+            }
+            solegramForward(ev, list, page);
+        }
         private int solegramChatsTouch;
         private boolean solegramLongPressed;
         private float solegramDownX, solegramDownY, solegramLastX, solegramLastY;
@@ -1838,6 +1857,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (solegramChatsTouch == SG_TOUCH_NONE || list == null) {
                 return false;
             }
+            if (solegramChatsTouch == SG_TOUCH_SIDE) {
+                solegramSide(ev, list, page);
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    solegramChatsTouch = SG_TOUCH_NONE;
+                }
+                return true;
+            }
             if (solegramChatsTouch == SG_TOUCH_LIST) {
                 solegramForward(ev, list, page);
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -1858,6 +1884,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     return true;
                 }
                 final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (Math.abs(x - solegramDownX) > slop && Math.abs(x - solegramDownX) > Math.abs(y - solegramDownY)) {
+                    // a sideways move: the usual way (folders swipe / the main tabs), replayed from where it began
+                    AndroidUtilities.cancelRunOnUIThread(solegramLongPress);
+                    if (solegramDownCell != null) {
+                        solegramDownCell.setPressed(false);
+                    }
+                    // the list (chat swipes) and this view's folder swipe both get it from the start; the header
+                    // views over the list never do
+                    solegramChatsTouch = SG_TOUCH_SIDE;
+                    solegramSideList = true;
+                    solegramDownCell = null;
+                    final MotionEvent down = MotionEvent.obtain(ev.getDownTime(), ev.getDownTime(), MotionEvent.ACTION_DOWN, solegramDownX, solegramDownY, 0);
+                    solegramForward(down, list, page);
+                    onTouchEvent(down);
+                    down.recycle();
+                    solegramSide(ev, list, page);
+                    return true;
+                }
                 if (Math.abs(x - solegramDownX) > slop || Math.abs(y - solegramDownY) > slop) {
                     // a move: the list takes the gesture from where it began (it scrolls as usual)
                     AndroidUtilities.cancelRunOnUIThread(solegramLongPress);

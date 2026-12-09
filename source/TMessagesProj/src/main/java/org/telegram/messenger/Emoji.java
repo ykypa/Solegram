@@ -900,16 +900,33 @@ public class Emoji {
     }
 
     public static void addRecentEmoji(String code) {
-        Integer count = emojiUseHistory.get(code);
-        if (count == null) {
-            count = 0;
+        if (code == null) {
+            return;
         }
-        if (count == 0 && emojiUseHistory.size() >= MAX_RECENT_EMOJI_COUNT) {
-            String emoji = recentEmoji.get(recentEmoji.size() - 1);
-            emojiUseHistory.remove(emoji);
-            recentEmoji.set(recentEmoji.size() - 1, code);
+        // Solegram: the last used emoji comes first. The stored number is a "used at" stamp (newer = bigger),
+        // so the old frequency counts still sort below anything used from now on. When full, the oldest goes
+        // (Telegram replaced the list's LAST slot: with the list not re-sorted yet, each new emoji pushed out
+        // the previous new one and the recent row never changed).
+        int newest = 0;
+        String oldest = null;
+        int oldestStamp = Integer.MAX_VALUE;
+        for (HashMap.Entry<String, Integer> entry : emojiUseHistory.entrySet()) {
+            final int v = entry.getValue() == null ? 0 : entry.getValue();
+            if (v > newest) {
+                newest = v;
+            }
+            if (v < oldestStamp && !code.equals(entry.getKey())) {
+                oldestStamp = v;
+                oldest = entry.getKey();
+            }
         }
-        emojiUseHistory.put(code, ++count);
+        if (!emojiUseHistory.containsKey(code) && emojiUseHistory.size() >= MAX_RECENT_EMOJI_COUNT && oldest != null) {
+            emojiUseHistory.remove(oldest);
+        }
+        if (newest >= Integer.MAX_VALUE - 1) {
+            newest = 0; // never reached in practice; restart the stamps rather than overflow
+        }
+        emojiUseHistory.put(code, newest + 1);
     }
 
     public static void removeRecentEmoji(String code) {

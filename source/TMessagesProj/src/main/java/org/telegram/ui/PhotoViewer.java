@@ -23801,7 +23801,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long sgGlowSampledAt, sgGlowChangedAt;
     private boolean sgGlowCopying;
     private Object sgGlowPlayer;
-    private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 18;
+    private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 10;
     private android.graphics.Bitmap sgGlowMask;
     private Paint sgGlowFill, sgGlowDstIn;
     // what is drawn: each pixel eases toward the newest sample (no cross-fade dips → no flicker)
@@ -24004,7 +24004,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         sgGlowCanvas.drawRect(0, 0, pw, ph, sgGlowFill);
         sgGlowFill.setShader(null);
         sgGlowCanvas.setBitmap(null);
-        Utilities.stackBlurBitmap(next, 7);
+        Utilities.stackBlurBitmap(next, 5);
         // and fading out smoothly with the distance from the picture
         if (sgGlowMask == null || sgGlowMask.getWidth() != pw || sgGlowMask.getHeight() != ph) {
             sgGlowMask = sgGlowFalloff(iw, ih, SG_GLOW_PAD);
