@@ -57,8 +57,9 @@ public final class SolegramNewYear {
         return on() && p().getBoolean(K_CHATS, true);
     }
 
+    /** The snow over the whole app was dropped (owner: snow only in chats). */
     public static boolean appSnow() {
-        return on() && p().getBoolean(K_APP, false);
+        return false;
     }
 
     public static int bar() {

@@ -39,6 +39,8 @@ public class SolegramSnowView extends View {
     private int[] kind;
     private int count;
     private long lastTime;
+    /** When this snow started: its own clock starts at 0 so the sway keeps full precision (float uptime stepped). */
+    private long startTime;
     private int lastW, lastH;
     private boolean shown;
 
@@ -188,8 +190,11 @@ public class SolegramSnowView extends View {
         if (still) {
             dt = 0;
         }
-        final float t = now / 1000f;
-        final float wind = AndroidUtilities.dp(6) * (float) Math.sin(t * 0.13f) + AndroidUtilities.dp(3);
+        if (startTime == 0) {
+            startTime = now;
+        }
+        final double t = (now - startTime) / 1000.0;
+        final float wind = AndroidUtilities.dp(6) * (float) Math.sin(t * 0.13) + AndroidUtilities.dp(3);
         final Bitmap b = flake();
         final boolean drawFlakes = !hiddenByChat();
         for (int i = 0; i < count; i++) {
@@ -204,8 +209,8 @@ public class SolegramSnowView extends View {
                 x[i] -= w + size[i] * 4;
             }
             // a lazy sway plus a quicker small flutter: drifting, not swinging like a pendulum
-            final float sw = t * (0.45f + speed[i] / AndroidUtilities.dp(110)) + phase[i];
-            final float cx = x[i] + sway[i] * (float) (Math.sin(sw) * 0.8 + Math.sin(sw * 2.7f + phase[i]) * 0.2);
+            final double sw = t * (0.45 + speed[i] / AndroidUtilities.dp(110)) + phase[i];
+            final float cx = x[i] + sway[i] * (float) (Math.sin(sw) * 0.8 + Math.sin(sw * 2.7 + phase[i]) * 0.2);
             final float cy = y[i] + AndroidUtilities.dp(1.5f) * (float) Math.sin(t * flutter[i] + phase[i]);
             final float r = size[i];
             rot[i] += spin[i] * dt;

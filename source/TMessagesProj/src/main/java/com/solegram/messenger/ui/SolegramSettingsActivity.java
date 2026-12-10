@@ -335,7 +335,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_NY_ON = 4487;
     private static final int ID_NY_LOGO = 4488;
     private static final int ID_NY_CHATS = 4489;
-    private static final int ID_NY_APP = 4490;
     private static final int ID_NY_BAR_GARLAND = 4491;
     private static final int ID_NY_BAR_SNOW = 4492;
     private static final int ID_NY_BAR_NONE = 4493;
@@ -534,8 +533,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                     .setChecked(com.solegram.messenger.SolegramNewYear.logoSnowSetting()));
                 items.add(UItem.asButtonCheck(ID_NY_CHATS, getString(R.string.SG_NewYearChats), getString(R.string.SG_NewYearChatsInfo))
                     .setChecked(com.solegram.messenger.SolegramNewYear.chatSnowSetting()));
-                items.add(UItem.asButtonCheck(ID_NY_APP, getString(R.string.SG_NewYearApp), getString(R.string.SG_NewYearAppInfo))
-                    .setChecked(com.solegram.messenger.SolegramNewYear.appSnowSetting()));
                 items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.SG_NewYearBar)));
                 final int bar = com.solegram.messenger.SolegramNewYear.barSetting();
@@ -3092,10 +3089,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_NY_CHATS:
                 com.solegram.messenger.SolegramNewYear.setChatSnow(!com.solegram.messenger.SolegramNewYear.chatSnowSetting());
                 sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.chatSnowSetting(), false);
-                return;
-            case ID_NY_APP:
-                com.solegram.messenger.SolegramNewYear.setAppSnow(!com.solegram.messenger.SolegramNewYear.appSnowSetting());
-                sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.appSnowSetting(), false);
                 return;
             case ID_NY_BAR_GARLAND:
                 com.solegram.messenger.SolegramNewYear.setBar(com.solegram.messenger.SolegramNewYear.BAR_GARLAND);

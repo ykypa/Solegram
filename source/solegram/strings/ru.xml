@@ -2478,8 +2478,6 @@
     <string name="SG_NewYearLogoInfo">Логотип в баннерах и на экране приветствия будто в снегу</string>
     <string name="SG_NewYearChats">Снег в чатах</string>
     <string name="SG_NewYearChatsInfo">Снег падает на фоне, позади сообщений</string>
-    <string name="SG_NewYearApp">Снег по всему приложению</string>
-    <string name="SG_NewYearAppInfo">Лёгкий снег поверх всех экранов, нажатиям не мешает</string>
     <string name="SG_NewYearBar">Нижняя панель</string>
     <string name="SG_NewYearBarGarland">Гирлянда</string>
     <string name="SG_NewYearBarSnow">Снег</string>

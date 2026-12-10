@@ -2745,8 +2745,6 @@
     <string name="SG_NewYearLogoInfo">The logo in the banners and on the welcome screen looks snowy</string>
     <string name="SG_NewYearChats">Snow in chats</string>
     <string name="SG_NewYearChatsInfo">Snow falls on the background, behind the messages</string>
-    <string name="SG_NewYearApp">Snow all over the app</string>
-    <string name="SG_NewYearAppInfo">Light snow over every screen; taps go through</string>
     <string name="SG_NewYearBar">Bottom bar</string>
     <string name="SG_NewYearBarGarland">Garland</string>
     <string name="SG_NewYearBarSnow">Snow</string>
