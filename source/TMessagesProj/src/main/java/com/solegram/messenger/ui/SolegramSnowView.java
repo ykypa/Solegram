@@ -28,12 +28,15 @@ public class SolegramSnowView extends View {
     public static final int CHAT = 0, APP = 1;
 
     private static Bitmap flakeBitmap;
+    /** Three crystal snowflakes (six arms: plain, with side branches, with plates at the tips). */
+    private static final Bitmap[] crystals = new Bitmap[3];
 
     private final int mode;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final RectF dst = new RectF();
     private final Random random = new Random();
-    private float[] x, y, size, speed, sway, phase, alpha;
+    private float[] x, y, size, speed, sway, phase, alpha, rot, spin, flutter;
+    private int[] kind;
     private int count;
     private long lastTime;
     private int lastW, lastH;
@@ -83,6 +86,10 @@ public class SolegramSnowView extends View {
         sway = new float[count];
         phase = new float[count];
         alpha = new float[count];
+        rot = new float[count];
+        spin = new float[count];
+        flutter = new float[count];
+        kind = new int[count];
         for (int i = 0; i < count; i++) {
             respawn(i, w, h, true);
         }
@@ -97,8 +104,67 @@ public class SolegramSnowView extends View {
         sway[i] = AndroidUtilities.dp(4 + 12 * depth) * (0.6f + 0.8f * random.nextFloat());
         phase[i] = random.nextFloat() * 6.2832f;
         alpha[i] = (0.35f + 0.6f * depth) * (mode == CHAT ? 0.95f : 0.6f);
+        // far ones are soft specks; nearer ones are crystals that turn slowly as they fall
+        kind[i] = depth < 0.35f || random.nextFloat() < 0.25f ? 0 : 1 + random.nextInt(3);
+        if (kind[i] != 0) {
+            size[i] *= 1.35f + 0.5f * random.nextFloat();
+            alpha[i] = Math.min(1f, alpha[i] * 1.1f);
+        }
+        rot[i] = random.nextFloat() * 360f;
+        spin[i] = (random.nextBoolean() ? 1 : -1) * (12f + 40f * random.nextFloat());
+        flutter[i] = 0.8f + 1.6f * random.nextFloat();
         x[i] = random.nextFloat() * w;
         y[i] = anywhere ? random.nextFloat() * h : -size[i] * 2 - random.nextFloat() * AndroidUtilities.dp(40);
+    }
+
+    private static Bitmap crystal(int k) {
+        if (crystals[k] != null) {
+            return crystals[k];
+        }
+        final int s = 96;
+        final float c = s / 2f, R = s * 0.44f;
+        final Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        final Canvas cv = new Canvas(b);
+        final Paint glowP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glowP.setShader(new RadialGradient(c, c, R, new int[]{0x55FFFFFF, 0x18E8F2FF, 0x00E8F2FF}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawCircle(c, c, R, glowP);
+        final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setColor(0xFFFFFFFF);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeWidth(s * 0.045f);
+        for (int a = 0; a < 6; a++) {
+            cv.save();
+            cv.rotate(a * 60f, c, c);
+            cv.drawLine(c, c, c, c - R, line);
+            if (k == 1) {
+                // two pairs of side branches
+                for (float f : new float[]{0.45f, 0.7f}) {
+                    final float by = c - R * f, bl = R * (0.42f - f * 0.25f);
+                    cv.drawLine(c, by, c - bl * 0.8f, by - bl * 0.75f, line);
+                    cv.drawLine(c, by, c + bl * 0.8f, by - bl * 0.75f, line);
+                }
+            } else if (k == 2) {
+                // a small chevron near the tip and a dot at the end
+                final float by = c - R * 0.62f, bl = R * 0.2f;
+                cv.drawLine(c, by, c - bl, by - bl, line);
+                cv.drawLine(c, by, c + bl, by - bl, line);
+                final Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                dotP.setColor(0xFFFFFFFF);
+                cv.drawCircle(c, c - R, s * 0.04f, dotP);
+            } else {
+                // a short fork at the middle
+                final float by = c - R * 0.55f, bl = R * 0.26f;
+                cv.drawLine(c, by, c - bl * 0.7f, by - bl, line);
+                cv.drawLine(c, by, c + bl * 0.7f, by - bl, line);
+            }
+            cv.restore();
+        }
+        final Paint core = new Paint(Paint.ANTI_ALIAS_FLAG);
+        core.setColor(0xFFFFFFFF);
+        cv.drawCircle(c, c, s * 0.06f, core);
+        crystals[k] = b;
+        return b;
     }
 
     @Override
@@ -137,18 +203,37 @@ public class SolegramSnowView extends View {
             } else if (x[i] > w + size[i] * 2) {
                 x[i] -= w + size[i] * 4;
             }
-            final float cx = x[i] + sway[i] * (float) Math.sin(t * (0.6f + speed[i] / AndroidUtilities.dp(80)) + phase[i]);
+            // a lazy sway plus a quicker small flutter: drifting, not swinging like a pendulum
+            final float sw = t * (0.45f + speed[i] / AndroidUtilities.dp(110)) + phase[i];
+            final float cx = x[i] + sway[i] * (float) (Math.sin(sw) * 0.8 + Math.sin(sw * 2.7f + phase[i]) * 0.2);
+            final float cy = y[i] + AndroidUtilities.dp(1.5f) * (float) Math.sin(t * flutter[i] + phase[i]);
             final float r = size[i];
-            dst.set(cx - r, y[i] - r, cx + r, y[i] + r);
+            rot[i] += spin[i] * dt;
             if (drawFlakes) {
                 paint.setAlpha((int) (255 * alpha[i]));
-                canvas.drawBitmap(b, null, dst, paint);
+                if (kind[i] == 0) {
+                    dst.set(cx - r, cy - r, cx + r, cy + r);
+                    canvas.drawBitmap(b, null, dst, paint);
+                } else {
+                    dst.set(-r, -r, r, r);
+                    canvas.save();
+                    canvas.translate(cx, cy);
+                    canvas.rotate(rot[i]);
+                    // a turning flake tilts a little: it looks thinner along one axis now and then
+                    canvas.scale(1f, 0.82f + 0.18f * (float) Math.abs(Math.cos(Math.toRadians(rot[i] * 0.7f))));
+                    canvas.drawBitmap(crystal(kind[i] - 1), null, dst, paint);
+                    canvas.restore();
+                }
             }
         }
         if (!drawFlakes) {
             postInvalidateDelayed(600); // only looks again now and then, until the chat is left
         } else if (!still) {
-            SolegramPower.nextFrame(this);
+            if (mode == CHAT) {
+                postInvalidateOnAnimation(); // the chat's snow moves at the screen's own rate: smooth
+            } else {
+                SolegramPower.nextFrame(this);
+            }
         }
     }
 

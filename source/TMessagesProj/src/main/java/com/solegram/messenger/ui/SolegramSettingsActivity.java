@@ -3083,19 +3083,19 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_NY_ON:
                 com.solegram.messenger.SolegramNewYear.setOn(!com.solegram.messenger.SolegramNewYear.switchedOn());
-                sgNewYearChanged();
+                sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.switchedOn(), true);
                 return;
             case ID_NY_LOGO:
                 com.solegram.messenger.SolegramNewYear.setLogoSnow(!com.solegram.messenger.SolegramNewYear.logoSnowSetting());
-                sgNewYearChanged();
+                sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.logoSnowSetting(), false);
                 return;
             case ID_NY_CHATS:
                 com.solegram.messenger.SolegramNewYear.setChatSnow(!com.solegram.messenger.SolegramNewYear.chatSnowSetting());
-                sgNewYearChanged();
+                sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.chatSnowSetting(), false);
                 return;
             case ID_NY_APP:
                 com.solegram.messenger.SolegramNewYear.setAppSnow(!com.solegram.messenger.SolegramNewYear.appSnowSetting());
-                sgNewYearChanged();
+                sgNewYearSwitch(view, com.solegram.messenger.SolegramNewYear.appSnowSetting(), false);
                 return;
             case ID_NY_BAR_GARLAND:
                 com.solegram.messenger.SolegramNewYear.setBar(com.solegram.messenger.SolegramNewYear.BAR_GARLAND);
@@ -3436,6 +3436,26 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     }
 
     // region helpers
+
+    /**
+     * A New Year switch was tapped: the switch itself moves (its liquid glass animation, as every other switch here);
+     * when the main switch adds or removes rows, the list changes only after the switch has moved.
+     */
+    private void sgNewYearSwitch(View view, boolean value, boolean relist) {
+        if (view instanceof TextCheckCell) {
+            ((TextCheckCell) view).setChecked(value);
+        } else if (view instanceof NotificationsCheckCell) {
+            ((NotificationsCheckCell) view).setChecked(value);
+        }
+        redrawEverything();
+        if (relist) {
+            AndroidUtilities.runOnUIThread(() -> {
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            }, 260);
+        }
+    }
 
     /** A New Year switch changed: the page shows it, the bar and the logos redraw. */
     private void sgNewYearChanged() {

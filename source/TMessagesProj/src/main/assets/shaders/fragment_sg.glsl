@@ -57,17 +57,18 @@ void main() {
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     color += (sgCustom > 0.5 ? vec3(1.0) : RGB#FFC27A) * fresnel * 0.18;
 
-    if (sgSnow > 0.5) {
-        // a soft, uneven cap on the upward faces; a few glints twinkle in it
+    // New Year: the snow drifts are real geometry in models/solegram_logo_snow.binobj (uv.x = 0.98): soft white,
+    // a little blue in the shade, a faint sheen and a few twinkling glints
+    if (vUV.x > 0.95) {
         vec3 p = modelViewVertex * 6.0;
-        float nz = fract(sin(dot(floor(p.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
-        float lump = sin(p.x * 2.3) * 0.5 + sin(p.z * 3.1 + p.x) * 0.5;
-        float up = n.y + lump * 0.10 + (nz - 0.5) * 0.06;
-        float cover = smoothstep(0.30, 0.52, up);
-        vec3 snow = vec3(0.93, 0.96, 1.0) * (0.78 + 0.26 * dKey) + vec3(0.04, 0.05, 0.08) * dFill;
-        float glint = step(0.985, nz) * pow(0.5 + 0.5 * sin(time * 2.2 + nz * 40.0), 6.0);
-        snow += vec3(1.0) * glint * 0.45;
-        color = mix(color, snow, cover);
+        float nz = fract(sin(dot(floor(p.xy * 4.0 + p.z), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 snow = mix(vec3(0.70, 0.78, 0.92), vec3(0.97, 0.98, 1.0), 0.35 + 0.65 * dKey);
+        snow += vec3(0.03, 0.04, 0.06) * dFill;
+        snow += vec3(1.0) * pow(max(dot(n, h), 0.0), 22.0) * 0.12;
+        float glint = step(0.982, nz) * pow(0.5 + 0.5 * sin(time * 2.4 + nz * 40.0), 6.0);
+        snow += vec3(1.0) * glint * (0.35 + 0.4 * sgSnow);
+        snow += vec3(1.0) * fresnel * 0.10;
+        color = snow;
     }
     color = min(color, vec3(1.0));
     gl_FragColor = mix(vec4(color, 1.0) * f_alpha, vec4(1.0), white);

@@ -137,7 +137,9 @@ public class Icon3D {
         } else if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR) {
             modelPaths = starModel;
         } else if (type == TYPE_SOLEGRAM) {
-            modelPaths = new String[] { "models/solegram_logo.binobj" };
+            // New Year mode: the same logo with real snow drifts on its top (uv.x 0.98 = snow in fragment_sg.glsl)
+            modelPaths = new String[] { com.solegram.messenger.SolegramNewYear.logoSnow()
+                ? "models/solegram_logo_snow.binobj" : "models/solegram_logo.binobj" };
         } else {
             modelPaths = new String[0];
         }

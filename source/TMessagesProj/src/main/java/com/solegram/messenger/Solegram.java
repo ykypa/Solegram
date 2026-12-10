@@ -144,7 +144,8 @@ public final class Solegram {
         // the 3D logo (settings banners, welcome screen) is parsed ahead so it shows at once
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             try {
-                org.telegram.ui.Components.Premium.GLIcon.ObjLoader.cached(org.telegram.messenger.ApplicationLoader.applicationContext, "models/solegram_logo.binobj");
+                org.telegram.ui.Components.Premium.GLIcon.ObjLoader.cached(org.telegram.messenger.ApplicationLoader.applicationContext,
+                    SolegramNewYear.logoSnow() ? "models/solegram_logo_snow.binobj" : "models/solegram_logo.binobj");
             } catch (Throwable e) {
                 org.telegram.messenger.FileLog.e(e);
             }

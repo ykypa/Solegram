@@ -344,7 +344,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         sgDispatchDraw(canvas);
-        // Solegram: the New Year garland / snow on the pill (the main bottom bar only)
+    }
+
+    /** Solegram: the New Year garland / snow on the pill (the main bottom bar only); the lens bends it with the tabs. */
+    private void sgDrawDecor(Canvas canvas) {
         if (sgNewYearDecor && com.solegram.messenger.SolegramNewYear.on()) {
             final float pad = AndroidUtilities.dp(DialogsActivity.MAIN_TABS_MARGIN);
             com.solegram.messenger.ui.SolegramNewYearBar.draw(canvas, this, pad, pad, getWidth() - pad, getHeight() - pad);
@@ -372,6 +375,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         super.dispatchDraw(canvas);
+        sgDrawDecor(canvas);
     }
 
 
@@ -724,6 +728,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             bg.draw(c);
         }
         super.dispatchDraw(c);
+        sgDrawDecor(c);
     };
     private final Runnable lensHoldCheck = () -> {
         // held still on a tab with a menu of its own: the menu takes the gesture, the lens goes back
@@ -853,6 +858,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 // a plain pill again: the tabs draw their own
                 setLensShown(false);
                 super.dispatchDraw(canvas);
+                sgDrawDecor(canvas);
                 return;
             }
         }
@@ -888,6 +894,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             canvas.clipPath(lensPath, android.graphics.Region.Op.DIFFERENCE);
         }
         super.dispatchDraw(canvas);
+        sgDrawDecor(canvas);
         canvas.restore();
 
         // a soft shadow while lifted, never seen through the glass
@@ -913,6 +920,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             final float magnify = 1f + 0.3f * on;
             canvas.scale(magnify, magnify, cxDraw, cy);
             super.dispatchDraw(canvas);
+            sgDrawDecor(canvas);
             canvas.restore();
             if (on > 0.01f) {
                 // clear glass: a barely-there lightening, a soft dark inner edge and a thin crisp rim
