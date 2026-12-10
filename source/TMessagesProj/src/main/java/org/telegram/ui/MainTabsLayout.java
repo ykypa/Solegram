@@ -343,6 +343,18 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        sgDispatchDraw(canvas);
+        // Solegram: the New Year garland / snow on the pill (the main bottom bar only)
+        if (sgNewYearDecor && com.solegram.messenger.SolegramNewYear.on()) {
+            final float pad = AndroidUtilities.dp(DialogsActivity.MAIN_TABS_MARGIN);
+            com.solegram.messenger.ui.SolegramNewYearBar.draw(canvas, this, pad, pad, getWidth() - pad, getHeight() - pad);
+        }
+    }
+
+    /** Solegram: this is the app's main bottom bar (it gets the New Year decoration). */
+    public boolean sgNewYearDecor;
+
+    private void sgDispatchDraw(@NonNull Canvas canvas) {
         if (lensShown) {
             // Solegram: the selection is a glass lens under the finger
             drawLens(canvas);

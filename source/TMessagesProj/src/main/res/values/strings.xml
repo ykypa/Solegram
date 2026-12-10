@@ -14588,5 +14588,19 @@
     <string name="SG_EmojiFontDelete">Delete emoji font</string>
     <string name="SG_EmojiFontNotEmoji">This is not a colour emoji font Android can show</string>
     <string name="SG_EmojiFontTooBig">The file is too big (over 64 MB)</string>
+    <string name="SG_NewYear">New Year</string>
+    <string name="SG_NewYearOn">New Year mode</string>
+    <string name="SG_NewYearOnInfo">Snow, a garland and a festive logo</string>
+    <string name="SG_NewYearLogo">Snow on the 3D logo</string>
+    <string name="SG_NewYearLogoInfo">The logo in the banners and on the welcome screen looks snowy</string>
+    <string name="SG_NewYearChats">Snow in chats</string>
+    <string name="SG_NewYearChatsInfo">Snow falls on the background, behind the messages</string>
+    <string name="SG_NewYearApp">Snow all over the app</string>
+    <string name="SG_NewYearAppInfo">Light snow over every screen; taps go through</string>
+    <string name="SG_NewYearBar">Bottom bar</string>
+    <string name="SG_NewYearBarGarland">Garland</string>
+    <string name="SG_NewYearBarSnow">Snow</string>
+    <string name="SG_NewYearBarNone">No decoration</string>
+    <string name="SG_NewYearInfo">Available from 7 December to 17 January. With Battery Saver the snow stands still.</string>
     <!-- SOLEGRAM END -->
 </resources>

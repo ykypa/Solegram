@@ -332,6 +332,13 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SHARE_THEME = 4307;
     private static final int ID_SHOT_OFFER = 4308;
     private static final int ID_VIDEO_GLOW = 4486;
+    private static final int ID_NY_ON = 4487;
+    private static final int ID_NY_LOGO = 4488;
+    private static final int ID_NY_CHATS = 4489;
+    private static final int ID_NY_APP = 4490;
+    private static final int ID_NY_BAR_GARLAND = 4491;
+    private static final int ID_NY_BAR_SNOW = 4492;
+    private static final int ID_NY_BAR_NONE = 4493;
     private static final int ID_LEAVE_CHATS = 4390;
     private static final int ID_TEST_GIFTS_PICK = 4309;
     private static final int ID_STREAKS = 1140;
@@ -517,6 +524,30 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     private void fillAppearance(ArrayList<UItem> items) {
         pageHeader(items, R.raw.utyan_draw, null, R.string.SG_HdrAppearance);
+        // the New Year mode: only from 7 December to 17 January
+        if (com.solegram.messenger.SolegramNewYear.season()) {
+            items.add(UItem.asHeader(getString(R.string.SG_NewYear)));
+            items.add(UItem.asButtonCheck(ID_NY_ON, getString(R.string.SG_NewYearOn), getString(R.string.SG_NewYearOnInfo))
+                .setChecked(com.solegram.messenger.SolegramNewYear.switchedOn()));
+            if (com.solegram.messenger.SolegramNewYear.switchedOn()) {
+                items.add(UItem.asButtonCheck(ID_NY_LOGO, getString(R.string.SG_NewYearLogo), getString(R.string.SG_NewYearLogoInfo))
+                    .setChecked(com.solegram.messenger.SolegramNewYear.logoSnowSetting()));
+                items.add(UItem.asButtonCheck(ID_NY_CHATS, getString(R.string.SG_NewYearChats), getString(R.string.SG_NewYearChatsInfo))
+                    .setChecked(com.solegram.messenger.SolegramNewYear.chatSnowSetting()));
+                items.add(UItem.asButtonCheck(ID_NY_APP, getString(R.string.SG_NewYearApp), getString(R.string.SG_NewYearAppInfo))
+                    .setChecked(com.solegram.messenger.SolegramNewYear.appSnowSetting()));
+                items.add(UItem.asShadow(null));
+                items.add(UItem.asHeader(getString(R.string.SG_NewYearBar)));
+                final int bar = com.solegram.messenger.SolegramNewYear.barSetting();
+                items.add(UItem.asRadio(ID_NY_BAR_GARLAND, getString(R.string.SG_NewYearBarGarland))
+                    .setChecked(bar == com.solegram.messenger.SolegramNewYear.BAR_GARLAND));
+                items.add(UItem.asRadio(ID_NY_BAR_SNOW, getString(R.string.SG_NewYearBarSnow))
+                    .setChecked(bar == com.solegram.messenger.SolegramNewYear.BAR_SNOW));
+                items.add(UItem.asRadio(ID_NY_BAR_NONE, getString(R.string.SG_NewYearBarNone))
+                    .setChecked(bar == com.solegram.messenger.SolegramNewYear.BAR_NONE));
+            }
+            items.add(UItem.asShadow(getString(R.string.SG_NewYearInfo)));
+        }
         // the avatar's shape: a row of the own avatar in every shape; the corners slider only for the usual one
         items.add(UItem.asHeader(getString(R.string.SG_AvatarShape)));
         if (avatarShapePicker == null) {
@@ -3050,6 +3081,34 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_VIDEO_GLOW:
                 toggleCheck(view, "videoGlow");
                 return;
+            case ID_NY_ON:
+                com.solegram.messenger.SolegramNewYear.setOn(!com.solegram.messenger.SolegramNewYear.switchedOn());
+                sgNewYearChanged();
+                return;
+            case ID_NY_LOGO:
+                com.solegram.messenger.SolegramNewYear.setLogoSnow(!com.solegram.messenger.SolegramNewYear.logoSnowSetting());
+                sgNewYearChanged();
+                return;
+            case ID_NY_CHATS:
+                com.solegram.messenger.SolegramNewYear.setChatSnow(!com.solegram.messenger.SolegramNewYear.chatSnowSetting());
+                sgNewYearChanged();
+                return;
+            case ID_NY_APP:
+                com.solegram.messenger.SolegramNewYear.setAppSnow(!com.solegram.messenger.SolegramNewYear.appSnowSetting());
+                sgNewYearChanged();
+                return;
+            case ID_NY_BAR_GARLAND:
+                com.solegram.messenger.SolegramNewYear.setBar(com.solegram.messenger.SolegramNewYear.BAR_GARLAND);
+                sgNewYearChanged();
+                return;
+            case ID_NY_BAR_SNOW:
+                com.solegram.messenger.SolegramNewYear.setBar(com.solegram.messenger.SolegramNewYear.BAR_SNOW);
+                sgNewYearChanged();
+                return;
+            case ID_NY_BAR_NONE:
+                com.solegram.messenger.SolegramNewYear.setBar(com.solegram.messenger.SolegramNewYear.BAR_NONE);
+                sgNewYearChanged();
+                return;
             case ID_LEAVE_CHATS:
                 presentFragment(new SolegramLeaveChatsActivity());
                 return;
@@ -3377,6 +3436,14 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     }
 
     // region helpers
+
+    /** A New Year switch changed: the page shows it, the bar and the logos redraw. */
+    private void sgNewYearChanged() {
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+        redrawEverything();
+    }
 
     private void toggleCheck(View view, String key) {
         boolean value = SolegramConfig.toggle(key);

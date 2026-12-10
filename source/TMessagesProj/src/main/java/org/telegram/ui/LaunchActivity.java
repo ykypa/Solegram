@@ -512,6 +512,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         frameLayout.addView(themeSwitchSunView, LayoutHelper.createFrame(48, 48));
         themeSwitchSunView.setVisibility(View.GONE);
         frameLayout.addView(bottomSheetTabsOverlay = new BottomSheetTabsOverlay(this));
+        // Solegram: New Year light snow over the whole app (never takes a touch)
+        if (com.solegram.messenger.SolegramNewYear.season()) {
+            frameLayout.addView(new com.solegram.messenger.ui.SolegramSnowView(this, com.solegram.messenger.ui.SolegramSnowView.APP),
+                LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
         frameLayout.addView(fireworksOverlay = new FireworksOverlay(this) {
             {
                 setVisibility(GONE);

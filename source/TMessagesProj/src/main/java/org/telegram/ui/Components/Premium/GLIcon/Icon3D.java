@@ -66,6 +66,7 @@ public class Icon3D {
     /** Solegram: the logo takes gradientColor1/2 as its sun and lines colours. */
     public boolean sgCustom;
     private int sgCustomHandle = -1;
+    private int sgSnowHandle = -1;
     public int gradientColor2;
     public float normalSpec = 0.2f;
     public int normalSpecColor = Color.WHITE;
@@ -234,6 +235,7 @@ public class Icon3D {
         typeHandle = GLES20.glGetUniformLocation(mProgramObject, "type");
         nightHandle = GLES20.glGetUniformLocation(mProgramObject, "night");
         sgCustomHandle = GLES20.glGetUniformLocation(mProgramObject, "sgCustom");
+        sgSnowHandle = GLES20.glGetUniformLocation(mProgramObject, "sgSnow");
         timeHandle = GLES20.glGetUniformLocation(mProgramObject, "time");
 
         buffers = new int[3 * N];
@@ -376,6 +378,10 @@ public class Icon3D {
         GLES20.glUniform1i(nightHandle, night ? 1 : 0);
         if (sgCustomHandle >= 0) {
             GLES20.glUniform1f(sgCustomHandle, sgCustom ? 1f : 0f);
+        }
+        if (sgSnowHandle >= 0) {
+            // Solegram New Year: snow on the logo's upward faces
+            GLES20.glUniform1f(sgSnowHandle, com.solegram.messenger.SolegramNewYear.logoSnow() ? 1f : 0f);
         }
 
         time += dt;

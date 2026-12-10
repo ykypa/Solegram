@@ -2725,5 +2725,19 @@
     <string name="SG_EmojiFontDelete">Удалить шрифт эмодзи</string>
     <string name="SG_EmojiFontNotEmoji">Это не цветной шрифт эмодзи, который умеет показывать Android</string>
     <string name="SG_EmojiFontTooBig">Файл слишком большой (больше 64 МБ)</string>
+    <string name="SG_NewYear">Новый год</string>
+    <string name="SG_NewYearOn">Новогодний режим</string>
+    <string name="SG_NewYearOnInfo">Снег, гирлянда и праздничный логотип</string>
+    <string name="SG_NewYearLogo">Снег на 3D-логотипе</string>
+    <string name="SG_NewYearLogoInfo">Логотип в баннерах и на экране приветствия будто в снегу</string>
+    <string name="SG_NewYearChats">Снег в чатах</string>
+    <string name="SG_NewYearChatsInfo">Снег падает на фоне, позади сообщений</string>
+    <string name="SG_NewYearApp">Снег по всему приложению</string>
+    <string name="SG_NewYearAppInfo">Лёгкий снег поверх всех экранов, нажатиям не мешает</string>
+    <string name="SG_NewYearBar">Нижняя панель</string>
+    <string name="SG_NewYearBarGarland">Гирлянда</string>
+    <string name="SG_NewYearBarSnow">Снег</string>
+    <string name="SG_NewYearBarNone">Без украшения</string>
+    <string name="SG_NewYearInfo">Доступно с 7 декабря по 17 января. В режиме энергосбережения снег не двигается.</string>
     <!-- SOLEGRAM END -->
 </resources>

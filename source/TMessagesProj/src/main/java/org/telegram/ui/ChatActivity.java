@@ -4732,6 +4732,13 @@ public class ChatActivity extends BaseFragment implements
         }
         removingFromParent = false;
         fragmentView = contentView = new ChatActivityFragmentView(context, parentLayout);
+        // Solegram: New Year snow falls over the wallpaper, behind the messages (right above the background view)
+        // (no index: the background view, added later at 0, then lies right under it)
+        sgSnowView = null;
+        if (com.solegram.messenger.SolegramNewYear.season()) {
+            sgSnowView = new com.solegram.messenger.ui.SolegramSnowView(context, com.solegram.messenger.ui.SolegramSnowView.CHAT);
+            contentView.addView(sgSnowView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
 
         viewPositionWatcher = new ViewPositionWatcher(contentView);
 
@@ -12169,7 +12176,7 @@ public class ChatActivity extends BaseFragment implements
                 super.showWithAction(did, action, infoObject, infoObject2, actionRunnable, cancelRunnable);
             }
         };
-        contentView.addView(topUndoView, 17, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 8, 8, 8, 0));
+        contentView.addView(topUndoView, sgIndex(17), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 8, 8, 8, 0));
     }
 
     private void createPinnedMessageView() {
@@ -19009,7 +19016,8 @@ public class ChatActivity extends BaseFragment implements
             // the topics panel pushes the chat to the left
             // the wallpaper and its top and bottom fades stay: they show behind the panel's rounded corners;
             // the chat's menu stays too: it is opened over the panel, from its button
-            final float push = child != topicsPanel && child != backgroundView && child != chatActivityFadeView && !(child instanceof SimpleActionBarMenuOverlay) ? getTopicsPanelPush() : 0;
+            final float push = child != topicsPanel && child != backgroundView && child != chatActivityFadeView && !(child instanceof SimpleActionBarMenuOverlay)
+                && !(child instanceof com.solegram.messenger.ui.SolegramSnowView) ? getTopicsPanelPush() : 0;
             if (push <= 0) {
                 return drawChildUnpushed(canvas, child, drawingTime);
             }
@@ -19712,6 +19720,7 @@ public class ChatActivity extends BaseFragment implements
                 || child == messagesSearchListContainer
                 || child == topicsPanel // its dim over the cutout too, the panel under the navigation bar
                 || child instanceof SimpleActionBarMenuOverlay // over the header too: the menus grow out of its buttons
+                || child instanceof com.solegram.messenger.ui.SolegramSnowView // New Year snow over the wallpaper
             );
         }
 
@@ -34587,7 +34596,7 @@ public class ChatActivity extends BaseFragment implements
             emptyViewContainer = new FrameLayout(getContext());
 //            emptyViewContainer.setOnTouchListener((v, event) -> true);
             emptyViewContainer.setVisibility(View.INVISIBLE);
-            contentView.addView(emptyViewContainer, 3, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+            contentView.addView(emptyViewContainer, sgIndex(3), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else {
             emptyViewContainer.removeAllViews();
         }
@@ -47926,6 +47935,20 @@ public class ChatActivity extends BaseFragment implements
         public TLRPC.WallPaper getCurrentWallpaper() {
             return wallpaper;
         }
+    }
+
+    /** Solegram: the New Year snow layer behind the messages (only made in the season). */
+    private com.solegram.messenger.ui.SolegramSnowView sgSnowView;
+
+    /** A child index of contentView as Telegram counts it: one more when the snow layer lies below it. */
+    private int sgIndex(int index) {
+        if (sgSnowView != null && contentView != null) {
+            final int at = contentView.indexOfChild(sgSnowView);
+            if (at >= 0 && at < index) {
+                index++;
+            }
+        }
+        return contentView == null ? index : Math.min(index, contentView.getChildCount());
     }
 
     private void updateBackground() {
