@@ -689,7 +689,12 @@ public class StoriesUtilities {
 
     /** A segment of a ring along the avatar's shape between two angles (the whole ring when they span 360°). */
     static void sgDrawShapeSegment(Canvas canvas, RectF rect, Paint paint, float startAngle, float endAngle) {
-        com.solegram.messenger.SolegramAvatarShape.fill(sgShapeNow, rect, sgShapeMatrix, sgShapeRing);
+        sgDrawShapeSegment(canvas, sgShapeNow, rect, paint, startAngle, endAngle);
+    }
+
+    /** The same for a given shape (the profile's own ring knows its avatar's shape itself). */
+    static void sgDrawShapeSegment(Canvas canvas, int shape, RectF rect, Paint paint, float startAngle, float endAngle) {
+        com.solegram.messenger.SolegramAvatarShape.fill(shape, rect, sgShapeMatrix, sgShapeRing);
         if (endAngle - startAngle >= 359.5f) {
             canvas.drawPath(sgShapeRing, paint);
             return;

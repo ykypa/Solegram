@@ -609,9 +609,12 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
                 paint.setAlpha((int) (255 * segmentsAlpha));
                 boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
                 final int sgPercent = com.solegram.messenger.SolegramUi.avatarPercent(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT);
+                final int sgForm = isForum ? -1 : sgShape();
                 if (isForum) {
                     float r = rect2.height() * 0.32f;
                     canvas.drawRoundRect(rect2, r, r, paint);
+                } else if (sgForm >= 0) {
+                    StoriesUtilities.sgDrawShapeSegment(canvas, sgForm, rect2, paint, 0, 360);
                 } else if (sgPercent < 100) {
                     final float r = rect1.width() / 2f * sgPercent / 100f + Math.max(0, (rect2.width() - rect1.width()) / 2f);
                     canvas.drawRoundRect(rect2, r, r, paint);
@@ -903,9 +906,21 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
     private final PathMeasure forumRoundRectPathMeasure = new PathMeasure();
     private final Path forumSegmentPath = new Path();
 
+    /** The shape of the avatar this ring goes round (-1: none). Users only; the own account's own shape included. */
+    private int sgShape() {
+        return com.solegram.messenger.SolegramAvatarShape.forPeer(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT, dialogId > 0 ? dialogId : 0);
+    }
+
     private void drawArc(Canvas canvas, RectF oval, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
         boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
         // Solegram: the ring round the avatar follows the avatar's shape (the small story circles stay round)
+        // the avatar's own shape (a star, a heart… — the person's own shape or the app's), else the rounded square
+        final int sgForm = isForum ? -1 : sgShape();
+        if (sgForm >= 0 && (oval == rect2 || oval == rect3) && rect1.width() > 0) {
+            final float from = sweepAngle >= 0 ? startAngle : startAngle + sweepAngle;
+            StoriesUtilities.sgDrawShapeSegment(canvas, sgForm, oval, paint, from, from + Math.abs(sweepAngle));
+            return;
+        }
         final int sgPercent = com.solegram.messenger.SolegramUi.avatarPercent(com.solegram.messenger.SolegramUi.SHAPE_DEFAULT);
         if (!isForum && sgPercent < 100 && (oval == rect2 || oval == rect3) && rect1.width() > 0) {
             final float r = rect1.width() / 2f * sgPercent / 100f + Math.max(0, (oval.width() - rect1.width()) / 2f);

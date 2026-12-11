@@ -2486,4 +2486,9 @@
     <string name="SG_NameEffectWave">Волна</string>
     <string name="SG_NameEffectSlash">Разрез</string>
     <string name="SG_PluginZipNoPlugin">В архиве нет плагина (или их несколько)</string>
+    <string name="SG_UiSizeChats">Список чатов</string>
+    <string name="SG_UiSizeChatsInfo">Высота строк, аватарки и текст в списках чатов. Сразу после выхода с этой страницы.</string>
+    <string name="SG_UiSizeTabs">Нижняя панель</string>
+    <string name="SG_UiSizeTabsInfo">Размер панели вкладок вместе с иконками и подписями. Применится после перезапуска.</string>
+    <string name="SG_UiSizeReset">Сбросить размеры</string>
 </resources>

@@ -801,7 +801,10 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         }
         timeRight.setText(duration > 0 ? "-" + AndroidUtilities.formatShortDuration((int) Math.max(0, duration - mo.audioProgressSec)) : "");
         if (showingLyrics && lyrics != null && lyrics.synced) {
-            lyricsView.setTime((long) (mo.audioProgress * duration * 1000));
+            // the player's exact position (the progress × the track's length rounded to seconds drifted behind)
+            // (only while it agrees with the progress: after a repeat or a replay it is left from the last play for a moment)
+            final long byProgress = (long) (mo.audioProgress * duration * 1000);
+            lyricsView.setTime(mo.audioPositionMs > 0 && Math.abs(mo.audioPositionMs - byProgress) < 2000 ? mo.audioPositionMs : byProgress);
         }
     }
 
@@ -1153,6 +1156,9 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         private boolean active;
         private LinearGradient head;
         private final android.graphics.Matrix headMatrix = new android.graphics.Matrix();
+        /** The light's place in letters, eased toward the song (no jumps from a short consonant to a long vowel). */
+        private float smooth = -1;
+        private long smoothAt;
 
         KaraokeText(Context context) {
             super(context);
@@ -1161,9 +1167,15 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         void setActive(boolean on) {
             if (active != on) {
                 active = on;
+                smooth = -1;
                 invalidate();
             }
         }
+
+        /** The light runs a little ahead of the reported position: seen in step with the voice, not after it. */
+        private static final long LEAD_MS = 140;
+        /** How fast the light follows the song (ms): soft without lagging. */
+        private static final float FOLLOW_MS = 55f;
 
         @Override
         protected void onDraw(android.graphics.Canvas canvas) {
@@ -1180,7 +1192,19 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 ms = owner.shownMs;
             }
             owner.shownMs = ms;
-            final float sung = timing.sungAt(ms);
+            final float target = timing.sungAt(ms + LEAD_MS);
+            final long nowUp = SystemClock.uptimeMillis();
+            if (smooth < 0 || target < smooth - 1.5f || target > smooth + 12f || !playing) {
+                smooth = target; // first frame, a seek or a pause: no gliding
+            } else {
+                final float dt = Math.min(64, Math.max(0, nowUp - smoothAt));
+                smooth += (target - smooth) * (1f - (float) Math.exp(-dt / FOLLOW_MS));
+                if (Math.abs(target - smooth) < 0.02f) {
+                    smooth = target; // arrived (an endless approach would keep redrawing and never light the last letter)
+                }
+            }
+            smoothAt = nowUp;
+            final float sung = smooth;
             final int n = layout.getText().length();
             final android.text.TextPaint paint = getPaint();
             final int was = paint.getColor();
@@ -1211,12 +1235,14 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 if (sung >= n) {
                     layout.draw(canvas);
                 } else {
-                    final float feather = dp(10);
+                    // a wide soft edge, most of it already lit: the letter being sung brightens gradually
+                    final float feather = dp(26);
                     if (head == null) {
-                        head = new LinearGradient(0, 0, 1, 0, Color.WHITE, 0x00FFFFFF, Shader.TileMode.CLAMP);
+                        head = new LinearGradient(0, 0, 1, 0, new int[]{Color.WHITE, 0xB3FFFFFF, 0x00FFFFFF},
+                            new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
                     }
                     headMatrix.setScale(rtl ? -feather : feather, 1f);
-                    headMatrix.postTranslate(rtl ? hx + feather / 2 : hx - feather / 2, 0);
+                    headMatrix.postTranslate(rtl ? hx + feather * 0.65f : hx - feather * 0.65f, 0);
                     head.setLocalMatrix(headMatrix);
                     paint.setShader(head);
                     layout.draw(canvas);
@@ -1226,7 +1252,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             }
             paint.setColor(was);
             canvas.restore();
-            if (playing && sung < n) {
+            if (playing && (sung < n || Math.abs(target - smooth) > 0.01f)) {
                 postInvalidateOnAnimation();
             }
         }
@@ -1273,6 +1299,9 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         }
 
         void showMessage(String text) {
+            if (glide != null) {
+                glide.cancel();
+            }
             shown = null;
             lines.clear();
             column.removeAllViews();
@@ -1283,6 +1312,9 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         }
 
         void setLyrics(SolegramLyrics.Lyrics l) {
+            if (glide != null) {
+                glide.cancel(); // a glide of the last song's lyrics must not scroll the new ones
+            }
             shown = l;
             lines.clear();
             column.removeAllViews();
@@ -1325,6 +1357,30 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             return t;
         }
 
+        private android.animation.ValueAnimator glide;
+
+        /** A long, soft scroll to the line being sung (ScrollView's own smooth scroll is short and abrupt). */
+        private void glideTo(int target) {
+            if (glide != null) {
+                glide.cancel();
+            }
+            final int from = getScrollY();
+            if (Math.abs(target - from) < 2) {
+                return;
+            }
+            glide = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            glide.setDuration(Math.min(900, 420 + Math.abs(target - from) / 3));
+            glide.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            glide.addUpdateListener(a -> {
+                if (SystemClock.elapsedRealtime() - userScrolledAt < 3500) {
+                    a.cancel(); // the person scrolls: leave them be
+                    return;
+                }
+                scrollTo(0, (int) (from + (target - from) * (float) a.getAnimatedValue()));
+            });
+            glide.start();
+        }
+
         void setTime(long ms) {
             if (shown == null || !shown.synced) {
                 return;
@@ -1345,12 +1401,13 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 if (t instanceof KaraokeText) {
                     ((KaraokeText) t).setActive(on);
                 }
-                t.animate().alpha(on ? 1f : i < at ? 0.32f : 0.42f).scaleX(on ? 1.04f : 1f).scaleY(on ? 1.04f : 1f).setDuration(260).start();
+                t.animate().alpha(on ? 1f : i < at ? 0.32f : 0.42f).scaleX(on ? 1.035f : 1f).scaleY(on ? 1.035f : 1f)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).setDuration(520).start();
             }
             if (at >= 0 && at < lines.size() && SystemClock.elapsedRealtime() - userScrolledAt > 3500) {
                 final TextView t = lines.get(at);
                 final int target = Math.max(0, t.getTop() + column.getTop() - getHeight() / 3);
-                smoothScrollTo(0, target);
+                glideTo(target);
             }
         }
     }

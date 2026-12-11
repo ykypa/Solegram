@@ -184,7 +184,8 @@ public class PullForegroundDrawable {
     }
 
     public static int getMaxOverscroll() {
-        return AndroidUtilities.dp(72);
+        // Solegram: as tall as a chat row of the chosen size (the archive row it reveals)
+        return AndroidUtilities.dp(72 * com.solegram.messenger.SolegramConfig.chatRowScale / 100f);
     }
 
     public void setColors(int background, int active) {

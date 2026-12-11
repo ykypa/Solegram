@@ -2486,4 +2486,9 @@
     <string name="SG_NameEffectWave">Wave</string>
     <string name="SG_NameEffectSlash">Slash</string>
     <string name="SG_PluginZipNoPlugin">The archive has no plugin (or several)</string>
+    <string name="SG_UiSizeChats">Chat list</string>
+    <string name="SG_UiSizeChatsInfo">Row height, avatars and text in chat lists. Applied as soon as you leave this page.</string>
+    <string name="SG_UiSizeTabs">Bottom bar</string>
+    <string name="SG_UiSizeTabsInfo">The tab bar size with its icons and labels. Applied after a restart.</string>
+    <string name="SG_UiSizeReset">Reset sizes</string>
 </resources>

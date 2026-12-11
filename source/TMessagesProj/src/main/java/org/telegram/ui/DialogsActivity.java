@@ -317,8 +317,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         MAIN_TABS_MARGIN = compact ? 5 : 8;
         MAIN_TABS_LIFT = compact ? 6 : 10;
         MAIN_TABS_BAR_HEIGHT = MAIN_TABS_HEIGHT + MAIN_TABS_MARGIN * 2;
-        MAIN_TABS_HEIGHT_WITH_MARGINS = MAIN_TABS_BAR_HEIGHT + MAIN_TABS_LIFT;
+        // a bigger bar («Размер интерфейса → Нижняя панель») grows upwards: the lists keep that much more room
+        // the bar's size is taken here once and used by the bar itself too (MAIN_TABS_SCALE), so both always agree
+        MAIN_TABS_SCALE = compact ? 1f : com.solegram.messenger.SolegramConfig.tabsScale / 100f;
+        MAIN_TABS_EXTRA = Math.max(0, Math.round(MAIN_TABS_BAR_HEIGHT * (MAIN_TABS_SCALE - 1f)));
+        MAIN_TABS_HEIGHT_WITH_MARGINS = MAIN_TABS_BAR_HEIGHT + MAIN_TABS_LIFT + MAIN_TABS_EXTRA;
     }
+
+    /** How much higher a scaled-up tab bar reaches than its laid-out height (dp). */
+    public static int MAIN_TABS_EXTRA;
+    /** The main tab bar's size as drawn (1 = usual). */
+    public static float MAIN_TABS_SCALE = 1f;
     public static final int FILTER_TABS_HEIGHT = 36;
     public static final int SEARCH_TABS_HEIGHT = 36 + 7 + 7;
     public static final int SEARCH_FIELD_HEIGHT = 48;
@@ -2619,7 +2628,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     int pTop = getPaddingTop();
                     DialogCell view = findArchiveDialogCell(parentPage);
                     if (view != null) {
-                        int height = (int) (dp(SharedConfig.useThreeLinesLayout ? 76 : 70) * PullForegroundDrawable.SNAP_HEIGHT);
+                        // (the archive row's real height: chat rows have their own size in Solegram)
+                        int height = (int) (view.getMeasuredHeight() * PullForegroundDrawable.SNAP_HEIGHT);
                         int diff = (view.getTop() - pTop) + view.getMeasuredHeight();
 
                         long pullingTime = System.currentTimeMillis() - startArchivePullingTime;

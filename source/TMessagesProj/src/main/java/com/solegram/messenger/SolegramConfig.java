@@ -275,6 +275,9 @@ public class SolegramConfig {
     // region Chats
     /** Sticker size in percent of the default size (50..150). */
     public static int stickerSize = 100;
+    /** «Размер интерфейса»: the chat list's rows (85–120 %) and the bottom tab bar (85–115 %). */
+    public static int chatRowScale = 100;
+    public static int tabsScale = 100;
     public static boolean hideKeyboardOnScroll;
     public static int doubleTapAction = DoubleTap.REACTION;
     public static boolean disableJumpToNextChannel;
@@ -683,6 +686,8 @@ public class SolegramConfig {
         neutralOverscroll = p.getBoolean("neutralOverscroll", true);
 
         stickerSize = clamp(p.getInt("stickerSize", 100), 50, 150);
+        chatRowScale = clamp(p.getInt("chatRowScale", 100), 85, 120);
+        tabsScale = clamp(p.getInt("tabsScale", 100), 85, 115);
         hideKeyboardOnScroll = p.getBoolean("hideKeyboardOnScroll", false);
         doubleTapAction = clamp(p.getInt("doubleTapAction", DoubleTap.REACTION), 0, DoubleTap.NONE);
         disableJumpToNextChannel = p.getBoolean("disableJumpToNextChannel", false);

@@ -154,6 +154,18 @@ import java.util.HashSet;
 
 public class DialogCell extends BaseCell implements StoriesListPlaceProvider.AvatarOverlaysView, Theme.Colorable {
 
+    // Solegram: «Размер интерфейса → Список чатов» — every size in a chat row (height, avatar, texts, badges) scales with
+    // it: these hide AndroidUtilities' dp/dpf2 (statically imported) for the whole class.
+    private static int dp(float value) {
+        final int s = com.solegram.messenger.SolegramConfig.chatRowScale;
+        return AndroidUtilities.dp(s == 100 ? value : value * s / 100f);
+    }
+
+    private static float dpf2(float value) {
+        final int s = com.solegram.messenger.SolegramConfig.chatRowScale;
+        return AndroidUtilities.dpf2(s == 100 ? value : value * s / 100f);
+    }
+
     public boolean collapsed;
     public boolean drawArchive = true;
     public float rightFragmentOffset;
@@ -1324,6 +1336,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             Theme.dialogs_messagePrintingPaint[1].setTextSize(dp(15));
 
             Theme.dialogs_messagePaint[1].setColor(Theme.dialogs_messagePaint[1].linkColor = Theme.getColor(Theme.key_chats_message_threeLines, resourcesProvider));
+            // Solegram: the time and the sender's name follow the rows' size too (shared paints: same values at 100%)
+            Theme.dialogs_timePaint.setTextSize(dp(12));
+            Theme.dialogs_messageNamePaint.setTextSize(dp(14));
             paintIndex = 1;
             thumbSize = 18;
         } else {

@@ -1551,12 +1551,13 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     height = AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight;
                 }
                 height -= blurOffset;
-                int cellHeight = AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70);
+                final float sgRow = com.solegram.messenger.SolegramConfig.chatRowScale / 100f; // Solegram: chat rows' size
+                int cellHeight = AndroidUtilities.dp((SharedConfig.useThreeLinesLayout ? 76 : 70) * sgRow);
                 int dialogsHeight = 0;
                 for (int i = 0; i < size; i++) {
                     if (itemInternals.get(i).viewType == VIEW_TYPE_DIALOG) {
                         if (itemInternals.get(i).isForumCell && !collapsedView) {
-                            dialogsHeight += AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 86 : 91);
+                            dialogsHeight += AndroidUtilities.dp((SharedConfig.useThreeLinesLayout ? 86 : 91) * sgRow);
                         } else {
                             dialogsHeight += cellHeight;
                         }

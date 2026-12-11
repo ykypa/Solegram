@@ -85,6 +85,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     public static final int PAGE_SCAM = 14;
     public static final int PAGE_PREMIUM = 15;
     public static final int PAGE_MAPS = 16;
+    /** «Размер интерфейса»: the overall size, chat rows, the tab bar, messages and stickers. */
+    public static final int PAGE_SIZES = 17;
 
     private final int page;
 
@@ -338,6 +340,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_NY_BAR_GARLAND = 4491;
     private static final int ID_NY_BAR_SNOW = 4492;
     private static final int ID_NY_BAR_NONE = 4493;
+    private static final int ID_SIZES_PAGE = 4494;
+    private static final int ID_SIZES_RESET = 4495;
+    private static final int ID_SIZE_CHATS = 4496;
+    private static final int ID_SIZE_TABS = 4497;
     private static final int ID_LEAVE_CHATS = 4390;
     private static final int ID_TEST_GIFTS_PICK = 4309;
     private static final int ID_STREAKS = 1140;
@@ -395,6 +401,21 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.solegramProxyChanged);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.solegramGeminiNanoChanged);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
+        if (sizesChanged) {
+            // the chat lists take the new row size: their cells and the archive pull are rebuilt
+            sizesChanged = false;
+            final org.telegram.ui.ActionBar.INavigationLayout layout = getParentLayout();
+            AndroidUtilities.runOnUIThread(() -> {
+                for (int a = 0; a < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (org.telegram.messenger.UserConfig.getInstance(a).isClientActivated()) {
+                        NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.dialogsNeedReload);
+                    }
+                }
+                if (layout != null) {
+                    layout.rebuildAllFragmentViews(false, false);
+                }
+            });
+        }
         super.onFragmentDestroy();
     }
 
@@ -466,6 +487,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 break;
             case PAGE_MAPS:
                 fillMaps(items);
+                break;
+            case PAGE_SIZES:
+                fillSizes(items);
                 break;
             default:
                 fillMain(items);
@@ -573,9 +597,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             items.add(UItem.asShadow(getString(R.string.SG_AvatarShapeInfo)));
         }
 
-        uiScaleRows(items);
-
         items.add(UItem.asHeader(getString(R.string.SG_Interface)));
+        items.add(tile(UItem.asButton(ID_SIZES_PAGE, R.drawable.msg_photo_text_regular, getString(R.string.SG_UiScale),
+            com.solegram.messenger.SolegramUiScale.saved() + "%"), TILE_TEAL));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
         items.add(tile(UItem.asButton(ID_LAUNCH_ANIMATION, R.drawable.msg_gif, getString(R.string.SG_LaunchAnimation),
             getString(com.solegram.messenger.SolegramLaunchMedia.mode() == com.solegram.messenger.SolegramLaunchMedia.MODE_DEFAULT ? R.string.SG_LaunchDefaultShort : R.string.SG_LaunchOwnShort)), TILE_PURPLE));
@@ -798,6 +822,130 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private SolegramFontPreview uiScalePreview;
 
     /** «Размер интерфейса»: a preview of the chosen size (two messages) and a slider in 5% steps; applied on restart. */
+    private SolegramChatRowsPreview chatRowsPreview;
+    private boolean sizesChanged;
+
+    /** The «Размер интерфейса» page: overall, chat list, tab bar, messages and stickers, and a reset. */
+    private void fillSizes(ArrayList<UItem> items) {
+        uiScaleRows(items);
+
+        items.add(UItem.asHeader(getString(R.string.SG_UiSizeChats)));
+        if (chatRowsPreview == null) {
+            chatRowsPreview = new SolegramChatRowsPreview(getContext());
+        }
+        items.add(UItem.asCustom(chatRowsPreview));
+        final UItem rows = UItem.asIntSlideView(1, 17, SolegramConfig.chatRowScale / 5, 24,
+            v -> v * 5 == 100 ? getString(R.string.SG_UiScaleDefault) : (v * 5) + "%",
+            v -> {
+                if (v * 5 == SolegramConfig.chatRowScale) {
+                    return;
+                }
+                SolegramConfig.putInt("chatRowScale", v * 5);
+                sizesChanged = true;
+                if (chatRowsPreview != null) {
+                    chatRowsPreview.refresh();
+                }
+            });
+        rows.id = ID_SIZE_CHATS;
+        items.add(rows);
+        items.add(UItem.asShadow(getString(R.string.SG_UiSizeChatsInfo)));
+
+        items.add(UItem.asHeader(getString(R.string.SG_UiSizeTabs)));
+        final UItem tabs = UItem.asIntSlideView(1, 17, SolegramConfig.tabsScale / 5, 23,
+            v -> v * 5 == 100 ? getString(R.string.SG_UiScaleDefault) : (v * 5) + "%",
+            v -> {
+                if (v * 5 == SolegramConfig.tabsScale) {
+                    return;
+                }
+                SolegramConfig.putInt("tabsScale", v * 5);
+                if (org.telegram.ui.Components.Bulletin.getVisibleBulletin() == null) {
+                    restartBulletin();
+                }
+            });
+        tabs.id = ID_SIZE_TABS;
+        items.add(tabs);
+        items.add(UItem.asShadow(getString(R.string.SG_UiSizeTabsInfo)));
+
+        items.add(UItem.asHeader(getString(R.string.SG_MessageTextSize)));
+        items.add(UItem.asIntSlideView(1, 12, org.telegram.messenger.SharedConfig.fontSize, 30,
+            v -> String.valueOf(v),
+            SolegramSettingsActivity::applyMessageTextSize));
+        items.add(UItem.asHeader(getString(R.string.SG_StickerSize)));
+        items.add(UItem.asIntSlideView(1, 50, SolegramConfig.stickerSize, 150,
+            v -> v + "%",
+            v -> SolegramConfig.putInt("stickerSize", v)));
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asButton(ID_SIZES_RESET, R.drawable.msg_reset, getString(R.string.SG_UiSizeReset)).red());
+        items.add(UItem.asShadow(null));
+    }
+
+    /** Everything on the size page back to its usual value. */
+    private void resetSizes() {
+        final boolean restart = com.solegram.messenger.SolegramUiScale.saved() != 100 || SolegramConfig.tabsScale != 100;
+        com.solegram.messenger.SolegramUiScale.save(100);
+        sizesChanged |= SolegramConfig.chatRowScale != 100;
+        SolegramConfig.putInt("chatRowScale", 100);
+        SolegramConfig.putInt("tabsScale", 100);
+        SolegramConfig.putInt("stickerSize", 100);
+        // Telegram's own default text size (and «default» again, as if never changed)
+        applyMessageTextSize(AndroidUtilities.isTablet() && !AndroidUtilities.isFold() ? 18 : 16);
+        org.telegram.messenger.SharedConfig.fontSizeIsDefault = true;
+        ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE).edit().remove("fons_size").apply();
+        if (uiScalePreview != null) {
+            uiScalePreview.setZoom(100f / com.solegram.messenger.SolegramUiScale.percent(getContext()));
+        }
+        if (chatRowsPreview != null) {
+            chatRowsPreview.refresh();
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+        if (restart || com.solegram.messenger.SolegramUiScale.percent(getContext()) != 100) {
+            restartBulletin();
+        }
+    }
+
+    /** Two chat rows drawn by the real chat cell, so the chosen row size is seen as it will be. */
+    private static final class SolegramChatRowsPreview extends android.widget.LinearLayout {
+        private final org.telegram.ui.Cells.DialogCell[] cells = new org.telegram.ui.Cells.DialogCell[2];
+        private final org.telegram.ui.Cells.DialogCell.CustomDialog[] dialogs = new org.telegram.ui.Cells.DialogCell.CustomDialog[2];
+
+        SolegramChatRowsPreview(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            final int date = (int) (System.currentTimeMillis() / 1000);
+            final int[][] text = {
+                {R.string.ThemePreviewDialog1, R.string.ThemePreviewDialogMessage1},
+                {R.string.ThemePreviewDialog2, R.string.ThemePreviewDialogMessage2}
+            };
+            for (int i = 0; i < 2; i++) {
+                final org.telegram.ui.Cells.DialogCell.CustomDialog d = new org.telegram.ui.Cells.DialogCell.CustomDialog();
+                d.name = LocaleController.getString(text[i][0]);
+                d.message = LocaleController.getString(text[i][1]);
+                d.id = i;
+                d.unread_count = i == 1 ? 2 : 0;
+                d.pinned = i == 0;
+                d.type = 0;
+                d.date = date - i * 600;
+                d.sent = i == 0 ? org.telegram.ui.Cells.DialogCell.SENT_STATE_READ : -1;
+                dialogs[i] = d;
+                cells[i] = new org.telegram.ui.Cells.DialogCell(null, context, false, false);
+                cells[i].setDialog(d);
+                addView(cells[i], org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT));
+            }
+        }
+
+        void refresh() {
+            for (int i = 0; i < 2; i++) {
+                cells[i].setDialog(dialogs[i]);
+                cells[i].requestLayout();
+                cells[i].invalidate();
+            }
+            requestLayout();
+        }
+    }
+
     private void uiScaleRows(ArrayList<UItem> items) {
         final int running = com.solegram.messenger.SolegramUiScale.percent(getContext());
         final int max = com.solegram.messenger.SolegramUiScale.maxPercent();
@@ -1196,7 +1344,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_MONO_AVATARS_LETTERS, R.string.SG_MonoAvatars, -1},
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_APPEARANCE, ID_LAUNCH_ANIMATION, R.string.SG_LaunchAnimation, -1},
-        {PAGE_APPEARANCE, ID_UI_SCALE, R.string.SG_UiScale, -1},
+        {PAGE_SIZES, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_AvatarShape, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
@@ -1461,6 +1609,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return LocaleController.getString(R.string.SG_BackgroundAndSound);
             case PAGE_MAPS:
                 return LocaleController.getString(R.string.SG_Maps);
+            case PAGE_SIZES:
+                return LocaleController.getString(R.string.SG_UiScale);
             case PAGE_UPDATES:
                 return LocaleController.getString(R.string.SG_Updates);
             case PAGE_ABOUT:
@@ -2436,6 +2586,12 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             // new categories
             case ID_GLASS_PAGE:
                 presentFragment(new SolegramSettingsActivity(PAGE_GLASS));
+                return;
+            case ID_SIZES_PAGE:
+                presentFragment(new SolegramSettingsActivity(PAGE_SIZES));
+                return;
+            case ID_SIZES_RESET:
+                resetSizes();
                 return;
             case ID_AI_PAGE:
                 presentFragment(new SolegramSettingsActivity(PAGE_AI));

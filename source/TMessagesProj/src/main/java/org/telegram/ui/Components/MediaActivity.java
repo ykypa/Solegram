@@ -308,7 +308,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         tabsBackground.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
         tabsBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
         storiesTabsView.setBackground(tabsBackground);
-        frameLayout.addView(storiesTabsView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        frameLayout.addView(storiesTabsView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS - DialogsActivity.MAIN_TABS_EXTRA, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
         buttonContainer = new FrameLayout(context);
         buttonContainer.setPadding(dp(16), dp(DialogsActivity.MAIN_TABS_MARGIN), dp(16), dp(DialogsActivity.MAIN_TABS_MARGIN));

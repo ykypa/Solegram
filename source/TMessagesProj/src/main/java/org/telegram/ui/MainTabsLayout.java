@@ -82,6 +82,23 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    /** Solegram: the bar's size («Размер интерфейса → Нижняя панель»): everything in it, glass included, scales. */
+    public float sgScale = 1f;
+
+    public void sgSetScale(float scale) {
+        sgScale = scale;
+        setScaleX(scale);
+        setScaleY(scale);
+        requestLayout();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        setPivotX(w / 2f);
+        setPivotY(h);
+    }
+
     public void setMaxWidth(int maxWidthPx) {
         if (this.maxWidthPx != maxWidthPx) {
             this.maxWidthPx = maxWidthPx;
@@ -97,6 +114,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         if (maxWidthPx > 0 && width > maxWidthPx) {
             width = maxWidthPx;
+        }
+        if (sgScale != 1f) {
+            // the bar is drawn scaled (sgScale) from its bottom centre: laid out narrower, it keeps its on-screen width
+            width = Math.max(1, (int) (width / sgScale));
         }
 
         final int maxTotalWidthForTabs = width - getPaddingLeft() - getPaddingRight();
@@ -489,8 +510,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     }
 
     private final BoolAnimator animatorIsScaled = new BoolAnimator(0, (a, factor, c, g) -> {
-        setScaleX(lerp(1, 1.019f, factor));
-        setScaleY(lerp(1, 1.019f, factor));
+        // (on top of the bar's own size: a long press only swells it a little)
+        setScaleX(sgScale * lerp(1, 1.019f, factor));
+        setScaleY(sgScale * lerp(1, 1.019f, factor));
     }, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
     private final ClickHelper clickHelper = new ClickHelper(new ClickHelper.Delegate() {
@@ -614,7 +636,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     }
 
     private void checkLayerType() {
-        final int layerType = Math.abs(getScaleX() - 1f) < 0.0001f && Math.abs(getScaleY() - 1f) < 0.0001f ?
+        // a layer only while the long-press swell runs (the bar's own size is no reason for one)
+        final int layerType = Math.abs(getScaleX() - sgScale) < 0.0001f && Math.abs(getScaleY() - sgScale) < 0.0001f ?
             View.LAYER_TYPE_NONE : View.LAYER_TYPE_HARDWARE;
 
         if (getLayerType() != layerType) {

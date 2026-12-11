@@ -474,6 +474,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.setOnClickListener(v -> {});
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_BAR_HEIGHT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, DialogsActivity.MAIN_TABS_LIFT));
         tabsViewWrapper.setClipToPadding(false);
+        if (DialogsActivity.MAIN_TABS_SCALE != 1f) {
+            tabsView.sgSetScale(DialogsActivity.MAIN_TABS_SCALE);
+            // the part of a bigger bar above its laid-out top still takes touches
+            tabsViewWrapper.setPadding(0, dp(DialogsActivity.MAIN_TABS_EXTRA), 0, 0);
+        }
         // Solegram: the glass lens of the selection may reach a little past the tabs' bounds
         tabsViewWrapper.setClipChildren(false);
         // Solegram: the lens shows the screen behind the bar where it reaches past the bar's glass
@@ -558,13 +563,22 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         final int pad = dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f);
         final float gap = dp(8);
-        final float capsule = tabsView.getWidth() - pad * 2, circle = sgSearchButton.getWidth() - pad * 2;
+        // both are drawn at the bar's size (s) from their bottom centre: place them by their drawn edges
+        final float s = DialogsActivity.MAIN_TABS_SCALE;
+        if (sgSearchButton.getScaleX() != s) {
+            sgSearchButton.setPivotX(sgSearchButton.getWidth() / 2f);
+            sgSearchButton.setPivotY(sgSearchButton.getHeight());
+            sgSearchButton.setScaleX(s);
+            sgSearchButton.setScaleY(s);
+        }
+        final float tw = tabsView.getWidth(), cw = sgSearchButton.getWidth();
+        final float capsule = (tw - pad * 2) * s, circle = (cw - pad * 2) * s;
         final float left = (tabsViewWrapper.getWidth() - (capsule + gap + circle)) / 2f;
         final boolean rtl = LocaleController.isRTL;
         final float capsuleLeft = rtl ? left + circle + gap : left;
         final float circleLeft = rtl ? left : left + capsule + gap;
-        tabsView.setTranslationX(capsuleLeft - pad - tabsView.getLeft());
-        sgSearchButton.setTranslationX(circleLeft - pad - sgSearchButton.getLeft());
+        tabsView.setTranslationX(capsuleLeft - (tabsView.getLeft() + tw / 2f - s * (tw / 2f - pad)));
+        sgSearchButton.setTranslationX(circleLeft - (sgSearchButton.getLeft() + cw / 2f - s * (cw / 2f - pad)));
     }
 
     private void sgOpenSearch() {
@@ -1279,7 +1293,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
 
-        tabsViewWrapper.setPadding(systemInsets.left, 0, systemInsets.right, navigationBarHeight);
+        tabsViewWrapper.setPadding(systemInsets.left, dp(DialogsActivity.MAIN_TABS_EXTRA), systemInsets.right, navigationBarHeight);
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
