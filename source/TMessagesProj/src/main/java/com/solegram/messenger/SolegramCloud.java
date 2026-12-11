@@ -225,7 +225,7 @@ public final class SolegramCloud {
         synchronized (SolegramCloud.class) {
             final Entry e = cache().get(userId);
             final long fresh = opened ? OPEN_FRESH_MS : e != null && e.has ? FRESH_MS : EMPTY_FRESH_MS;
-            if (e != null && now - e.fetched < fresh || pending.contains(userId)) {
+            if (e != null && e.fetched <= now && now - e.fetched < fresh || pending.contains(userId)) { // (a clock set back: stale)
                 return;
             }
             if (failedAt != 0 && now - failedAt < FETCH_RETRY_MS) {
@@ -385,7 +385,7 @@ public final class SolegramCloud {
             AndroidUtilities.cancelRunOnUIThread(autoRetry[account]);
             autoRetry[account] = null;
         }
-        if (err == null || "NO_ACCOUNT".equals(err) || err.startsWith("HTTP_4") && !"HTTP_429".equals(err)) {
+        if (err == null || "NO_ACCOUNT".equals(err) || err.startsWith("HTTP_4") && !"HTTP_429".equals(err) && !"HTTP_403".equals(err) && !"HTTP_408".equals(err)) {
             autoRetryStep[account] = 0;
             return;
         }
@@ -416,9 +416,17 @@ public final class SolegramCloud {
         final long self = UserConfig.getInstance(account).getClientUserId();
         loginFailedAt[account] = 0;
         botFallback[account] = true; // the person tapped: a refused site login may go through the bot
-        // "\u0000" = send the current value even when it is empty (so a look switched off is deleted on the server too)
-        prefs().edit().remove("sent_" + self).putString("sent_look_" + self, "\u0000").putString("sent_name_" + self, "\u0000")
-            .putString("sent_style_" + self, "\u0000").putString("sent_card_" + self, "\u0000").apply();
+        // "\u0000" = send the current value again. Only for what this phone holds: an empty value would DELETE that field
+        // on the server, wiping what another phone (or this one before a reinstall) shared; a field switched off here is
+        // still sent, because it differs from what this phone sent last.
+        final SharedPreferences.Editor resend = prefs().edit().remove("sent_" + self);
+        final String[] mine = ownValues(self);
+        for (int i = 0; i < FIELDS.length; i++) {
+            if (!mine[i].isEmpty()) {
+                resend.putString("sent_" + FIELDS[i] + "_" + self, "\u0000");
+            }
+        }
+        resend.apply();
         pushNow(account, err -> {
             botFallback[account] = false; // only for this tap
             afterAutoPush(account, err);
@@ -477,6 +485,66 @@ public final class SolegramCloud {
         pushNow(account, done, 0);
     }
 
+    private static final String[] FIELDS = {"look", "name", "style", "card"};
+
+    /** What this phone shares now, in the order of {@link #FIELDS}. */
+    private static String[] ownValues(long self) {
+        return new String[]{
+            SolegramNameEmojiShare.ownProfileMark(),
+            SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "",
+            SolegramProfileCard.ownStyle(),
+            prefs().getString("card_" + self, "")
+        };
+    }
+
+    private static final boolean[] checkedServer = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+
+    /**
+     * Once per start and account (after a successful push): what the server holds for the own account is read back, and
+     * every field this phone holds that the server lacks is sent again (a different value may be another phone's newer one). Repairs a look another phone
+     * or an older version wiped, which «sent last» alone never notices (this phone thinks it is up to date).
+     */
+    private static void checkServerCopy(int account) {
+        if (checkedServer[account] || !UserConfig.getInstance(account).isClientActivated()) {
+            return;
+        }
+        checkedServer[account] = true;
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        queue.postRunnable(() -> {
+            final String body = http("GET", BASE + "/v1/profiles?ids=" + self, null, null);
+            if (body == null) {
+                AndroidUtilities.runOnUIThread(() -> checkedServer[account] = false); // try again with the next push
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    final JSONObject profiles = new JSONObject(body).optJSONObject("profiles");
+                    final JSONObject held = profiles == null ? null : profiles.optJSONObject(String.valueOf(self));
+                    final String[] mine = ownValues(self);
+                    final SharedPreferences.Editor e = prefs().edit();
+                    boolean resend = false;
+                    for (int i = 0; i < FIELDS.length; i++) {
+                        if (mine[i].isEmpty()) {
+                            continue; // nothing of this phone's own: whatever another phone shared stays
+                        }
+                        final String there = held == null ? "" : held.optString(FIELDS[i], "");
+                        // only what the server LACKS: a different value may be a newer one from another phone
+                        if (there.isEmpty()) {
+                            e.putString("sent_" + FIELDS[i] + "_" + self, "\u0000");
+                            resend = true;
+                        }
+                    }
+                    if (resend) {
+                        e.apply();
+                        pushNow(account, err -> afterAutoPush(account, err));
+                    }
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+            });
+        });
+    }
+
     private static void pushNow(int account, @Nullable Utilities.Callback<String> done, int attempt) {
         if (!UserConfig.getInstance(account).isClientActivated()) {
             if (done != null) {
@@ -486,13 +554,8 @@ public final class SolegramCloud {
         }
         final long self = UserConfig.getInstance(account).getClientUserId();
         final SharedPreferences p = prefs();
-        final String[] keys = {"look", "name", "style", "card"};
-        final String[] values = {
-            SolegramNameEmojiShare.ownProfileMark(),
-            SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "",
-            SolegramProfileCard.ownStyle(),
-            p.getString("card_" + self, "")
-        };
+        final String[] keys = FIELDS;
+        final String[] values = ownValues(self);
         final JSONObject o = new JSONObject();
         try {
             for (int i = 0; i < keys.length; i++) {
@@ -519,6 +582,9 @@ public final class SolegramCloud {
             }
             any |= !values[3].isEmpty();
             noteResult(self, null, !any); // (an old error goes either way)
+            if (any && prefs().contains("tok_" + self)) {
+                checkServerCopy(account);
+            }
             if (done != null) {
                 done.run(null);
             }
@@ -573,6 +639,9 @@ public final class SolegramCloud {
                         return;
                     }
                     noteResult(self, err, false);
+                    if (err == null) {
+                        checkServerCopy(account);
+                    }
                     if (done != null) {
                         done.run(err);
                     }
@@ -679,9 +748,19 @@ public final class SolegramCloud {
     }
 
     private static void forgetToken(long userId) {
-        // logged in again later: everything is sent again (the server may have lost it)
-        prefs().edit().remove("tok_" + userId).remove("sent_" + userId).remove("sent_look_" + userId).remove("sent_name_" + userId)
-            .remove("sent_style_" + userId).remove("sent_card_" + userId).apply();
+        // logged in again later: everything is sent again (the server may have lost it). A field that was shared goes
+        // as it is now even when emptied meanwhile ("\u0000"), else a look switched off here would stay on the server.
+        final SharedPreferences p = prefs();
+        final SharedPreferences.Editor e = p.edit().remove("tok_" + userId).remove("sent_" + userId);
+        for (String f : FIELDS) {
+            final String was = p.getString("sent_" + f + "_" + userId, null);
+            if (was != null && !was.isEmpty()) {
+                e.putString("sent_" + f + "_" + userId, "\u0000");
+            } else {
+                e.remove("sent_" + f + "_" + userId);
+            }
+        }
+        e.apply();
     }
 
     private static final boolean[] loggingIn = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
@@ -707,6 +786,10 @@ public final class SolegramCloud {
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof TLRPC.TL_urlAuthResultAccepted) {
                 exchange(account, self, ((TLRPC.TL_urlAuthResultAccepted) response).url, done);
+            } else if (response instanceof TLRPC.TL_urlAuthResultRequest && ((TLRPC.TL_urlAuthResultRequest) response).match_codes != null
+                && !((TLRPC.TL_urlAuthResultRequest) response).match_codes.isEmpty()) {
+                // Telegram wants the person to confirm a matching code: can't be done silently
+                loginFailed(account, "request: match codes", done);
             } else if (response instanceof TLRPC.TL_urlAuthResultRequest) {
                 final TLRPC.TL_messages_acceptUrlAuth accept = new TLRPC.TL_messages_acceptUrlAuth();
                 accept.flags |= 4; // url
@@ -738,8 +821,9 @@ public final class SolegramCloud {
      * Login through @Solegram_bot (works without /setdomain): the server gives a one-time code, this account starts the
      * bot with it (messages.startBot = "/start <code>"), Telegram tells the server who sent it (the bot's webhook), and the
      * code is traded for a token. The bot's chat is deleted afterwards unless the user had it before.
-     * Only when the person taps «Solegram cloud» and the site login was refused (Telegram answers some accounts with
-     * urlAuthResultDefault): the bot's chat may flash for a moment, so it never runs by itself.
+     * When the site login was refused (Telegram answers some accounts with urlAuthResultDefault or wants a code
+     * confirmed): on the person's tap of «Solegram cloud», and by itself at most once a day per account (the bot's chat
+     * is hidden meanwhile and never notifies).
      */
     private static void botLogin(int account, long self, TokenCallback done) {
         queue.postRunnable(() -> {
@@ -965,10 +1049,17 @@ public final class SolegramCloud {
 
     private static void loginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud login: " + why);
-        if (botFallback[account] && why != null && (why.startsWith("request") || why.startsWith("accept"))) {
-            // Telegram refused the site login for this account: the person asked to sync, so through the bot instead
+        final long selfId = UserConfig.getInstance(account).getClientUserId();
+        // any refusal but an unreachable server (Telegram refused the site login, gave no signed url, the server didn't
+        // accept what it gave): through the bot instead. On the person's tap always; by itself once a day per account
+        // (some accounts never get the site login, and nobody knew to tap «sync» — their look never reached anyone)
+        final boolean autoBot = !botFallback[account] && System.currentTimeMillis() - prefs().getLong("botAutoAt_" + selfId, 0) > 24 * 60 * 60 * 1000L;
+        if ((botFallback[account] || autoBot) && why != null && !why.startsWith("server unreachable")) {
             botFallback[account] = false;
-            botLogin(account, UserConfig.getInstance(account).getClientUserId(), done);
+            if (autoBot) {
+                prefs().edit().putLong("botAutoAt_" + selfId, System.currentTimeMillis()).apply();
+            }
+            botLogin(account, selfId, done);
             return;
         }
         prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), why.length() > 120 ? why.substring(0, 120) : why).apply();

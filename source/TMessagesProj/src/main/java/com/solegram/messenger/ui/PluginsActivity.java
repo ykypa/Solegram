@@ -378,22 +378,45 @@ public class PluginsActivity extends UniversalFragment implements NotificationCe
         if (requestCode != REQUEST_PICK_PLUGIN || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             return;
         }
-        try {
-            File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "solegram_plugins_import");
-            dir.mkdirs();
-            File out = new File(dir, "import_" + System.currentTimeMillis() + ".plugin");
-            try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(data.getData()); OutputStream os = new FileOutputStream(out)) {
-                byte[] buf = new byte[8192];
-                int r;
-                while (in != null && (r = in.read(buf)) > 0) {
-                    os.write(buf, 0, r);
+        final android.net.Uri uri = data.getData();
+        // copied and (for a zip) unpacked off the UI thread: a big file or archive must not freeze the screen
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            File ready = null;
+            String error = null;
+            try {
+                File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "solegram_plugins_import");
+                dir.mkdirs();
+                File out = new File(dir, "import_" + System.currentTimeMillis() + ".plugin");
+                try (InputStream in = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri); OutputStream os = new FileOutputStream(out)) {
+                    byte[] buf = new byte[8192];
+                    int r;
+                    long total = 0;
+                    while (in != null && (r = in.read(buf)) > 0) {
+                        total += r;
+                        if (total > 64L * 1024 * 1024) {
+                            throw new Exception(getString(R.string.SG_PluginInstallFailed));
+                        }
+                        os.write(buf, 0, r);
+                    }
                 }
+                ready = com.solegram.messenger.plugins.PluginsController.prepareImport(out);
+            } catch (Throwable e) {
+                FileLog.e(e);
+                error = TextUtils.isEmpty(e.getMessage()) ? getString(R.string.SG_PluginInstallFailed) : e.getMessage();
             }
-            PluginInstallSheet.show(this, out);
-        } catch (Throwable e) {
-            FileLog.e(e);
-            BulletinFactory.of(this).createErrorBulletin(TextUtils.isEmpty(e.getMessage()) ? getString(R.string.SG_PluginInstallFailed) : e.getMessage()).show();
-        }
+            final File file = ready;
+            final String err = error;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == null) {
+                    return;
+                }
+                if (file != null) {
+                    PluginInstallSheet.show(this, file);
+                } else {
+                    BulletinFactory.of(this).createErrorBulletin(err).show();
+                }
+            });
+        });
     }
 
     private static String guardLevelName(int level) {

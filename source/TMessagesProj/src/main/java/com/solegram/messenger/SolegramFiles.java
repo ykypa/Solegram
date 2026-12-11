@@ -183,6 +183,41 @@ public final class SolegramFiles {
                 return true;
             }
         }
+        // a plain .py that declares a plugin (an ordinary script opens as usual)
+        if (fragment != null && (PluginsController.isPythonName(fileName) || PluginsController.isPythonName(file.getName()))
+            && PluginsController.looksLikePlugin(file)) {
+            PluginInstallSheet.show(fragment, file);
+            return true;
+        }
+        // a small .zip with exactly one plugin inside installs like the plugin itself (checked quickly from the archive's
+        // directory and the sources' first 64 KB, unpacked off the UI thread); any other zip opens as usual
+        if (fragment != null && (PluginsController.isPluginArchiveName(fileName) || PluginsController.isPluginArchiveName(file.getName()))
+            && file.length() <= 4L * 1024 * 1024 && PluginsController.zipHasPlugin(file)) {
+            final BaseFragment f = fragment;
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                File plugin = null;
+                String error = null;
+                try {
+                    plugin = PluginsController.prepareImport(file);
+                } catch (Throwable t) {
+                    error = t.getMessage();
+                }
+                final File ready = plugin;
+                final String err = error;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (f.getParentActivity() == null) {
+                        return;
+                    }
+                    if (ready != null) {
+                        PluginInstallSheet.show(f, ready);
+                    } else {
+                        org.telegram.ui.Components.BulletinFactory.of(f).createErrorBulletin(err != null ? err
+                            : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_PluginZipNoPlugin)).show();
+                    }
+                });
+            });
+            return true;
+        }
         return false;
     }
 }

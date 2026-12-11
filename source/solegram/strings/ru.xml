@@ -131,7 +131,7 @@
     <string name="SG_PluginsListInfo">Нажмите на плагин, чтобы открыть его настройки, удерживайте — для других действий.</string>
     <string name="SG_InstallPlugin">Установить из файла</string>
     <string name="SG_PluginsCatalog">Найти плагины</string>
-    <string name="SG_PluginsCompat">Плагины — это файлы .plugin. Нажмите на такой файл в любом чате, чтобы установить его. Solegram поддерживает SDK плагинов exteraGram, на котором написаны плагины для exteraGram и AyuGram.</string>
+    <string name="SG_PluginsCompat">Плагины — это файлы .plugin или .py, а также архивы .zip с одним плагином внутри. Нажмите на такой файл в любом чате или добавьте его кнопкой ниже, чтобы установить. Solegram поддерживает SDK плагинов exteraGram, на котором написаны плагины для exteraGram и AyuGram.</string>
     <string name="SG_Advanced">Дополнительно</string>
     <string name="SG_SafeMode">Безопасный режим</string>
     <string name="SG_SafeModeInfo">Запускаться без загрузки плагинов</string>
@@ -1943,7 +1943,7 @@
     <string name="SG_NameEffectKind">Эффект</string>
     <string name="SG_NameEffectMode">Режим</string>
     <string name="SG_NameEffectColor">Цвет</string>
-    <string name="SG_NameEffectInfo">Так ваше имя выглядит в профиле — у вас и у других пользователей Solegram. Эффект передаётся невидимой меткой в конце описания; в других приложениях имя выглядит как обычно.</string>
+    <string name="SG_NameEffectInfo">Так ваше имя выглядит в профиле — у вас и у других пользователей Solegram. Эффект передаётся через облако Solegram; в других приложениях имя выглядит как обычно.</string>
     <string name="SG_NameEffectInfoOff">Эффект виден в вашем профиле на этом устройстве. Включите «Показывать моё эмодзи пользователям Solegram», чтобы его видели и другие.</string>
     <string name="SG_MentionCards">Карточки профиля при упоминании</string>
     <string name="SG_MentionCardSubscribers">подписчиков: %1$s</string>
@@ -2483,4 +2483,7 @@
     <string name="SG_NewYearBarSnow">Снег</string>
     <string name="SG_NewYearBarNone">Без украшения</string>
     <string name="SG_NewYearInfo">Доступно с 7 декабря по 17 января. В режиме энергосбережения снег не двигается.</string>
+    <string name="SG_NameEffectWave">Волна</string>
+    <string name="SG_NameEffectSlash">Разрез</string>
+    <string name="SG_PluginZipNoPlugin">В архиве нет плагина (или их несколько)</string>
 </resources>

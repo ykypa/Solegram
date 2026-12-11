@@ -804,8 +804,160 @@ public class PluginsController {
         if (fileName == null) {
             return false;
         }
-        String lower = fileName.toLowerCase();
-        return lower.endsWith(".plugin");
+        String lower = fileName.toLowerCase(java.util.Locale.ROOT).trim();
+        // a .plugin file (exteraGram / AyuGram), also named «name.plugin.py»; a plain .py only after its text is checked
+        return lower.endsWith(".plugin") || lower.endsWith(".plugin.py");
+    }
+
+    /** A Python source that may be a plugin ({@link #looksLikePlugin} decides). */
+    public static boolean isPythonName(String fileName) {
+        return fileName != null && fileName.toLowerCase(java.util.Locale.ROOT).trim().endsWith(".py");
+    }
+
+    /** A .zip that may hold a plugin ({@link #zipHasPlugin} decides). */
+    public static boolean isPluginArchiveName(String fileName) {
+        return fileName != null && fileName.toLowerCase(java.util.Locale.ROOT).trim().endsWith(".zip");
+    }
+
+    private static final int HEAD_BYTES = 64 * 1024;
+    private static final int ZIP_MAX_ENTRIES = 200;
+    private static final int ZIP_MAX_CANDIDATES = 20;
+    private static final long ZIP_MAX_SOURCE = 8L * 1024 * 1024;
+    private static final long ZIP_BUDGET = 16L * 1024 * 1024;
+    private static final long ZIP_MAX_FILE = 32L * 1024 * 1024;
+
+    /** Whether a plain Python file is a plugin: its beginning declares __id__ (an ordinary script opens as usual). */
+    public static boolean looksLikePlugin(File file) {
+        if (file == null || !file.isFile()) {
+            return false;
+        }
+        try (InputStream in = new FileInputStream(file)) {
+            final byte[] head = readCapped(in, HEAD_BYTES, true);
+            return head != null && hasId(head);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static boolean hasId(byte[] text) {
+        return new String(text, java.nio.charset.StandardCharsets.UTF_8).contains("__id__");
+    }
+
+    /** Up to {@code cap} bytes; null when there are more (unless {@code truncate}: then the first {@code cap}). */
+    private static byte[] readCapped(InputStream in, long cap, boolean truncate) throws java.io.IOException {
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        final byte[] buf = new byte[8192];
+        long total = 0;
+        int r;
+        while ((r = in.read(buf)) > 0) {
+            if (total + r > cap) {
+                if (!truncate) {
+                    return null;
+                }
+                out.write(buf, 0, (int) (cap - total));
+                break;
+            }
+            total += r;
+            out.write(buf, 0, r);
+        }
+        return out.toByteArray();
+    }
+
+    /** Whether the file starts with a zip header. */
+    public static boolean isZip(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            final byte[] m = new byte[4];
+            return in.read(m) == 4 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static boolean zipCandidate(java.util.zip.ZipEntry e) {
+        final String name = e.getName() == null ? "" : e.getName().replace('\\', '/');
+        final String base = name.substring(name.lastIndexOf('/') + 1);
+        return !e.isDirectory() && !name.startsWith("__MACOSX/") && !base.startsWith("._") && (isPluginFileName(base) || isPythonName(base));
+    }
+
+    /**
+     * The plugin sources in a zip (entries whose text declares __id__), read from the archive's directory — entries
+     * that aren't .py / .plugin are never inflated. {@code headOnly}: only the first 64 KB of each are looked at (a
+     * quick check on the UI thread). Null when the archive is unusable or too big.
+     */
+    @SuppressWarnings("unchecked")
+    private static ArrayList<byte[]> zipPlugins(File file, boolean headOnly) {
+        if (file == null || !file.isFile() || file.length() > ZIP_MAX_FILE || !isZip(file)) {
+            return null;
+        }
+        final ArrayList<byte[]> found = new ArrayList<>();
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
+            if (zip.size() > ZIP_MAX_ENTRIES) {
+                return null;
+            }
+            long budget = ZIP_BUDGET;
+            int candidates = 0;
+            final java.util.Enumeration<? extends java.util.zip.ZipEntry> all = zip.entries();
+            while (all.hasMoreElements()) {
+                final java.util.zip.ZipEntry e = all.nextElement();
+                if (!zipCandidate(e)) {
+                    continue;
+                }
+                if (++candidates > ZIP_MAX_CANDIDATES) {
+                    return null;
+                }
+                final long cap = headOnly ? HEAD_BYTES : Math.min(ZIP_MAX_SOURCE, budget);
+                final byte[] bytes;
+                try (InputStream in = zip.getInputStream(e)) {
+                    bytes = readCapped(in, cap, headOnly);
+                }
+                if (bytes == null) {
+                    return null; // a source over the limits
+                }
+                budget -= bytes.length;
+                if (hasId(bytes)) {
+                    found.add(bytes);
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+        return found;
+    }
+
+    /** Quick check (first 64 KB of the .py / .plugin entries only): the zip holds exactly one plugin. */
+    public static boolean zipHasPlugin(File file) {
+        final ArrayList<byte[]> found = zipPlugins(file, true);
+        return found != null && found.size() == 1;
+    }
+
+    /** The one plugin inside a zip, or null when there is none or more than one. Not on the UI thread. */
+    public static byte[] pluginInZip(File file) {
+        final ArrayList<byte[]> found = zipPlugins(file, false);
+        return found != null && found.size() == 1 ? found.get(0) : null;
+    }
+
+    /**
+     * Turns an imported file into the single plugin source the installer expects: a zip gives up its one plugin
+     * (written next to it as a .plugin file), anything else is returned as it is (the installer reads it as text and
+     * refuses what isn't a plugin). The security scan then runs on exactly the bytes that get installed. Not on the
+     * UI thread.
+     */
+    public static File prepareImport(File file) throws Exception {
+        if (file == null || !isZip(file)) {
+            return file;
+        }
+        final byte[] bytes = pluginInZip(file);
+        if (bytes == null) {
+            throw new Exception(LocaleController.getString(R.string.SG_PluginZipNoPlugin));
+        }
+        final File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "solegram_plugins_import");
+        dir.mkdirs();
+        final File out = new File(dir, "unzipped_" + System.currentTimeMillis() + ".plugin");
+        try (OutputStream os = new FileOutputStream(out)) {
+            os.write(bytes);
+        }
+        return out;
     }
 
     private static void copyFile(File from, File to) throws Exception {

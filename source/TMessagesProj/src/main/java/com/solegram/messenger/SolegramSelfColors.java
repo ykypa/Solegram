@@ -100,6 +100,7 @@ public final class SolegramSelfColors {
     public static void saveNameCustomColors(int c1, int c2) {
         SolegramConfig.prefs().edit().putInt("selfNameCustom1", c1).putInt("selfNameCustom2", c2).apply();
         loaded = false;
+        SolegramNameEmojiShare.scheduleSync(); // own colours are part of the shared look: the cloud gets them now
     }
 
     /** The colour id the own name is drawn with when own colours are chosen, else -1. */
@@ -112,6 +113,7 @@ public final class SolegramSelfColors {
     public static void saveCustomColors(int c1, int c2) {
         SolegramConfig.prefs().edit().putInt("selfCustom1", c1).putInt("selfCustom2", c2).apply();
         loaded = false;
+        SolegramNameEmojiShare.scheduleSync(); // own colours are part of the shared look: the cloud gets them now
     }
 
     public static void save(int nameColor, long nameEmoji, int profileColor, long profileEmoji) {

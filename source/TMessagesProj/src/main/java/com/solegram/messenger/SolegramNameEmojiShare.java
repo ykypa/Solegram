@@ -663,6 +663,9 @@ public final class SolegramNameEmojiShare {
         if (SolegramConfig.prefs().getBoolean("bioClean_" + self.id, false)) {
             return; // the bio was already checked for old marks (nothing writes them any more)
         }
+        if (SolegramCloud.status(account).okAt == 0) {
+            return; // the cloud never took the look yet: the old marks still show it to others meanwhile
+        }
         final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
         req.id = MessagesController.getInstance(account).getInputUser(self);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {

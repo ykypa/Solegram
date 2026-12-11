@@ -400,7 +400,7 @@
     <string name="SG_PluginsListInfo">Tap a plugin to open its settings, long tap for more actions.</string>
     <string name="SG_InstallPlugin">Install from file</string>
     <string name="SG_PluginsCatalog">Find plugins</string>
-    <string name="SG_PluginsCompat">Plugins are .plugin files. Tap one in any chat to install it. Solegram supports the exteraGram plugin SDK used by exteraGram and AyuGram plugins.</string>
+    <string name="SG_PluginsCompat">Plugins are .plugin or .py files, or .zip archives with one plugin inside. Tap such a file in any chat or add it with the button below to install it. Solegram supports the exteraGram plugin SDK, used by plugins for exteraGram and AyuGram.</string>
     <string name="SG_Advanced">Advanced</string>
     <string name="SG_SafeMode">Safe mode</string>
     <string name="SG_SafeModeInfo">Start without loading any plugins</string>
@@ -2210,7 +2210,7 @@
     <string name="SG_NameEffectKind">Effect</string>
     <string name="SG_NameEffectMode">Mode</string>
     <string name="SG_NameEffectColor">Colour</string>
-    <string name="SG_NameEffectInfo">Your name in your profile looks like this for you and for other Solegram users. The effect travels in an invisible mark at the end of your bio; other apps show your name as usual.</string>
+    <string name="SG_NameEffectInfo">Your name in your profile looks like this for you and for other Solegram users. The effect travels through the Solegram cloud; other apps show your name as usual.</string>
     <string name="SG_NameEffectInfoOff">The effect shows in your profile on this device. Turn on “Show my emoji to Solegram users” for others to see it too.</string>
     <string name="SG_MentionCards">Profile cards for mentions</string>
     <string name="SG_MentionCardSubscribers">%1$s subscribers</string>
@@ -2750,5 +2750,8 @@
     <string name="SG_NewYearBarSnow">Snow</string>
     <string name="SG_NewYearBarNone">No decoration</string>
     <string name="SG_NewYearInfo">Available from 7 December to 17 January. With Battery Saver the snow stands still.</string>
+    <string name="SG_NameEffectWave">Wave</string>
+    <string name="SG_NameEffectSlash">Slash</string>
+    <string name="SG_PluginZipNoPlugin">The archive has no plugin (or several)</string>
     <!-- SOLEGRAM END -->
 </resources>

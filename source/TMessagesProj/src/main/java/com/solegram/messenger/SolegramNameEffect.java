@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Shader;
 import android.os.SystemClock;
 import android.text.Layout;
@@ -32,13 +33,14 @@ import java.util.Iterator;
 /**
  * Effects on the own name in the profile, seen by other Solegram users too: a glow (steady, breathing, rainbow or
  * a neon flicker) in a chosen colour, a typing loop (the name is typed letter by letter, stays, is erased and typed
- * again), a light sweeping over it, or a flowing gradient. The effect travels in the same invisible bio mark as the
+ * again), a light sweeping over it, a flowing gradient, a wave that now and then runs through the letters, or an
+ * invisible sword that cuts the name in two from time to time (the letters then gather back). The effect travels in the same invisible bio mark as the
  * emoji next to the name (four more variation selectors: version, kind, mode, colour).
  */
 public final class SolegramNameEffect {
 
-    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4;
-    public static final int KIND_COUNT = 5;
+    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6;
+    public static final int KIND_COUNT = 7;
 
     /** Glow modes. */
     public static final int GLOW_STEADY = 0, GLOW_PULSE = 1, GLOW_RAINBOW = 2, GLOW_FLICKER = 3;
@@ -92,6 +94,8 @@ public final class SolegramNameEffect {
             case TYPING: return R.string.SG_NameEffectTyping;
             case SHIMMER: return R.string.SG_NameEffectShimmer;
             case GRADIENT: return R.string.SG_NameEffectGradient;
+            case WAVE: return R.string.SG_NameEffectWave;
+            case SLASH: return R.string.SG_NameEffectSlash;
             default: return R.string.SG_NameEffectNone;
         }
     }
@@ -109,7 +113,7 @@ public final class SolegramNameEffect {
 
     /** Whether the kind (in this mode) uses the chosen colour. */
     public static boolean usesColor(int kind, int mode) {
-        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING;
+        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH;
     }
     // endregion
 
@@ -249,7 +253,7 @@ public final class SolegramNameEffect {
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
         public int overflow() {
-            return kind == GLOW ? AndroidUtilities.dp(14) : 0;
+            return kind == GLOW ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
         }
 
         private static boolean animate() {
@@ -269,16 +273,18 @@ public final class SolegramNameEffect {
             // exact times (beta10 put these on a shared grid; the effects' own wake-ups — flicker steps, typing, the
             // shimmer's rest — then came up to 1.5 steps late and the effects broke)
             final long nowMs = SystemClock.uptimeMillis(), at = nowMs + ms;
+            if (ms <= 16) {
+                // the next frame (on a 90/120 Hz screen it comes sooner than 16 ms: a "due" time would swallow it)
+                due.put(view, nowMs);
+                view.postInvalidateOnAnimation();
+                return;
+            }
             final Long was = due.get(view);
             if (was != null && was > nowMs && was <= at + 4) {
                 return; // a redraw no later than this one is coming
             }
             due.put(view, at);
-            if (ms <= 16) {
-                view.postInvalidateOnAnimation();
-            } else {
-                view.postInvalidateDelayed(ms);
-            }
+            view.postInvalidateDelayed(ms);
         }
 
         /** Draws the name's layout with the effect; the paint is left as it was. */
@@ -434,10 +440,255 @@ public final class SolegramNameEffect {
                     }
                     return;
                 }
+                case WAVE: {
+                    drawWave(view, canvas, layout, paint, animate, now);
+                    return;
+                }
+                case SLASH: {
+                    drawSlash(view, canvas, layout, animate, now, width);
+                    return;
+                }
                 default:
                     layout.draw(canvas);
             }
         }
+
+        // region Letters one by one (the wave and the slash move each letter on its own)
+
+        /**
+         * Letter boundaries (graphemes, so an emoji or an accented letter stays whole) per layout: the renderer is shared
+         * by every view with this effect, so they are kept per layout (the starts, then the count last).
+         */
+        private static final java.util.WeakHashMap<Layout, int[]> piecesOf = new java.util.WeakHashMap<>();
+        private static java.text.BreakIterator graphemes;
+        private int[] pieceStart = new int[0];
+        private int pieceCount;
+
+        /** Splits the single-line layout's text into letters; false when it can't be done letter by letter. */
+        private boolean pieces(Layout layout) {
+            if (layout.getLineCount() != 1) {
+                return false;
+            }
+            final CharSequence text = layout.getText();
+            if (text == null || text.length() == 0) {
+                return false;
+            }
+            int[] cached = piecesOf.get(layout);
+            if (cached == null || cached.length < 2 || cached[cached.length - 2] != text.length()) {
+                final String str = text.toString();
+                if (graphemes == null) {
+                    graphemes = java.text.BreakIterator.getCharacterInstance();
+                }
+                graphemes.setText(str);
+                final int[] starts = new int[str.length() + 2];
+                int count = 0;
+                for (int b = graphemes.first(); b != java.text.BreakIterator.DONE && b < str.length(); b = graphemes.next()) {
+                    starts[count++] = b;
+                }
+                starts[count] = str.length();
+                cached = java.util.Arrays.copyOf(starts, count + 3);
+                cached[count + 1] = str.length(); // (the text's length: a layout re-used for another text is noticed)
+                cached[count + 2] = count;
+                piecesOf.put(layout, cached);
+            }
+            pieceStart = cached;
+            pieceCount = cached[cached.length - 1];
+            return pieceCount > 0 && pieceCount <= 64;
+        }
+
+        private final android.graphics.RectF slice = new android.graphics.RectF();
+
+        /** The horizontal room of letter i (in the layout's coordinates), a little wider at the name's ends. */
+        private void sliceOf(Layout layout, int i) {
+            final int end = layout.getLineEnd(0);
+            final int a = Math.min(pieceStart[i], end), b = Math.min(pieceStart[i + 1], end);
+            float x0 = layout.getPrimaryHorizontal(a);
+            float x1 = b >= end ? (layout.getParagraphDirection(0) < 0 ? layout.getLineLeft(0) : layout.getLineRight(0)) : layout.getPrimaryHorizontal(b);
+            if (x1 < x0) {
+                final float t = x0;
+                x0 = x1;
+                x1 = t;
+            }
+            final float pad = AndroidUtilities.dp(10);
+            final float edge = AndroidUtilities.dp(6);
+            // only the name's outer edges get room (in a right-to-left name letter 0 is on the right)
+            slice.set(x0 <= layout.getLineLeft(0) + 0.5f ? x0 - edge : x0,
+                -pad, x1 >= layout.getLineRight(0) - 0.5f ? x1 + edge : x1, layout.getHeight() + pad);
+        }
+
+        private static final long WAVE_BUMP = 460, WAVE_STAGGER = 55, WAVE_REST = 1500, WAVE_CYCLE = 2800;
+
+        /** Now and then a smooth wave runs through the name: each letter hops up and settles, one after another. */
+        private void drawWave(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now) {
+            if (!animate || !pieces(layout)) {
+                layout.draw(canvas);
+                return;
+            }
+            final int n = pieceCount;
+            final long stagger = Math.min(WAVE_STAGGER, 900 / Math.max(1, n));
+            final long run = WAVE_BUMP + (n - 1) * stagger;
+            final long cycle = Math.max(WAVE_CYCLE, run + WAVE_REST);
+            final long t = now % cycle;
+            if (t >= run) {
+                layout.draw(canvas);
+                later(view, cycle - t);
+                return;
+            }
+            final float lift = Math.min(AndroidUtilities.dp(5), paint.getTextSize() * 0.28f);
+            final float base = layout.getLineBaseline(0);
+            for (int i = 0; i < n; i++) {
+                final float p = (t - i * stagger) / (float) WAVE_BUMP;
+                sliceOf(layout, i);
+                canvas.save();
+                if (p > 0f && p < 1f) {
+                    // sin² of the phase: the letter leaves and lands with no jolt
+                    final float s = (float) Math.sin(Math.PI * p);
+                    final float bump = s * s;
+                    final float cx = (slice.left + slice.right) / 2f;
+                    canvas.translate(0, -lift * bump);
+                    canvas.scale(1f + 0.06f * bump, 1f + 0.06f * bump, cx, base);
+                }
+                canvas.clipRect(slice);
+                layout.draw(canvas);
+                canvas.restore();
+            }
+            later(view, 16);
+        }
+
+        private static final long SLASH_STREAK = 150, SLASH_SPLIT = 380, SLASH_HOLD = 300, SLASH_JOIN = 560, SLASH_CYCLE = 5200;
+        private static final float SLASH_SLOPE_MAX = 0.2f;
+
+        private final Path cutTop = new Path(), cutBottom = new Path();
+        private final Paint streakPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private LinearGradient streakGradient;
+        private final Matrix streakMatrix = new Matrix();
+
+        /** Deterministic jitter in [-1, 1] for letter i (so every redraw of a frame agrees). */
+        private static float jitter(int i, int salt) {
+            int h = i * 0x9E3779B1 + salt * 0x85EBCA6B;
+            h ^= h >>> 15;
+            h *= 0x2C1B3C6D;
+            h ^= h >>> 12;
+            return ((h & 0xFFFF) / 32767.5f) - 1f;
+        }
+
+        private static float easeOutBack(float x) {
+            final float c1 = 1.70158f, c3 = c1 + 1f;
+            final float y = x - 1f;
+            return 1f + c3 * y * y * y + c1 * y * y;
+        }
+
+        /**
+         * Every few seconds an invisible blade cuts through the name along a slight diagonal (a thin streak of light in
+         * the colour shows its path), the upper halves slide along the cut and the letters loosen, then they snap back
+         * together one after another.
+         */
+        private void drawSlash(View view, Canvas canvas, Layout layout, boolean animate, long now, float width) {
+            if (!animate || width <= 0 || !pieces(layout)) {
+                layout.draw(canvas);
+                return;
+            }
+            final int n = pieceCount;
+            final long stagger = Math.min(32, 320 / Math.max(1, n));
+            final long joinAt = SLASH_STREAK + SLASH_SPLIT + SLASH_HOLD;
+            final long run = joinAt + SLASH_JOIN + (n - 1) * stagger;
+            final long t = now % SLASH_CYCLE;
+            if (t >= run) {
+                layout.draw(canvas);
+                later(view, SLASH_CYCLE - t);
+                return;
+            }
+            final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
+            final float cx = (left + right) / 2f;
+            final float cy = (layout.getLineTop(0) + layout.getLineBaseline(0)) / 2f + AndroidUtilities.dp(1);
+            // the cut stays inside the letters' band across the whole name (a long name gets a flatter blade)
+            final float lineH = layout.getLineBottom(0) - layout.getLineTop(0);
+            final float slope = -Math.min(SLASH_SLOPE_MAX, 0.3f * lineH / Math.max(1f, (right - left) / 2f));
+            final float far = AndroidUtilities.dp(40);
+            final float x0 = left - far, x1 = right + far;
+            final float y0 = cy + slope * (x0 - cx), y1 = cy + slope * (x1 - cx);
+            cutTop.rewind();
+            cutTop.moveTo(x0, -far * 2);
+            cutTop.lineTo(x1, -far * 2);
+            cutTop.lineTo(x1, y1);
+            cutTop.lineTo(x0, y0);
+            cutTop.close();
+            cutBottom.rewind();
+            cutBottom.moveTo(x0, y0);
+            cutBottom.lineTo(x1, y1);
+            cutBottom.lineTo(x1, layout.getHeight() + far * 2);
+            cutBottom.lineTo(x0, layout.getHeight() + far * 2);
+            cutBottom.close();
+
+            // the blade's direction and its upward normal
+            final float norm = (float) Math.sqrt(1 + slope * slope);
+            final float ux = 1f / norm, uy = slope / norm;
+            final float nx = slope / norm, ny = -1f / norm;
+
+            if (t < SLASH_STREAK) {
+                layout.draw(canvas);
+            } else {
+                for (int i = 0; i < n; i++) {
+                    float sep;
+                    if (t < SLASH_STREAK + SLASH_SPLIT) {
+                        final float p = (t - SLASH_STREAK) / (float) SLASH_SPLIT;
+                        sep = 1f - (1f - p) * (1f - p) * (1f - p);
+                    } else if (t < joinAt) {
+                        sep = 1f;
+                    } else {
+                        final float p = Math.max(0f, Math.min(1f, (t - joinAt - i * stagger) / (float) SLASH_JOIN));
+                        sep = 1f - easeOutBack(p);
+                    }
+                    sliceOf(layout, i);
+                    final float lx = (slice.left + slice.right) / 2f;
+                    final float along = AndroidUtilities.dp(4f + 2f * jitter(i, 1));
+                    final float apart = AndroidUtilities.dp(1.8f + 1.2f * Math.abs(jitter(i, 2)));
+                    final float turn = 7f * jitter(i, 3);
+                    // the upper half slides along the blade and lifts off, the lower one drops back a little
+                    drawHalf(canvas, layout, cutTop, sep * (ux * along + nx * apart), sep * (uy * along + ny * apart), sep * turn, lx, cy);
+                    drawHalf(canvas, layout, cutBottom, -sep * (ux * along * 0.35f + nx * apart * 0.6f), -sep * (uy * along * 0.35f + ny * apart * 0.6f), -sep * turn * 0.5f, lx, cy);
+                }
+            }
+
+            // the streak: a thin light runs along the cut, then fades
+            final float streakEnd = SLASH_STREAK + SLASH_SPLIT * 0.6f;
+            if (t < streakEnd) {
+                final float head = Math.min(1f, t / (float) SLASH_STREAK);
+                final float fade = t < SLASH_STREAK ? 1f : 1f - (t - SLASH_STREAK) / (streakEnd - SLASH_STREAK);
+                final float sx = left - AndroidUtilities.dp(6), ex = right + AndroidUtilities.dp(6);
+                final float hx = sx + (ex - sx) * head;
+                final float tx = Math.max(sx, hx - Math.max(AndroidUtilities.dp(30), (ex - sx) * 0.6f));
+                if (hx > tx) {
+                    if (streakGradient == null) {
+                        streakGradient = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF & color, color, 0xFFFFFFFF},
+                            new float[]{0f, 0.75f, 1f}, Shader.TileMode.CLAMP);
+                    }
+                    streakMatrix.setScale(hx - tx, 1f);
+                    streakMatrix.postTranslate(tx, 0);
+                    streakGradient.setLocalMatrix(streakMatrix);
+                    streakPaint.setShader(streakGradient);
+                    streakPaint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, fade))));
+                    streakPaint.setStrokeWidth(AndroidUtilities.dp(1.6f));
+                    streakPaint.setStrokeCap(Paint.Cap.ROUND);
+                    canvas.drawLine(tx, cy + slope * (tx - cx), hx, cy + slope * (hx - cx), streakPaint);
+                    streakPaint.setShader(null);
+                }
+            }
+            later(view, 16);
+        }
+
+        private void drawHalf(Canvas canvas, Layout layout, Path half, float dx, float dy, float degrees, float px, float py) {
+            canvas.save();
+            canvas.translate(dx, dy);
+            if (degrees != 0f) {
+                canvas.rotate(degrees, px, py);
+            }
+            canvas.clipRect(slice);
+            canvas.clipPath(half);
+            layout.draw(canvas);
+            canvas.restore();
+        }
+        // endregion
     }
     // endregion
 }
