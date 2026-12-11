@@ -238,17 +238,52 @@ public final class SolegramNameEffect {
         return r;
     }
 
+    /** The view previews effects (the effect screen): it always animates, from the start, whatever the power saving. */
+    public static void markPreview(View view) {
+        if (view != null) {
+            Renderer.preview.put(view, Boolean.TRUE);
+        }
+    }
+
     public static final class Renderer {
-        private final int kind, mode, color;
+        private final int kind, mode, color, colorIndex;
         private final Matrix matrix = new Matrix();
         private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient gradient;
         private float gradientWidth;
+        private int gradientColor;
+
+        private static boolean nearWhite(int c) {
+            final float[] hsv = new float[3];
+            Color.colorToHSV(c, hsv);
+            return hsv[1] < 0.15f && hsv[2] > 0.85f;
+        }
+
+        private static boolean darkText(int textColor) {
+            return (0.299 * Color.red(textColor) + 0.587 * Color.green(textColor) + 0.114 * Color.blue(textColor)) < 128;
+        }
+
+        /** The effect's colour as drawn: white on a light theme (dark text) would not show, a grey-blue stands in. */
+        private static int visible(int c, int textColor) {
+            return nearWhite(c) && darkText(textColor) ? 0xFF8E9DB8 : c;
+        }
+
+        /** The gradient's second colour: the hue turned 50°; for white (no hue to turn) the name's own colour. */
+        private static int secondColor(int c, int textColor) {
+            final float[] hsv = new float[3];
+            Color.colorToHSV(c, hsv);
+            if (hsv[1] < 0.15f) {
+                return darkText(textColor) ? 0xFF8E9DB8 : (textColor | 0xFF000000) == 0xFFFFFFFF ? 0xFFB8C4D8 : textColor | 0xFF000000;
+            }
+            hsv[0] = (hsv[0] + 50f) % 360f;
+            return Color.HSVToColor(hsv);
+        }
 
         Renderer(int effect) {
             kind = kindOf(effect);
             mode = modeOf(effect);
-            color = PALETTE[Math.min(PALETTE.length - 1, colorOf(effect))];
+            colorIndex = Math.min(PALETTE.length - 1, colorOf(effect));
+            color = PALETTE[colorIndex];
         }
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
@@ -256,9 +291,67 @@ public final class SolegramNameEffect {
             return kind == GLOW ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
         }
 
-        private static boolean animate() {
-            return LiteMode.isEnabled(LiteMode.FLAGS_ANIMATED_EMOJI) && !SolegramPower.saving();
+        /**
+         * Whether the effects move. Telegram's own animated-emoji switches decide (the raw bits: its «premium» mapping
+         * turned them off for every non-Premium user on a weaker phone), and Battery Saver stops them; a preview
+         * ({@link #markPreview}) always moves — that is where the person chooses.
+         */
+        private static boolean animate(View view) {
+            if (view != null && preview.containsKey(view)) {
+                return true;
+            }
+            return (LiteMode.getValue() & LiteMode.FLAGS_ANIMATED_EMOJI) != 0 && !SolegramPower.saving();
         }
+
+        /** Views where an effect is being chosen: always animated, each effect starting the moment it is picked. */
+        private static final java.util.WeakHashMap<View, Boolean> preview = new java.util.WeakHashMap<>();
+
+        /**
+         * When each view began showing each effect (a cell can draw two names with different effects — the sender and a
+         * mention — so it is per effect); in a preview a newly picked effect starts over.
+         */
+        private static final java.util.WeakHashMap<View, android.util.SparseLongArray> started = new java.util.WeakHashMap<>();
+        private static final java.util.WeakHashMap<View, Integer> previewShowing = new java.util.WeakHashMap<>();
+
+        /** Milliseconds since this view began showing this effect (so a just-picked effect plays at once). */
+        private long clock(View view, long now) {
+            if (view == null) {
+                return now;
+            }
+            final int effect = pack(kind, mode, colorIndex);
+            android.util.SparseLongArray s = started.get(view);
+            if (s == null) {
+                s = new android.util.SparseLongArray(2);
+                started.put(view, s);
+            }
+            if (preview.containsKey(view)) {
+                final Integer was = previewShowing.get(view);
+                if (was == null || was != effect) {
+                    previewShowing.put(view, effect);
+                    s.put(effect, now);
+                }
+            }
+            final int i = s.indexOfKey(effect);
+            if (i < 0) {
+                s.put(effect, now);
+                return 0;
+            }
+            return now - s.valueAt(i);
+        }
+
+        /** A pending delayed redraw is dropped when its view leaves the window: forget it then (else none comes back). */
+        private static final java.util.WeakHashMap<View, Boolean> watched = new java.util.WeakHashMap<>();
+        private static final View.OnAttachStateChangeListener FORGET = new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                due.remove(v);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                due.remove(v);
+            }
+        };
 
         // Slow effects (pulse, rainbow, the gradient's 3 s loop) look the same at ~20 redraws a second; the moving
         // shimmer band at ~30. The host is a whole row (a chat in the list, a message), so it is not redrawn at the
@@ -272,6 +365,13 @@ public final class SolegramNameEffect {
         private static void later(View view, long ms) {
             // exact times (beta10 put these on a shared grid; the effects' own wake-ups — flicker steps, typing, the
             // shimmer's rest — then came up to 1.5 steps late and the effects broke)
+            if (!watched.containsKey(view)) {
+                watched.put(view, Boolean.TRUE);
+                view.addOnAttachStateChangeListener(FORGET);
+            }
+            if (!view.isAttachedToWindow()) {
+                return; // drawn again when it comes back
+            }
             final long nowMs = SystemClock.uptimeMillis(), at = nowMs + ms;
             if (ms <= 16) {
                 // the next frame (on a 90/120 Hz screen it comes sooner than 16 ms: a "due" time would swallow it)
@@ -289,14 +389,19 @@ public final class SolegramNameEffect {
 
         /** Draws the name's layout with the effect; the paint is left as it was. */
         public void draw(View view, Canvas canvas, Layout layout, TextPaint paint) {
-            final boolean animate = animate();
-            final long now = animate ? SystemClock.uptimeMillis() : 0;
+            final boolean animate = animate(view);
+            final long now = animate ? clock(view, SystemClock.uptimeMillis()) : 0;
             final float width = layout.getLineCount() > 0 ? layout.getLineWidth(0) : 0;
+            final float lineLeft = layout.getLineCount() > 0 ? layout.getLineLeft(0) : 0;
+            final float lineRight = layout.getLineCount() > 0 ? layout.getLineRight(0) : 0;
+            final boolean rtl = layout.getLineCount() > 0 && layout.getParagraphDirection(0) < 0;
+            // a near-white colour on a light background (dark text) would vanish: a soft grey-blue there instead
+            final int fx = visible(color, paint.getColor());
             switch (kind) {
                 case GLOW: {
                     final float base = AndroidUtilities.dp(8);
                     float radius = base;
-                    int c = color;
+                    int c = fx;
                     if (mode == GLOW_PULSE) {
                         radius = base * (0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(now / 520.0)));
                     } else if (mode == GLOW_RAINBOW) {
@@ -334,8 +439,17 @@ public final class SolegramNameEffect {
                 case TYPING: {
                     final CharSequence text = layout.getText();
                     final int n = text.length();
-                    if (n == 0 || !animate) {
+                    if (n == 0) {
                         layout.draw(canvas);
+                        return;
+                    }
+                    if (!animate) {
+                        // still: the whole name with its caret, so the effect is still seen
+                        layout.draw(canvas);
+                        caretPaint.setColor(fx);
+                        final float top = layout.getLineTop(0) + AndroidUtilities.dp(2), bottom = layout.getLineBottom(0) - AndroidUtilities.dp(1);
+                        final float cx = rtl ? lineLeft - AndroidUtilities.dp(3.5f) : lineRight + AndroidUtilities.dp(1.5f);
+                        canvas.drawRect(cx, top, cx + AndroidUtilities.dp(2), bottom, caretPaint);
                         return;
                     }
                     final long perChar = mode == TYPING_FAST ? 70 : 140;
@@ -352,17 +466,22 @@ public final class SolegramNameEffect {
                         shown = 0;
                     }
                     shown = Math.max(0, Math.min(n, shown));
-                    final float x = shown >= n ? width : shown <= 0 ? 0 : layout.getPrimaryHorizontal(shown);
+                    final float x = shown >= n ? (rtl ? lineLeft : lineRight) : shown <= 0 ? (rtl ? lineRight : lineLeft) : layout.getPrimaryHorizontal(shown);
                     canvas.save();
-                    canvas.clipRect(-AndroidUtilities.dp(4), -AndroidUtilities.dp(8), x, layout.getHeight() + AndroidUtilities.dp(8));
+                    if (rtl) {
+                        canvas.clipRect(x, -AndroidUtilities.dp(8), lineRight + AndroidUtilities.dp(4), layout.getHeight() + AndroidUtilities.dp(8));
+                    } else {
+                        canvas.clipRect(lineLeft - AndroidUtilities.dp(4), -AndroidUtilities.dp(8), x, layout.getHeight() + AndroidUtilities.dp(8));
+                    }
                     layout.draw(canvas);
                     canvas.restore();
                     // the caret blinks while it waits, stays while it types
                     final boolean typing = t < type || t >= type + hold && t < type + hold + erase;
                     if (typing || now / 450 % 2 == 0) {
-                        caretPaint.setColor(color);
+                        caretPaint.setColor(fx);
                         final float top = layout.getLineTop(0) + AndroidUtilities.dp(2), bottom = layout.getLineBottom(0) - AndroidUtilities.dp(1);
-                        canvas.drawRect(x + AndroidUtilities.dp(1.5f), top, x + AndroidUtilities.dp(3.5f), bottom, caretPaint);
+                        final float cx = rtl ? x - AndroidUtilities.dp(3.5f) : x + AndroidUtilities.dp(1.5f);
+                        canvas.drawRect(cx, top, cx + AndroidUtilities.dp(2), bottom, caretPaint);
                     }
                     // redrawn only when a letter comes or goes, or the caret blinks
                     final long blink = 450 - now % 450;
@@ -386,14 +505,15 @@ public final class SolegramNameEffect {
                     }
                     // a soft band of light in the colour crosses the name, then rests
                     final float band = Math.max(AndroidUtilities.dp(40), width * 0.35f);
-                    if (gradient == null || gradientWidth != band) {
+                    if (gradient == null || gradientWidth != band || gradientColor != fx) {
                         gradientWidth = band;
+                        gradientColor = fx;
                         gradient = new LinearGradient(0, 0, band, 0,
-                            new int[]{0x00FFFFFF & color, color, 0x00FFFFFF & color}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+                            new int[]{0x00FFFFFF & fx, fx, 0x00FFFFFF & fx}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
                     }
                     final long cycle = 2400;
                     final float t = animate ? (now % cycle) / (float) cycle : 0.5f;
-                    final float x = -band + (width + band * 2) * Math.min(1f, t / 0.6f);
+                    final float x = lineLeft - band + (width + band * 2) * Math.min(1f, t / 0.6f);
                     matrix.setTranslate(x, 0);
                     gradient.setLocalMatrix(matrix);
                     final Shader was = paint.getShader();
@@ -414,17 +534,15 @@ public final class SolegramNameEffect {
                         layout.draw(canvas);
                         return;
                     }
-                    if (gradient == null || gradientWidth != width) {
+                    final int second2 = mode == GRADIENT_RAINBOW ? 0 : secondColor(color, paint.getColor());
+                    if (gradient == null || gradientWidth != width || gradientColor != second2) {
                         gradientWidth = width;
+                        gradientColor = second2;
                         final int[] colors;
                         if (mode == GRADIENT_RAINBOW) {
                             colors = new int[]{0xFFFF5E5E, 0xFFFFC14D, 0xFF6BE36B, 0xFF4FB7FF, 0xFFB46BFF, 0xFFFF5E5E};
                         } else {
-                            final float[] hsv = new float[3];
-                            Color.colorToHSV(color, hsv);
-                            hsv[0] = (hsv[0] + 50f) % 360f;
-                            final int second = Color.HSVToColor(hsv);
-                            colors = new int[]{color, second, color};
+                            colors = new int[]{color, second2, color};
                         }
                         gradient = new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.MIRROR);
                     }
@@ -445,7 +563,7 @@ public final class SolegramNameEffect {
                     return;
                 }
                 case SLASH: {
-                    drawSlash(view, canvas, layout, animate, now, width);
+                    drawSlash(view, canvas, layout, animate, now, width, fx);
                     return;
                 }
                 default:
@@ -520,7 +638,7 @@ public final class SolegramNameEffect {
 
         /** Now and then a smooth wave runs through the name: each letter hops up and settles, one after another. */
         private void drawWave(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now) {
-            if (!animate || !pieces(layout)) {
+            if (!pieces(layout)) {
                 layout.draw(canvas);
                 return;
             }
@@ -528,7 +646,8 @@ public final class SolegramNameEffect {
             final long stagger = Math.min(WAVE_STAGGER, 900 / Math.max(1, n));
             final long run = WAVE_BUMP + (n - 1) * stagger;
             final long cycle = Math.max(WAVE_CYCLE, run + WAVE_REST);
-            final long t = now % cycle;
+            // still (no animations): the wave caught half-way, so it is still seen
+            final long t = animate ? now % cycle : run / 2;
             if (t >= run) {
                 layout.draw(canvas);
                 later(view, cycle - t);
@@ -552,7 +671,9 @@ public final class SolegramNameEffect {
                 layout.draw(canvas);
                 canvas.restore();
             }
-            later(view, 16);
+            if (animate) {
+                later(view, 16);
+            }
         }
 
         private static final long SLASH_STREAK = 150, SLASH_SPLIT = 380, SLASH_HOLD = 300, SLASH_JOIN = 560, SLASH_CYCLE = 5200;
@@ -561,6 +682,7 @@ public final class SolegramNameEffect {
         private final Path cutTop = new Path(), cutBottom = new Path();
         private final Paint streakPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient streakGradient;
+        private int streakColor;
         private final Matrix streakMatrix = new Matrix();
 
         /** Deterministic jitter in [-1, 1] for letter i (so every redraw of a frame agrees). */
@@ -583,8 +705,8 @@ public final class SolegramNameEffect {
          * the colour shows its path), the upper halves slide along the cut and the letters loosen, then they snap back
          * together one after another.
          */
-        private void drawSlash(View view, Canvas canvas, Layout layout, boolean animate, long now, float width) {
-            if (!animate || width <= 0 || !pieces(layout)) {
+        private void drawSlash(View view, Canvas canvas, Layout layout, boolean animate, long now, float width, int fx) {
+            if (width <= 0 || !pieces(layout)) {
                 layout.draw(canvas);
                 return;
             }
@@ -592,7 +714,8 @@ public final class SolegramNameEffect {
             final long stagger = Math.min(32, 320 / Math.max(1, n));
             final long joinAt = SLASH_STREAK + SLASH_SPLIT + SLASH_HOLD;
             final long run = joinAt + SLASH_JOIN + (n - 1) * stagger;
-            final long t = now % SLASH_CYCLE;
+            // still (no animations): the name held cut apart
+            final long t = animate ? now % SLASH_CYCLE : joinAt - 1;
             if (t >= run) {
                 layout.draw(canvas);
                 later(view, SLASH_CYCLE - t);
@@ -659,8 +782,9 @@ public final class SolegramNameEffect {
                 final float hx = sx + (ex - sx) * head;
                 final float tx = Math.max(sx, hx - Math.max(AndroidUtilities.dp(30), (ex - sx) * 0.6f));
                 if (hx > tx) {
-                    if (streakGradient == null) {
-                        streakGradient = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF & color, color, 0xFFFFFFFF},
+                    if (streakGradient == null || streakColor != fx) {
+                        streakColor = fx;
+                        streakGradient = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF & fx, fx, nearWhite(fx) ? fx : 0xFFFFFFFF},
                             new float[]{0f, 0.75f, 1f}, Shader.TileMode.CLAMP);
                     }
                     streakMatrix.setScale(hx - tx, 1f);
@@ -674,7 +798,9 @@ public final class SolegramNameEffect {
                     streakPaint.setShader(null);
                 }
             }
-            later(view, 16);
+            if (animate) {
+                later(view, 16);
+            }
         }
 
         private void drawHalf(Canvas canvas, Layout layout, Path half, float dx, float dy, float degrees, float px, float py) {

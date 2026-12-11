@@ -84,6 +84,7 @@ public class SolegramNameEffectActivity extends UniversalFragment {
     private View previewView(Context context) {
         final FrameLayout frame = new FrameLayout(context);
         preview = new SimpleTextView(context);
+        SolegramNameEffect.markPreview(preview); // always animated here, each effect from its start
         preview.setTextSize(22);
         preview.setTypeface(AndroidUtilities.bold());
         preview.setGravity(Gravity.CENTER);

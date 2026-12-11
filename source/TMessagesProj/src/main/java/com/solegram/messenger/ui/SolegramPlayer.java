@@ -1142,10 +1142,103 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         }
     }
 
+    /**
+     * A lyrics line that lights up letter by letter as it is sung (karaoke). The letters' times come from
+     * {@link SolegramLyrics.Line#letterStart}: the source's own word timing where it has one (spread over the letters
+     * as they are sung: short consonants, held vowels), else the line's time spread by syllables. The song's position
+     * runs on between the player's reports (smooth at the screen's rate) and never steps back except on a seek.
+     */
+    private class KaraokeText extends TextView {
+        SolegramLyrics.Line timing;
+        private boolean active;
+        private LinearGradient head;
+        private final android.graphics.Matrix headMatrix = new android.graphics.Matrix();
+
+        KaraokeText(Context context) {
+            super(context);
+        }
+
+        void setActive(boolean on) {
+            if (active != on) {
+                active = on;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            final LyricsView owner = lyricsView;
+            final android.text.Layout layout = getLayout();
+            if (!active || timing == null || layout == null || owner == null || owner.baseMs < 0) {
+                super.onDraw(canvas);
+                return;
+            }
+            final boolean playing = !MediaController.getInstance().isMessagePaused();
+            long ms = owner.baseMs + (playing ? Math.min(1500, SystemClock.uptimeMillis() - owner.baseAt) : 0);
+            // the reports jitter a little: never step back unless it is a real jump (a seek)
+            if (owner.shownMs >= 0 && ms < owner.shownMs && owner.shownMs - ms < 400) {
+                ms = owner.shownMs;
+            }
+            owner.shownMs = ms;
+            final float sung = timing.sungAt(ms);
+            final int n = layout.getText().length();
+            final android.text.TextPaint paint = getPaint();
+            final int was = paint.getColor();
+            canvas.save();
+            canvas.translate(getCompoundPaddingLeft(), getExtendedPaddingTop());
+            // the line in a dim white, then what is sung in full white with a soft edge right at the letter being sung
+            paint.setColor(0x6BFFFFFF);
+            layout.draw(canvas);
+            paint.setColor(Color.WHITE);
+            if (sung > 0) {
+                final int k = Math.min(n - 1, (int) sung);
+                final float f = sung >= n ? 1f : sung - k;
+                final int lineK = layout.getLineForOffset(k);
+                final boolean rtl = layout.getParagraphDirection(lineK) < 0;
+                final float x0 = layout.getPrimaryHorizontal(k);
+                final float x1 = k + 1 < layout.getLineEnd(lineK) ? layout.getPrimaryHorizontal(k + 1) : (rtl ? layout.getLineLeft(lineK) : layout.getLineRight(lineK));
+                final float hx = x0 + (x1 - x0) * f;
+                final int w = getWidth();
+                // lines above the one being sung: all lit
+                if (lineK > 0) {
+                    canvas.save();
+                    canvas.clipRect(-dp(8), -dp(8), w + dp(8), layout.getLineTop(lineK));
+                    layout.draw(canvas);
+                    canvas.restore();
+                }
+                canvas.save();
+                canvas.clipRect(-dp(8), layout.getLineTop(lineK), w + dp(8), layout.getLineBottom(lineK));
+                if (sung >= n) {
+                    layout.draw(canvas);
+                } else {
+                    final float feather = dp(10);
+                    if (head == null) {
+                        head = new LinearGradient(0, 0, 1, 0, Color.WHITE, 0x00FFFFFF, Shader.TileMode.CLAMP);
+                    }
+                    headMatrix.setScale(rtl ? -feather : feather, 1f);
+                    headMatrix.postTranslate(rtl ? hx + feather / 2 : hx - feather / 2, 0);
+                    head.setLocalMatrix(headMatrix);
+                    paint.setShader(head);
+                    layout.draw(canvas);
+                    paint.setShader(null);
+                }
+                canvas.restore();
+            }
+            paint.setColor(was);
+            canvas.restore();
+            if (playing && sung < n) {
+                postInvalidateOnAnimation();
+            }
+        }
+    }
+
     /** Lyrics, Spotify-like: big lines, the one being sung bright and kept in the middle; tap a line to jump to it. */
     private class LyricsView extends ScrollView {
         private final LinearLayout column;
         private final ArrayList<TextView> lines = new ArrayList<>();
+        /** The song's position as last reported, and when (uptime): the karaoke runs on between the reports. */
+        private long baseMs = -1, baseAt;
+        private long shownMs = -1;
         private SolegramLyrics.Lyrics shown;
         private int currentLine = -2;
         private long userScrolledAt;
@@ -1194,8 +1287,12 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             lines.clear();
             column.removeAllViews();
             currentLine = -2;
+            baseMs = shownMs = -1;
             for (SolegramLyrics.Line ln : l.lines) {
                 final TextView t = line(TextUtils.isEmpty(ln.text) ? "♪" : ln.text);
+                if (t instanceof KaraokeText && !TextUtils.isEmpty(ln.text) && ln.letterStart != null) {
+                    ((KaraokeText) t).timing = ln;
+                }
                 t.setAlpha(l.synced ? 0.38f : 0.9f);
                 if (l.synced && ln.time >= 0) {
                     t.setOnClickListener(v -> {
@@ -1218,7 +1315,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         }
 
         private TextView line(String text) {
-            final TextView t = new TextView(getContext());
+            final TextView t = new KaraokeText(getContext());
             t.setText(text);
             t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
             t.setTypeface(AndroidUtilities.bold());
@@ -1232,7 +1329,12 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             if (shown == null || !shown.synced) {
                 return;
             }
+            baseMs = ms;
+            baseAt = SystemClock.uptimeMillis();
             final int at = shown.lineAt(ms);
+            if (at >= 0 && at < lines.size()) {
+                lines.get(at).invalidate();
+            }
             if (at == currentLine) {
                 return;
             }
@@ -1240,6 +1342,9 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             for (int i = 0; i < lines.size(); i++) {
                 final TextView t = lines.get(i);
                 final boolean on = i == at;
+                if (t instanceof KaraokeText) {
+                    ((KaraokeText) t).setActive(on);
+                }
                 t.animate().alpha(on ? 1f : i < at ? 0.32f : 0.42f).scaleX(on ? 1.04f : 1f).scaleY(on ? 1.04f : 1f).setDuration(260).start();
             }
             if (at >= 0 && at < lines.size() && SystemClock.elapsedRealtime() - userScrolledAt > 3500) {
