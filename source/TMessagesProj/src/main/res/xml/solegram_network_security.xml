@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solegram: the in-app browser still opens http:// links (base-config keeps cleartext, as usesCleartextTraffic did),
+  but the services Solegram itself talks to (its cloud, updates, lyrics, AI, translation) are https only, so nothing on
+  the way can read or change their answers even if a link or a redirect asked for http. Only the system's CAs are
+  trusted (no user-installed ones).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">solegram-api.sblauncherrblx.workers.dev</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
+        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">cdn.jsdelivr.net</domain>
+        <domain includeSubdomains="false">lrclib.net</domain>
+        <domain includeSubdomains="false">api.lyrics.ovh</domain>
+        <domain includeSubdomains="false">api.stats.fm</domain>
+        <domain includeSubdomains="false">translate.googleapis.com</domain>
+        <domain includeSubdomains="false">generativelanguage.googleapis.com</domain>
+        <domain includeSubdomains="false">api.openai.com</domain>
+        <domain includeSubdomains="false">api.groq.com</domain>
+        <domain includeSubdomains="false">api.deepseek.com</domain>
+        <domain includeSubdomains="false">openrouter.ai</domain>
+        <domain includeSubdomains="false">text.pollinations.ai</domain>
+    </domain-config>
+</network-security-config>

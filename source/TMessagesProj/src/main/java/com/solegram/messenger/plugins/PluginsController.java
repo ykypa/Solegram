@@ -155,12 +155,36 @@ public class PluginsController {
         return statePrefs().getBoolean("enabled_" + pluginId, true);
     }
 
+    /**
+     * A plugin's settings are its own: a call made while another plugin's code runs (by its Python frames) is refused.
+     * The Python SDK checks the same (plugin_settings), this holds for a plugin that reached the class another way.
+     */
+    private static boolean otherPluginsSettings(String pluginId, String what) {
+        final String plugin;
+        try {
+            plugin = PluginRuntimeGuard.callingPlugin();
+        } catch (Throwable e) {
+            return false;
+        }
+        if (plugin == null || plugin.equals(pluginId)) {
+            return false;
+        }
+        PluginRuntimeGuard.onBlockedHook("PluginsController." + what + " of another plugin");
+        return true;
+    }
+
     /** Raw JSON-encoded setting value, or null. Used by the Python SDK (plugin_settings). */
     public static String getSettingJson(String pluginId, String key) {
+        if (otherPluginsSettings(pluginId, "getSettingJson")) {
+            return null;
+        }
         return settingsPrefs(pluginId).getString(key, null);
     }
 
     public static void setSettingJson(String pluginId, String key, String json) {
+        if (otherPluginsSettings(pluginId, "setSettingJson")) {
+            return;
+        }
         SharedPreferences.Editor e = settingsPrefs(pluginId).edit();
         if (json == null) {
             e.remove(key);
@@ -172,6 +196,9 @@ public class PluginsController {
 
     /** All settings of a plugin as a JSON object {key: json-value-string}. */
     public static String getAllSettingsJson(String pluginId) {
+        if (otherPluginsSettings(pluginId, "getAllSettingsJson")) {
+            return "{}";
+        }
         try {
             JSONObject obj = new JSONObject();
             for (Map.Entry<String, ?> entry : settingsPrefs(pluginId).getAll().entrySet()) {
@@ -185,6 +212,9 @@ public class PluginsController {
     }
 
     public static void clearSettings(String pluginId) {
+        if (otherPluginsSettings(pluginId, "clearSettings")) {
+            return;
+        }
         settingsPrefs(pluginId).edit().clear().apply();
     }
 
@@ -376,7 +406,13 @@ public class PluginsController {
         }
         for (File f : files) {
             String name = f.getName();
-            if (!f.isFile() || !(name.endsWith(".py") || name.endsWith(".plugin"))) {
+            if (name.startsWith(".incoming-") && f.isFile()) {
+                // a copy of an archive whose install was cut off (the app was killed): never installed
+                f.delete();
+                continue;
+            }
+            // installed Elyx archives are <id>.elyx; dot-files are temporary copies of an install in progress
+            if (!f.isFile() || name.startsWith(".") || !(name.endsWith(".py") || name.endsWith(".plugin") || name.endsWith(ElyxArchive.INSTALLED_EXT))) {
                 continue;
             }
             try {
@@ -399,6 +435,15 @@ public class PluginsController {
     }
 
     private PluginMeta readMetadata(File f) throws Exception {
+        // by content, not by name: a .plugin (or any name) that is really a zip with a refmap is an Elyx archive
+        if (ElyxArchive.isElyxArchive(f)) {
+            try {
+                // the names only: the security scan and the unpacking read (and check) every byte
+                return ElyxArchive.readMeta(f).toMeta(f);
+            } catch (ElyxArchive.ElyxException e) {
+                throw new Exception(elyxError(e), e);
+            }
+        }
         PluginMeta meta = PluginMetaParser.parse(f);
         if ((meta == null || meta.id == null) && engine != null) {
             meta = engine.readMetadata(f);
@@ -438,10 +483,26 @@ public class PluginsController {
                     return;
                 }
             }
+            if (meta.elyx && meta.sha256 == null) {
+                // no report could be made of the archive: nothing to compare the unpacked files with, so nothing runs
+                throw new SecurityException(LocaleController.getString(R.string.SG_ElyxChanged));
+            }
+            if (meta.elyx) {
+                // unpacked (again validated) from exactly the archive whose report was accepted: its SHA-256 is checked
+                try {
+                    meta.elyxRoot = ElyxArchive.extract(meta.file, getPluginsDir(), meta.id, meta.sha256);
+                } catch (ElyxArchive.ElyxException e) {
+                    throw new Exception(elyxError(e), e);
+                }
+            }
             // what the plugin may do while it runs: what its accepted report shows (PluginRuntimeGuard)
             PluginRuntimeGuard.register(meta);
             meta.handle = engine.load(meta);
             meta.loaded = true;
+            if (meta.elyx) {
+                // the new version runs: unpacked copies of older ones are not needed any more
+                ElyxArchive.cleanupOld(getPluginsDir(), meta.id, meta.elyxRoot);
+            }
         } catch (Throwable e) {
             FileLog.e(e);
             meta.error = describeError(e);
@@ -723,6 +784,7 @@ public class PluginsController {
         pluginsQueue.postRunnable(() -> {
             String error = null;
             PluginMeta meta = null;
+            File incoming = null;
             try {
                 PluginMeta parsed = readMetadata(source);
                 if (parsed == null || !parsed.isIdValid()) {
@@ -736,6 +798,16 @@ public class PluginsController {
                 if (SolegramConfig.pluginsBlockDangerous && report.verdict == PluginSecurity.VERDICT_DANGER) {
                     throw new SecurityException(PluginGuard.ERROR_DANGEROUS);
                 }
+                File target = new File(getPluginsDir(), parsed.elyx ? ElyxArchive.installedName(parsed.id) : parsed.id + ".py");
+                if (parsed.elyx) {
+                    // copied next to its place first and checked to be the very bytes that were scanned: an archive is
+                    // installed as it was reviewed or not at all (the old version stays until then)
+                    incoming = new File(getPluginsDir(), ".incoming-" + System.nanoTime() + ElyxArchive.INSTALLED_EXT);
+                    copyFile(source, incoming);
+                    if (!report.sha256.equals(ElyxArchive.sha256(incoming))) {
+                        throw new SecurityException(LocaleController.getString(R.string.SG_ElyxChanged));
+                    }
+                }
                 PluginMeta existing = plugins.get(parsed.id);
                 if (existing != null) {
                     unloadInternal(existing);
@@ -743,9 +815,28 @@ public class PluginsController {
                         existing.file.delete();
                     }
                 }
-                File target = new File(getPluginsDir(), parsed.id + ".py");
-                copyFile(source, target);
-                meta = readMetadata(target);
+                // the same id in another format (a .py replaced by an archive or back): one plugin per id
+                for (String ext : new String[]{".py", ".plugin", ElyxArchive.INSTALLED_EXT}) {
+                    File other = new File(getPluginsDir(), parsed.id + ext);
+                    if (!other.equals(target) && other.exists()) {
+                        other.delete();
+                    }
+                }
+                ElyxArchive.deleteAll(getPluginsDir(), parsed.id);
+                if (incoming != null) {
+                    if (!incoming.renameTo(target)) {
+                        target.delete();
+                        if (!incoming.renameTo(target)) {
+                            throw new IllegalStateException("rename failed");
+                        }
+                    }
+                    incoming = null;
+                } else {
+                    copyFile(source, target);
+                }
+                // an archive was read whole already (and its bytes are the target's, checked above)
+                meta = parsed.elyx ? parsed : readMetadata(target);
+                meta.file = target;
                 meta.enabled = true;
                 meta.report = report;
                 meta.sha256 = report.sha256;
@@ -761,12 +852,40 @@ public class PluginsController {
             } catch (Throwable e) {
                 FileLog.e(e);
                 error = describeError(e);
+            } finally {
+                if (incoming != null) {
+                    incoming.delete();
+                }
             }
             final PluginMeta m = meta;
             final String err = error;
             postChanged(m != null ? m.id : null);
             AndroidUtilities.runOnUIThread(() -> callback.onResult(m, err));
         });
+    }
+
+    /** The user-facing wording of an archive problem (the technical detail stays at the end). */
+    static String elyxError(ElyxArchive.ElyxException e) {
+        switch (e.code) {
+            case ElyxArchive.ERROR_ENCRYPTED:
+                return LocaleController.getString(R.string.SG_ElyxEncrypted);
+            case ElyxArchive.ERROR_NATIVE:
+                return LocaleController.formatString(R.string.SG_ElyxNativeCode, e.detail);
+            case ElyxArchive.ERROR_METAINFO_PY:
+                return LocaleController.getString(R.string.SG_ElyxMetainfoPy);
+            case ElyxArchive.ERROR_TOO_BIG:
+                return LocaleController.formatString(R.string.SG_ElyxTooBig, e.detail);
+            case ElyxArchive.ERROR_CHANGED:
+                return LocaleController.getString(R.string.SG_ElyxChanged);
+            case ElyxArchive.ERROR_SOURCE:
+                return LocaleController.formatString(R.string.SG_ElyxSourceEncoding, e.detail);
+            case ElyxArchive.ERROR_PYC:
+                return LocaleController.formatString(R.string.SG_ElyxPycNoSource, e.detail);
+            case ElyxArchive.ERROR_NAME_ENCODING:
+                return LocaleController.getString(R.string.SG_ElyxNameEncoding);
+            default:
+                return LocaleController.formatString(R.string.SG_ElyxInvalid, e.detail);
+        }
     }
 
     public void delete(String id, Runnable done) {
@@ -782,6 +901,8 @@ public class PluginsController {
             if (meta.file != null) {
                 meta.file.delete();
             }
+            // an Elyx archive's unpacked files (and leftovers of one, whatever the plugin's format now)
+            ElyxArchive.deleteAll(getPluginsDir(), id);
             plugins.remove(id);
             clearSettings(id);
             if (engine != null && !engineFailed) {
@@ -805,8 +926,14 @@ public class PluginsController {
             return false;
         }
         String lower = fileName.toLowerCase(java.util.Locale.ROOT).trim();
-        // a .plugin file (exteraGram / AyuGram), also named «name.plugin.py»; a plain .py only after its text is checked
-        return lower.endsWith(".plugin") || lower.endsWith(".plugin.py");
+        // a .plugin file (exteraGram / AyuGram), also named «name.plugin.py»; a plain .py only after its text is checked;
+        // structured Elyx archives (.elyx / .eaf, also zipped once more as .elyx.zip / .eaf.zip)
+        return lower.endsWith(".plugin") || lower.endsWith(".plugin.py") || ElyxArchive.isElyxName(lower);
+    }
+
+    /** A zip with a refmap at its root (by content, whatever the name): installed as a structured Elyx plugin. */
+    public static boolean isElyxArchive(File file) {
+        return ElyxArchive.isElyxArchive(file);
     }
 
     /** A Python source that may be a plugin ({@link #looksLikePlugin} decides). */
@@ -947,6 +1074,10 @@ public class PluginsController {
         if (file == null || !isZip(file)) {
             return file;
         }
+        if (ElyxArchive.isElyxArchive(file)) {
+            // a structured plugin is the archive itself: it is installed (and scanned) whole, never reduced to one file
+            return file;
+        }
         final byte[] bytes = pluginInZip(file);
         if (bytes == null) {
             throw new Exception(LocaleController.getString(R.string.SG_PluginZipNoPlugin));
@@ -982,6 +1113,9 @@ public class PluginsController {
     }
 
     private static String describeError(Throwable e) {
+        if (e instanceof ElyxArchive.ElyxException) {
+            return elyxError((ElyxArchive.ElyxException) e);
+        }
         String msg = e.getMessage();
         if (TextUtils.isEmpty(msg)) {
             msg = e.getClass().getSimpleName();

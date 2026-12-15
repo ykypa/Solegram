@@ -883,6 +883,10 @@ public class PluginSecuritySheet extends BottomSheet {
                 return getString(R.string.SG_SecR_ui_menu);
             case "ui_links":
                 return getString(R.string.SG_SecR_ui_links);
+            case "pkg_dex":
+                return getString(R.string.SG_SecR_pkg_dex);
+            case "pkg_wheels":
+                return getString(R.string.SG_SecR_pkg_wheels);
             default:
                 return rule;
         }

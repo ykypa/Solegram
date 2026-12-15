@@ -68,6 +68,16 @@ public class AvatarDrawable extends Drawable {
     public int solegramShape;
     /** Solegram: the avatar shape its ImageReceiver asks for (a receiver hands it a radius, which otherwise means "no shape"). */
     public int solegramForcedForm = -1;
+    /** Solegram: the receiver drawing this placeholder (its shape is asked at draw time, so a newly chosen shape shows at once). */
+    private java.lang.ref.WeakReference<org.telegram.messenger.ImageReceiver> solegramFormOwner;
+
+    public void solegramSetFormOwner(org.telegram.messenger.ImageReceiver owner) {
+        if (owner == null) {
+            solegramFormOwner = null;
+        } else if (solegramFormOwner == null || solegramFormOwner.get() != owner) {
+            solegramFormOwner = new java.lang.ref.WeakReference<>(owner);
+        }
+    }
     /** Solegram: the user this placeholder is for (0: a chat, or not known) — their own avatar shape wins. */
     public long solegramUserId;
 
@@ -668,7 +678,9 @@ public class AvatarDrawable extends Drawable {
             }
             // Solegram: avatar corners apply to letter placeholders too.
             final int solegramPercent = com.solegram.messenger.SolegramUi.avatarPercent(solegramShape);
-            final int solegramForm = solegramForcedForm >= 0 ? solegramForcedForm
+            final org.telegram.messenger.ImageReceiver solegramOwner = solegramFormOwner != null ? solegramFormOwner.get() : null;
+            final int solegramForced = solegramOwner != null ? solegramOwner.solegramAvatarForm() : solegramForcedForm;
+            final int solegramForm = solegramForced >= 0 ? solegramForced
                 : roundRadius > 0 ? -1 : com.solegram.messenger.SolegramAvatarShape.forPeer(solegramShape, solegramUserId);
             if (solegramForm >= 0) {
                 // Solegram: the chosen avatar shape

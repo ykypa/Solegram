@@ -39,8 +39,8 @@ import java.util.Iterator;
  */
 public final class SolegramNameEffect {
 
-    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6;
-    public static final int KIND_COUNT = 7;
+    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, FLAME = 7, ERROR = 8;
+    public static final int KIND_COUNT = 9;
 
     /** Glow modes. */
     public static final int GLOW_STEADY = 0, GLOW_PULSE = 1, GLOW_RAINBOW = 2, GLOW_FLICKER = 3;
@@ -79,11 +79,33 @@ public final class SolegramNameEffect {
         return v & 0xF;
     }
 
+    // read on every own name draw: kept in memory (-1 = not read yet)
+    private static volatile int ownCached = -1;
+
     public static int own() {
-        return SolegramConfig.prefs().getInt(KEY_OWN, 0);
+        int v = ownCached;
+        if (v < 0) {
+            v = SolegramConfig.prefs().getInt(KEY_OWN, 0);
+            ownCached = v;
+        }
+        return v;
+    }
+
+    /** The settings were reloaded (an import, a reset): the own effect is read again. */
+    static void forgetOwn() {
+        ownCached = -1;
+    }
+
+    /** Loads the effects others use off the UI thread before the first list asks for them. */
+    public static void warm() {
+        own();
+        synchronized (SolegramNameEffect.class) {
+            known();
+        }
     }
 
     public static void setOwn(int v) {
+        ownCached = v;
         SolegramConfig.prefs().edit().putInt(KEY_OWN, v).apply();
         SolegramNameEmojiShare.scheduleSync();
     }
@@ -96,6 +118,8 @@ public final class SolegramNameEffect {
             case GRADIENT: return R.string.SG_NameEffectGradient;
             case WAVE: return R.string.SG_NameEffectWave;
             case SLASH: return R.string.SG_NameEffectSlash;
+            case FLAME: return R.string.SG_NameEffectFlame;
+            case ERROR: return R.string.SG_NameEffectError;
             default: return R.string.SG_NameEffectNone;
         }
     }
@@ -113,7 +137,7 @@ public final class SolegramNameEffect {
 
     /** Whether the kind (in this mode) uses the chosen colour. */
     public static boolean usesColor(int kind, int mode) {
-        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH;
+        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH || kind == FLAME;
     }
     // endregion
 
@@ -248,6 +272,7 @@ public final class SolegramNameEffect {
     public static final class Renderer {
         private final int kind, mode, color, colorIndex;
         private final Matrix matrix = new Matrix();
+        private final float[] hsvTmp = new float[3];
         private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient gradient;
         private float gradientWidth;
@@ -288,7 +313,7 @@ public final class SolegramNameEffect {
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
         public int overflow() {
-            return kind == GLOW ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
+            return kind == GLOW || kind == FLAME ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH || kind == ERROR ? AndroidUtilities.dp(8) : 0;
         }
 
         /**
@@ -405,7 +430,10 @@ public final class SolegramNameEffect {
                     if (mode == GLOW_PULSE) {
                         radius = base * (0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(now / 520.0)));
                     } else if (mode == GLOW_RAINBOW) {
-                        c = Color.HSVToColor(new float[]{(now / 14f) % 360f, 0.75f, 1f});
+                        hsvTmp[0] = (now / 14f) % 360f;
+                        hsvTmp[1] = 0.75f;
+                        hsvTmp[2] = 1f;
+                        c = Color.HSVToColor(hsvTmp);
                     } else if (mode == GLOW_FLICKER) {
                         // a neon sign: mostly on, now and then a short dip
                         final long t = now % 2600;
@@ -505,16 +533,19 @@ public final class SolegramNameEffect {
                     }
                     // a soft band of light in the colour crosses the name, then rests
                     final float band = Math.max(AndroidUtilities.dp(40), width * 0.35f);
-                    if (gradient == null || gradientWidth != band || gradientColor != fx) {
-                        gradientWidth = band;
+                    // made once per colour over a width of 1 and stretched by the matrix: names of other widths in the
+                    // same list (the renderer is shared) no longer make a new gradient per row and frame
+                    if (gradient == null || gradientWidth != -1 || gradientColor != fx) {
+                        gradientWidth = -1;
                         gradientColor = fx;
-                        gradient = new LinearGradient(0, 0, band, 0,
+                        gradient = new LinearGradient(0, 0, 1, 0,
                             new int[]{0x00FFFFFF & fx, fx, 0x00FFFFFF & fx}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
                     }
                     final long cycle = 2400;
                     final float t = animate ? (now % cycle) / (float) cycle : 0.5f;
                     final float x = lineLeft - band + (width + band * 2) * Math.min(1f, t / 0.6f);
-                    matrix.setTranslate(x, 0);
+                    matrix.setScale(band, 1f);
+                    matrix.postTranslate(x, 0);
                     gradient.setLocalMatrix(matrix);
                     final Shader was = paint.getShader();
                     final int wasColor = paint.getColor();
@@ -535,8 +566,8 @@ public final class SolegramNameEffect {
                         return;
                     }
                     final int second2 = mode == GRADIENT_RAINBOW ? 0 : secondColor(color, paint.getColor());
-                    if (gradient == null || gradientWidth != width || gradientColor != second2) {
-                        gradientWidth = width;
+                    if (gradient == null || gradientWidth != -2 || gradientColor != second2) {
+                        gradientWidth = -2;
                         gradientColor = second2;
                         final int[] colors;
                         if (mode == GRADIENT_RAINBOW) {
@@ -544,10 +575,11 @@ public final class SolegramNameEffect {
                         } else {
                             colors = new int[]{color, second2, color};
                         }
-                        gradient = new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.MIRROR);
+                        gradient = new LinearGradient(0, 0, 1, 0, colors, null, Shader.TileMode.MIRROR);
                     }
                     final float shift = animate ? (now % 3000) / 3000f * width * 2 : 0;
-                    matrix.setTranslate(shift, 0);
+                    matrix.setScale(width, 1f);
+                    matrix.postTranslate(shift, 0);
                     gradient.setLocalMatrix(matrix);
                     final Shader was = paint.getShader();
                     paint.setShader(gradient);
@@ -564,6 +596,14 @@ public final class SolegramNameEffect {
                 }
                 case SLASH: {
                     drawSlash(view, canvas, layout, animate, now, width, fx);
+                    return;
+                }
+                case FLAME: {
+                    drawFlame(view, canvas, layout, paint, animate, now, fx);
+                    return;
+                }
+                case ERROR: {
+                    drawError(view, canvas, layout, paint, animate, now);
                     return;
                 }
                 default:
@@ -677,9 +717,7 @@ public final class SolegramNameEffect {
         }
 
         private static final long SLASH_STREAK = 150, SLASH_SPLIT = 380, SLASH_HOLD = 300, SLASH_JOIN = 560, SLASH_CYCLE = 5200;
-        private static final float SLASH_SLOPE_MAX = 0.2f;
 
-        private final Path cutTop = new Path(), cutBottom = new Path();
         private final Paint streakPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private LinearGradient streakGradient;
         private int streakColor;
@@ -700,10 +738,47 @@ public final class SolegramNameEffect {
             return 1f + c3 * y * y * y + c1 * y * y;
         }
 
+        /** Each letter's middle (between its top and the baseline, descenders left out), per layout; then the blade's height. */
+        private static final java.util.WeakHashMap<Layout, float[]> middlesOf = new java.util.WeakHashMap<>();
+        private final android.graphics.Rect inkTmp = new android.graphics.Rect();
+
+        private float[] middles(Layout layout) {
+            float[] m = middlesOf.get(layout);
+            if (m != null && m.length == pieceCount + 1) {
+                return m;
+            }
+            m = new float[pieceCount + 1];
+            final TextPaint p = layout.getPaint();
+            final float base = layout.getLineBaseline(0), size = p.getTextSize();
+            final CharSequence text = layout.getText();
+            final float[] sorted = new float[pieceCount];
+            for (int i = 0; i < pieceCount; i++) {
+                float mid = base - size * 0.33f;
+                try {
+                    final int a = pieceStart[i], b = Math.min(pieceStart[i + 1], text.length());
+                    if (b > a) {
+                        p.getTextBounds(text.toString(), a, b, inkTmp); // (the CharSequence overload is API 29+)
+                        if (inkTmp.height() > 0) {
+                            mid = base + (inkTmp.top + Math.min(inkTmp.bottom, 0)) / 2f;
+                        }
+                    }
+                } catch (Throwable ignore) {
+                }
+                // an emoji or a space measures oddly: kept inside the letters' band
+                mid = Math.max(base - size * 0.6f, Math.min(base - size * 0.15f, mid));
+                m[i] = mid;
+                sorted[i] = mid;
+            }
+            java.util.Arrays.sort(sorted);
+            m[pieceCount] = sorted[pieceCount / 2];
+            middlesOf.put(layout, m);
+            return m;
+        }
+
         /**
-         * Every few seconds an invisible blade cuts through the name along a slight diagonal (a thin streak of light in
-         * the colour shows its path), the upper halves slide along the cut and the letters loosen, then they snap back
-         * together one after another.
+         * Every few seconds an invisible blade cuts the name straight across, each letter exactly through its middle (a
+         * thin streak of light in the colour shows the blade's path), the upper halves slide along the cut and the
+         * letters loosen, then they snap back together one after another.
          */
         private void drawSlash(View view, Canvas canvas, Layout layout, boolean animate, long now, float width, int fx) {
             if (width <= 0 || !pieces(layout)) {
@@ -722,31 +797,8 @@ public final class SolegramNameEffect {
                 return;
             }
             final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
-            final float cx = (left + right) / 2f;
-            final float cy = (layout.getLineTop(0) + layout.getLineBaseline(0)) / 2f + AndroidUtilities.dp(1);
-            // the cut stays inside the letters' band across the whole name (a long name gets a flatter blade)
-            final float lineH = layout.getLineBottom(0) - layout.getLineTop(0);
-            final float slope = -Math.min(SLASH_SLOPE_MAX, 0.3f * lineH / Math.max(1f, (right - left) / 2f));
-            final float far = AndroidUtilities.dp(40);
-            final float x0 = left - far, x1 = right + far;
-            final float y0 = cy + slope * (x0 - cx), y1 = cy + slope * (x1 - cx);
-            cutTop.rewind();
-            cutTop.moveTo(x0, -far * 2);
-            cutTop.lineTo(x1, -far * 2);
-            cutTop.lineTo(x1, y1);
-            cutTop.lineTo(x0, y0);
-            cutTop.close();
-            cutBottom.rewind();
-            cutBottom.moveTo(x0, y0);
-            cutBottom.lineTo(x1, y1);
-            cutBottom.lineTo(x1, layout.getHeight() + far * 2);
-            cutBottom.lineTo(x0, layout.getHeight() + far * 2);
-            cutBottom.close();
-
-            // the blade's direction and its upward normal
-            final float norm = (float) Math.sqrt(1 + slope * slope);
-            final float ux = 1f / norm, uy = slope / norm;
-            final float nx = slope / norm, ny = -1f / norm;
+            final float[] mids = middles(layout);
+            final float bladeY = mids[n];
 
             if (t < SLASH_STREAK) {
                 layout.draw(canvas);
@@ -764,16 +816,17 @@ public final class SolegramNameEffect {
                     }
                     sliceOf(layout, i);
                     final float lx = (slice.left + slice.right) / 2f;
+                    final float mid = mids[i];
                     final float along = AndroidUtilities.dp(4f + 2f * jitter(i, 1));
                     final float apart = AndroidUtilities.dp(1.8f + 1.2f * Math.abs(jitter(i, 2)));
-                    final float turn = 7f * jitter(i, 3);
+                    final float turn = 5f * jitter(i, 3);
                     // the upper half slides along the blade and lifts off, the lower one drops back a little
-                    drawHalf(canvas, layout, cutTop, sep * (ux * along + nx * apart), sep * (uy * along + ny * apart), sep * turn, lx, cy);
-                    drawHalf(canvas, layout, cutBottom, -sep * (ux * along * 0.35f + nx * apart * 0.6f), -sep * (uy * along * 0.35f + ny * apart * 0.6f), -sep * turn * 0.5f, lx, cy);
+                    drawHalf(canvas, layout, true, mid, sep * along, -sep * apart, sep * turn, lx);
+                    drawHalf(canvas, layout, false, mid, -sep * along * 0.35f, sep * apart * 0.6f, -sep * turn * 0.5f, lx);
                 }
             }
 
-            // the streak: a thin light runs along the cut, then fades
+            // the streak: a thin light runs straight along the cut, then fades
             final float streakEnd = SLASH_STREAK + SLASH_SPLIT * 0.6f;
             if (t < streakEnd) {
                 final float head = Math.min(1f, t / (float) SLASH_STREAK);
@@ -794,7 +847,7 @@ public final class SolegramNameEffect {
                     streakPaint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, fade))));
                     streakPaint.setStrokeWidth(AndroidUtilities.dp(1.6f));
                     streakPaint.setStrokeCap(Paint.Cap.ROUND);
-                    canvas.drawLine(tx, cy + slope * (tx - cx), hx, cy + slope * (hx - cx), streakPaint);
+                    canvas.drawLine(tx, bladeY, hx, bladeY, streakPaint);
                     streakPaint.setShader(null);
                 }
             }
@@ -803,17 +856,271 @@ public final class SolegramNameEffect {
             }
         }
 
-        private void drawHalf(Canvas canvas, Layout layout, Path half, float dx, float dy, float degrees, float px, float py) {
+        private void drawHalf(Canvas canvas, Layout layout, boolean upper, float cutY, float dx, float dy, float degrees, float px) {
             canvas.save();
             canvas.translate(dx, dy);
             if (degrees != 0f) {
-                canvas.rotate(degrees, px, py);
+                canvas.rotate(degrees, px, cutY);
             }
-            canvas.clipRect(slice);
-            canvas.clipPath(half);
+            if (upper) {
+                canvas.clipRect(slice.left, slice.top, slice.right, cutY);
+            } else {
+                canvas.clipRect(slice.left, cutY, slice.right, slice.bottom);
+            }
             layout.draw(canvas);
             canvas.restore();
         }
+
+        // region Flame: the letters burn in the colour
+
+        private final Paint flamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Path tongue;
+        private LinearGradient flameText;
+        private int flameTextColor;
+        private final Matrix flameMatrix = new Matrix();
+
+        private static int mix(int a, int b, float t) {
+            final float u = 1f - t;
+            return 0xFF000000
+                | (int) (Color.red(a) * u + Color.red(b) * t) << 16
+                | (int) (Color.green(a) * u + Color.green(b) * t) << 8
+                | (int) (Color.blue(a) * u + Color.blue(b) * t);
+        }
+
+        private float tongueW, tongueH;
+
+        /**
+         * A flame's tongue {@code w} × {@code h} pixels: the tip at (0, -h), the round bottom round y = 0.3h. Made in
+         * pixels for the text size (before Android 9 a tiny path drawn under a big canvas scale came out blurred).
+         */
+        private Path tongue(float w, float h) {
+            if (tongue == null || tongueW != w || tongueH != h) {
+                final Path p = new Path();
+                p.moveTo(0f, -h);
+                p.cubicTo(0.18f * w, -0.55f * h, 0.5f * w, -0.25f * h, 0.5f * w, 0.18f * h);
+                p.cubicTo(0.5f * w, 0.62f * h, -0.5f * w, 0.62f * h, -0.5f * w, 0.18f * h);
+                p.cubicTo(-0.5f * w, -0.25f * h, -0.18f * w, -0.55f * h, 0f, -h);
+                p.close();
+                tongue = p;
+                tongueW = w;
+                tongueH = h;
+            }
+            return tongue;
+        }
+
+        /**
+         * The name burns: tongues of fire in the colour lick up from the letters (each rises, sways, shrinks and fades,
+         * hot at its root), the letters glow from below with a flickering halo.
+         */
+        private void drawFlame(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now, int fx) {
+            if (layout.getLineCount() < 1) {
+                layout.draw(canvas);
+                return;
+            }
+            final long t = animate ? now : 420;
+            final float size = paint.getTextSize();
+            final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
+            final float base = layout.getLineBaseline(0);
+            final float capTop = base - size * 0.7f;
+            final int hot = mix(fx, 0xFFFFFFFF, 0.55f);
+            final int deep = mix(fx, 0xFF000000, 0.25f);
+            final float w = right - left;
+
+            // the tongues, behind the letters
+            if (w > 0) {
+                final float baseH = size * 0.5f, baseW = baseH * 0.58f;
+                final Path path = tongue(baseW, baseH);
+                // (at most 16 spots: a list with several burning names stays light)
+                final float spacing = Math.max(size * 0.42f, w / 16f);
+                final int spots = Math.max(2, Math.min(16, (int) (w / spacing)));
+                final float step = w / spots;
+                for (int i = 0; i < spots; i++) {
+                    for (int k = 0; k < 2; k++) {
+                        final int id = i * 2 + k;
+                        final long period = 780 + (long) (220 * jitter(id, 11));
+                        final long offset = (long) ((jitter(id, 12) * 0.5f + 0.5f) * period);
+                        final float p = ((t + offset) % period) / (float) period;
+                        final float cx = left + step * (i + 0.5f) + step * 0.4f * jitter(id, 13)
+                            + AndroidUtilities.dp(1.2f) * (float) Math.sin(t / 170.0 + id);
+                        final float rise = size * (0.45f + 0.15f * jitter(id, 14)) * p;
+                        final float cy = capTop + size * 0.3f - rise;
+                        final float h = size * (0.42f + 0.08f * jitter(id, 15)) * (1f - 0.55f * p);
+                        final float tw = h * 0.58f;
+                        final float alpha = (float) Math.sin(Math.PI * Math.min(1f, p * 1.15f));
+                        if (alpha <= 0.02f || h <= 0) {
+                            continue;
+                        }
+                        // hot at the root, the colour as it rises, darker at its end
+                        final int c = p < 0.35f ? mix(hot, fx, p / 0.35f) : mix(fx, deep, (p - 0.35f) / 0.65f);
+                        flamePaint.setColor(c);
+                        flamePaint.setAlpha((int) (255 * 0.85f * alpha));
+                        canvas.save();
+                        canvas.translate(cx, cy);
+                        canvas.rotate(10f * (float) Math.sin(t / 230.0 + id * 1.7));
+                        canvas.scale(tw / baseW, h / baseH);
+                        canvas.drawPath(path, flamePaint);
+                        canvas.restore();
+                    }
+                }
+            }
+
+            // the letters: the colour, hot at their foot, with a flickering halo
+            if (flameText == null || flameTextColor != fx) {
+                flameTextColor = fx;
+                flameText = new LinearGradient(0, 0, 0, 1, new int[]{fx, fx, hot}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+            }
+            flameMatrix.setScale(1f, Math.max(1f, base - capTop));
+            flameMatrix.postTranslate(0, capTop);
+            flameText.setLocalMatrix(flameMatrix);
+            final double flicker = 0.5 * Math.sin(t / 61.0) + 0.3 * Math.sin(t / 37.0 + 1.3) + 0.2 * Math.sin(t / 97.0 + 2.1);
+            final float radius = AndroidUtilities.dp(5.5f) * (0.82f + 0.18f * (float) flicker);
+            final Shader was = paint.getShader();
+            paint.setShader(flameText);
+            paint.setShadowLayer(radius, 0, -AndroidUtilities.dp(0.8f), fx);
+            layout.draw(canvas);
+            paint.clearShadowLayer();
+            paint.setShader(was);
+            if (animate) {
+                later(view, preview.containsKey(view) ? 16 : MOVING_FRAME);
+            }
+        }
+        // endregion
+
+        // region Error: old-style error windows pile up on the name, then vanish
+
+        private static final long ERR_CYCLE = 6400, ERR_GAP = 190, ERR_HOLD = 1500, ERR_OUT = 70;
+        private final Paint errFill = new Paint();
+        private final Paint errAa = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF errRect = new android.graphics.RectF();
+        private LinearGradient errTitle;
+        private final Matrix errMatrix = new Matrix();
+
+        private void drawError(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now) {
+            layout.draw(canvas);
+            if (layout.getLineCount() < 1) {
+                return;
+            }
+            final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
+            final float width = right - left;
+            if (width <= 0) {
+                return;
+            }
+            final float lineTop = layout.getLineTop(0), lineBottom = layout.getLineBottom(0);
+            final float lineH = lineBottom - lineTop;
+            final float h = Math.max(AndroidUtilities.dp(10), Math.min(lineH * 0.92f, paint.getTextSize() * 1.05f));
+            final float w = h * 1.75f;
+            final int count = Math.max(2, Math.min(5, Math.round(width / (h * 1.5f))));
+            // still (no animations): the windows all on the name
+            final long cycleNo = animate ? now / ERR_CYCLE : 0;
+            final long t = animate ? now % ERR_CYCLE : (count - 1) * ERR_GAP + 1;
+            final long appearEnd = (count - 1) * ERR_GAP;
+            final long outAt = appearEnd + ERR_HOLD;
+            final long outEnd = outAt + count * ERR_OUT;
+            int shown;
+            if (t < appearEnd) {
+                shown = (int) (t / ERR_GAP) + 1;
+            } else if (t < outAt) {
+                shown = count;
+            } else if (t < outEnd) {
+                shown = count - (int) ((t - outAt) / ERR_OUT) - 1; // the last one goes first, the way they were closed
+            } else {
+                shown = 0;
+            }
+            final int salt = (int) (cycleNo % 997);
+            final float room = Math.max(0f, width - w);
+            final float midY = (lineTop + lineBottom) / 2f;
+            for (int k = 0; k < shown; k++) {
+                // a few spread over the name, each a little down-right of the last, like the old error spam
+                final float fx = left + room * (0.5f + 0.5f * jitter(salt * 7 + k, 21));
+                final float fy = midY - h / 2f + h * 0.28f * jitter(salt * 7 + k, 22);
+                drawErrorWindow(canvas, fx, fy, w, h);
+            }
+            if (animate) {
+                long next;
+                if (t < appearEnd) {
+                    next = ERR_GAP - t % ERR_GAP;
+                } else if (t < outAt) {
+                    next = outAt - t;
+                } else if (t < outEnd) {
+                    next = ERR_OUT - (t - outAt) % ERR_OUT;
+                } else {
+                    next = ERR_CYCLE - t;
+                }
+                later(view, Math.max(16, next));
+            }
+        }
+
+        /** One generic old desktop error window (grey bevelled box, blue title bar, red stop sign, two lines, a button). */
+        private void drawErrorWindow(Canvas canvas, float x, float y, float w, float h) {
+            final float u = h / 20f;
+            final float px = Math.max(1f, u * 0.75f);
+            // the box with its raised edge
+            errFill.setShader(null);
+            errFill.setColor(0xFFC0C0C0);
+            canvas.drawRect(x, y, x + w, y + h, errFill);
+            bevel(canvas, x, y, x + w, y + h, px, 0xFFFFFFFF, 0xFF404040, 0xFF808080);
+            // the title bar
+            final float tl = x + 1.6f * u, tt = y + 1.6f * u, tr = x + w - 1.6f * u, tb = tt + 4.6f * u;
+            if (errTitle == null) {
+                errTitle = new LinearGradient(0, 0, 1, 0, 0xFF000080, 0xFF1084D0, Shader.TileMode.CLAMP);
+            }
+            errMatrix.setScale(tr - tl, 1f);
+            errMatrix.postTranslate(tl, 0);
+            errTitle.setLocalMatrix(errMatrix);
+            errFill.setShader(errTitle);
+            canvas.drawRect(tl, tt, tr, tb, errFill);
+            errFill.setShader(null);
+            // its caption (a bar of white for the text) and the close box
+            errFill.setColor(0xFFFFFFFF);
+            canvas.drawRect(tl + 1.4f * u, tt + 1.7f * u, tl + Math.min(10f * u, (tr - tl) * 0.45f), tt + 2.9f * u, errFill);
+            final float cs = 3.4f * u, cr = tr - 0.6f * u, cl = cr - cs, ct = tt + 0.6f * u, cb = ct + cs;
+            errFill.setColor(0xFFC0C0C0);
+            canvas.drawRect(cl, ct, cr, cb, errFill);
+            bevel(canvas, cl, ct, cr, cb, Math.max(1f, px * 0.6f), 0xFFFFFFFF, 0xFF404040, 0xFF808080);
+            errAa.setStyle(Paint.Style.STROKE);
+            errAa.setStrokeWidth(Math.max(1f, u * 0.7f));
+            errAa.setColor(0xFF000000);
+            final float ci = cs * 0.3f;
+            canvas.drawLine(cl + ci, ct + ci, cr - ci, cb - ci, errAa);
+            canvas.drawLine(cr - ci, ct + ci, cl + ci, cb - ci, errAa);
+            // the red stop sign with its white cross
+            final float sx = x + 5.2f * u, sy = y + 11.4f * u, sr = 3f * u;
+            errAa.setStyle(Paint.Style.FILL);
+            errAa.setColor(0xFFE01010);
+            canvas.drawCircle(sx, sy, sr, errAa);
+            errAa.setStyle(Paint.Style.STROKE);
+            errAa.setStrokeWidth(Math.max(1f, u * 0.9f));
+            errAa.setColor(0xFFFFFFFF);
+            final float xi = sr * 0.45f;
+            canvas.drawLine(sx - xi, sy - xi, sx + xi, sy + xi, errAa);
+            canvas.drawLine(sx + xi, sy - xi, sx - xi, sy + xi, errAa);
+            errAa.setStyle(Paint.Style.FILL);
+            // two lines of message
+            errFill.setColor(0xFF202020);
+            final float lx = x + 10f * u, lr = x + w - 2.6f * u;
+            canvas.drawRect(lx, y + 9.4f * u, lr, y + 10.4f * u, errFill);
+            canvas.drawRect(lx, y + 12.2f * u, lx + (lr - lx) * 0.62f, y + 13.2f * u, errFill);
+            // the button
+            final float bw = 8f * u, bl = x + (w - bw) / 2f, bt = y + 15.2f * u, bb = y + 18.4f * u;
+            errFill.setColor(0xFFC0C0C0);
+            canvas.drawRect(bl, bt, bl + bw, bb, errFill);
+            bevel(canvas, bl, bt, bl + bw, bb, Math.max(1f, px * 0.6f), 0xFFFFFFFF, 0xFF404040, 0xFF808080);
+        }
+
+        /** A raised edge: light on the top and left, dark on the bottom and right (an outer dark and inner grey line). */
+        private void bevel(Canvas canvas, float l, float t, float r, float b, float px, int light, int dark, int shade) {
+            errFill.setShader(null);
+            errFill.setColor(light);
+            canvas.drawRect(l, t, r - px, t + px, errFill);
+            canvas.drawRect(l, t, l + px, b - px, errFill);
+            errFill.setColor(dark);
+            canvas.drawRect(l, b - px, r, b, errFill);
+            canvas.drawRect(r - px, t, r, b, errFill);
+            errFill.setColor(shade);
+            canvas.drawRect(l + px, b - 2 * px, r - px, b - px, errFill);
+            canvas.drawRect(r - 2 * px, t + px, r - px, b - px, errFill);
+        }
+        // endregion
         // endregion
     }
     // endregion

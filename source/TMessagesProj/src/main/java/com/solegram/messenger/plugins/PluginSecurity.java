@@ -36,7 +36,7 @@ import java.util.zip.Inflater;
 public final class PluginSecurity {
 
     /** Bump when the rules change: cached reports of an older analyzer are computed again. */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     public static final int VERDICT_SAFE = 0;
     public static final int VERDICT_WARNING = 1;
@@ -277,6 +277,9 @@ public final class PluginSecurity {
         rule("sys_apps", CAT_SYSTEM, MEDIUM);
         rule("sys_intents", CAT_SYSTEM, LOW);
         rule("combo_shell_network", CAT_SYSTEM, CRITICAL);
+        // structured (Elyx) archives: what they carry besides Python sources
+        rule("pkg_dex", CAT_SYSTEM, HIGH);
+        rule("pkg_wheels", CAT_CODE, LOW);
 
         rule("ui_overlay", CAT_UI, HIGH);
         rule("ui_settings", CAT_UI, MEDIUM);
@@ -557,20 +560,97 @@ public final class PluginSecurity {
     }
 
     public static Report analyze(byte[] data) {
-        String src = new String(data, StandardCharsets.UTF_8);
+        String src = sourceText(data);
         Report report = analyze(src);
         report.sha256 = sha256(data);
         report.size = data.length;
         return report;
     }
 
-    public static Report analyze(String src) {
-        if (src.startsWith("﻿")) {
+    /**
+     * The exact text the plugin runtime compiles from these bytes (solegram_runtime / the Elyx importer do the same):
+     * strict UTF-8 (anything else is refused, never replaced: a lenient decode would show the analysis other text
+     * than Python runs), one leading BOM dropped, and "\r\n" / a lone "\r" turned into "\n". Python's tokenizer ends a
+     * line at \n, \r and \r\n only (checked: \x0b, \x0c, \x1c-\x1e, \x85, U+2028/2029 do not end a comment), so after
+     * this the analysis and Python see the same lines. A PEP 263 coding cookie has no effect on a str that is compiled.
+     */
+    public static String sourceText(byte[] data) {
+        String src;
+        try {
+            src = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(data)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            throw new IllegalArgumentException("the plugin is not valid UTF-8 text");
+        }
+        return normalizeNewlines(src);
+    }
+
+    static String normalizeNewlines(String src) {
+        if (src.startsWith("\uFEFF")) {
             src = src.substring(1);
         }
+        return src.indexOf('\r') < 0 ? src : src.replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    public static Report analyze(String src) {
+        src = normalizeNewlines(src);
         Analyzer a = new Analyzer(src, 0);
         a.run();
         return a.report;
+    }
+
+    /**
+     * The report of a structured (Elyx) archive: every Python file of it and of its wheels is analyzed on its own and the
+     * findings are merged (union of capabilities, the evidence prefixed with the file it is in), then the combinations
+     * are judged once more over all of them, so network in one module and the session in another still combine.
+     * Requirements, bundled DEX code and wheels are findings of their own. {@code sha256} / {@code size} are the
+     * archive's: it is the identity the blocklist and the "reviewed" marks use.
+     */
+    public static Report analyzeArchive(Map<String, byte[]> sources, List<String> dexFiles, java.util.Collection<String> wheels,
+                                        List<String> requirements, String sha256, long size) {
+        Analyzer merged = new Analyzer("", 0);
+        merged.merged = true;
+        int lines = 0;
+        for (Map.Entry<String, byte[]> e : sources.entrySet()) {
+            // the same text the importer compiles (ElyxArchive refuses sources that are not strict UTF-8 already)
+            String src = sourceText(e.getValue());
+            Analyzer a = new Analyzer(src, 0);
+            a.scan();
+            // the file's own combinations, with their real lines (hidden exec, decoded blobs are per file)
+            a.combine();
+            merged.absorb(a, e.getKey());
+            lines += a.lines.length;
+        }
+        if (requirements != null && !requirements.isEmpty()) {
+            // the same judgement as a single-file plugin's __requirements__ (network packages count as network)
+            StringBuilder py = new StringBuilder("__requirements__ = [");
+            for (String r : requirements) {
+                py.append('"').append(r.replace("\\", "").replace("\"", "")).append("\", ");
+            }
+            py.append("]\n");
+            Analyzer a = new Analyzer(py.toString(), 0);
+            a.scan();
+            merged.absorb(a, "metainfo");
+        }
+        if (dexFiles != null) {
+            for (String dex : dexFiles) {
+                merged.add("pkg_dex", 0, dex);
+            }
+        }
+        if (wheels != null) {
+            for (String wheel : wheels) {
+                merged.add("pkg_wheels", 0, wheel.substring(wheel.lastIndexOf('/') + 1));
+            }
+        }
+        merged.combine();
+        merged.finish();
+        Report report = merged.report;
+        report.lines = lines;
+        report.sha256 = sha256;
+        report.size = size;
+        return report;
     }
     // endregion
 
@@ -922,6 +1002,13 @@ public final class PluginSecurity {
         }
 
         void run() {
+            scan();
+            combine();
+            finish();
+        }
+
+        /** The rules over this source, without the combinations and the verdict. */
+        void scan() {
             collectBindings();
             scanUsages();
             scanStrings();
@@ -929,8 +1016,39 @@ public final class PluginSecurity {
             if (chrCalls >= 12) {
                 add("code_chr", firstChrLine, chrCalls + " × chr()");
             }
-            combine();
-            finish();
+        }
+
+        /** Merged report of several files (analyzeArchive): it has no source of its own. */
+        boolean merged;
+        /** The evidence firstLine() last picked, so a combination found over several files shows a real line. */
+        Evidence picked;
+
+        /** Takes another file's findings in, its evidence marked with the file's path. */
+        void absorb(Analyzer other, String path) {
+            for (Finding f : other.findings.values()) {
+                Finding into = findings.get(f.rule);
+                if (into == null) {
+                    into = new Finding(f.rule, f.category, f.severity);
+                    findings.put(f.rule, into);
+                }
+                into.count += f.count;
+                for (Evidence e : f.evidence) {
+                    if (into.evidence.size() >= MAX_EVIDENCE) {
+                        break;
+                    }
+                    String snippet = path + ": " + e.snippet;
+                    if (snippet.length() > MAX_SNIPPET * 2) {
+                        snippet = snippet.substring(0, MAX_SNIPPET * 2 - 1) + "…";
+                    }
+                    into.evidence.add(new Evidence(e.line, snippet));
+                }
+                for (String d : f.details) {
+                    if (into.details.size() < MAX_DETAILS && !into.details.contains(d)) {
+                        into.details.add(d);
+                    }
+                }
+            }
+            hosts.addAll(other.hosts);
         }
 
         // region helpers
@@ -945,6 +1063,9 @@ public final class PluginSecurity {
         }
 
         String snippet(int line) {
+            if (merged) {
+                return picked != null && picked.line == line ? picked.snippet : "";
+            }
             if (line < 1 || line > lines.length) {
                 return "";
             }
@@ -958,6 +1079,10 @@ public final class PluginSecurity {
         void add(String rule, int line, String detail) {
             int[] def = RULES.get(rule);
             if (def == null) {
+                return;
+            }
+            if (merged && rule.startsWith("combo_") && findings.containsKey(rule)) {
+                // already found inside one of the files, with its real evidence
                 return;
             }
             Finding f = findings.get(rule);
@@ -989,7 +1114,11 @@ public final class PluginSecurity {
 
         int firstLine(String rule) {
             Finding f = findings.get(rule);
-            return f != null && !f.evidence.isEmpty() ? f.evidence.get(0).line : 0;
+            if (f == null || f.evidence.isEmpty()) {
+                return 0;
+            }
+            picked = f.evidence.get(0);
+            return picked.line;
         }
 
         /** Index of the token closing the bracket opened at {@code open}, or the last token. */

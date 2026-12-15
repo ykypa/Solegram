@@ -51044,8 +51044,10 @@ public class ChatActivity extends BaseFragment implements
             windowInsetsStateHolder.getAnimatedImeBottomInset() * windowInsetsStateHolder.getAnimatedKeyboardVisibility() - dp(29));
 
         if (contentView.backgroundView != null) {
-            clipBoundsTmp.set(0, topClip, contentView.getMeasuredWidth(), contentView.getMeasuredHeight() - bottomClip);
-            contentView.backgroundView.setClipBounds(clipBoundsTmp);
+            // Solegram: the wallpaper is drawn under the keyboard too. The window is opaque and never cleared, so a strip
+            // nobody paints kept an old frame (the input line from before the keyboard rose) — seen through a
+            // transparent keyboard.
+            contentView.backgroundView.setClipBounds(null);
         }
         if (chatListView != null) {
             clipBoundsTmp.set(0, topClip, contentView.getMeasuredWidth(), contentView.getMeasuredHeight() - bottomClip);

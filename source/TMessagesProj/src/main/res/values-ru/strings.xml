@@ -2672,7 +2672,6 @@
     <string name="SG_GlassPresetsInfo">Стиль задаёт ползунки ниже — их можно подправить под себя.</string>
     <string name="SG_GlassPresetOwn">Сейчас стоят ваши настройки: выберите стиль, чтобы вернуть готовый вид.</string>
     <string name="SG_UiScale">Размер интерфейса</string>
-    <string name="SG_UiScaleDefault">100% — как в системе</string>
     <string name="SG_UiScaleInfo">Меняет размер всего приложения: текста, кнопок, отступов и картинок. Применяется после перезапуска.</string>
     <string name="SG_AvatarShape">Форма аватарок</string>
     <string name="SG_AvatarShapeInfo">Аватарки во всём приложении — в выбранной форме. Первая — обычная: круг или скругление по ползунку.</string>
@@ -2695,7 +2694,7 @@
     <string name="SG_CloudErrorInfo">Не удалось отправить: %1$s</string>
     <string name="SG_CloudErrLogin">не удалось войти (%1$s)</string>
     <string name="SG_CloudErrNetwork">нет связи с сервером — попробуйте без VPN или через другую сеть</string>
-    <string name="SG_CloudBotInfo">Если обычный вход в облако не сработает, при нажатии приложение войдёт через бота @Solegram_bot. Это нормально: его чат скрыт и сразу удаляется, писать ему ничего не нужно.</string>
+    <string name="SG_CloudBotInfo">Если обычный вход в облако не сработает, при нажатии приложение войдёт через бота @Solegram_bot. Это нормально: его чат скрыт и сразу удаляется, писать ему ничего не нужно. Удерживайте строку «Облако Solegram», чтобы скопировать отчёт для поддержки.</string>
     <string name="SG_OwnAvatarShape">Форма моей аватарки</string>
     <string name="SG_OwnAvatarShapeInfo">Все пользователи Solegram увидят вашу аватарку в этой форме — даже если у себя в настройках они выбрали другую форму для всех аватарок.</string>
     <string name="SG_FontFlex">Roboto Flex (основной)</string>
@@ -2745,5 +2744,33 @@
     <string name="SG_UiSizeTabs">Нижняя панель</string>
     <string name="SG_UiSizeTabsInfo">Размер панели вкладок вместе с иконками и подписями. Применится после перезапуска.</string>
     <string name="SG_UiSizeReset">Сбросить размеры</string>
+    <string name="SG_CloudChecking">Проверяю связь с облаком…</string>
+    <string name="SG_CloudReportCopied">Отчёт об облаке скопирован — отправьте его разработчику</string>
+    <string name="SG_ElyxEncrypted">Зашифрованные архивы не поддерживаются</string>
+    <string name="SG_ElyxNativeCode">В плагине есть скомпилированный код, который нельзя проверить: %1$s</string>
+    <string name="SG_ElyxMetainfoPy">metainfo.py не поддерживается: опишите плагин в metainfo.yml или metainfo.json</string>
+    <string name="SG_ElyxTooBig">Архив плагина слишком большой: %1$s</string>
+    <string name="SG_ElyxInvalid">Архив плагина повреждён или небезопасен: %1$s</string>
+    <string name="SG_ElyxChanged">Архив плагина изменился на диске. Проверьте его ещё раз</string>
+    <string name="SG_SecR_pkg_dex">Содержит код DEX (Java)</string>
+    <string name="SG_SecR_pkg_wheels">Содержит библиотеки Python</string>
+    <string name="SG_ElyxSourceEncoding">Файл Python в плагине не в UTF-8 или объявляет другую кодировку: %1$s</string>
+    <string name="SG_ElyxPycNoSource">В плагине есть скомпилированный Python без исходного кода: %1$s</string>
+    <string name="SG_ElyxNameEncoding">В архиве имена файлов в неподдерживаемой кодировке. Упакуйте его заново с именами в UTF-8</string>
+    <string name="SG_NameEffectFlame">Пламя</string>
+    <string name="SG_NameEffectError">Ошибка</string>
+    <string name="SG_SignatureTitle">Подпись в профиле</string>
+    <string name="SG_SignatureDrawHint">Рисуйте пальцем. Цвет можно менять в любой момент.</string>
+    <string name="SG_SignaturePlaceHint">Двигайте одним пальцем, меняйте размер двумя.</string>
+    <string name="SG_SignatureBoard">Рисуйте здесь</string>
+    <string name="SG_SignatureColor">Цвет подписи</string>
+    <string name="SG_SignatureUndo">Отменить</string>
+    <string name="SG_SignatureClear">Очистить</string>
+    <string name="SG_SignatureRedraw">Назад к рисунку</string>
+    <string name="SG_SignatureNext">Далее</string>
+    <string name="SG_SignatureSave">Сохранить</string>
+    <string name="SG_SignatureDelete">Убрать подпись</string>
+    <string name="SG_SignatureTooBig">Рисунок слишком подробный. Попробуйте меньше штрихов.</string>
+    <string name="SG_SignatureInfo">Подпись видна в шапке вашего профиля всем, у кого Solegram. Она хранится как несколько сотен байт линий, а не картинка.</string>
     <!-- SOLEGRAM END -->
 </resources>

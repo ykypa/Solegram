@@ -21,6 +21,10 @@ public class PluginMeta {
     public String sdkVersion;
     public List<String> requirements = new ArrayList<>();
     public File file;
+    /** A structured «Elyx» archive (ElyxArchive) rather than a single source file. */
+    public boolean elyx;
+    /** Elyx: the folder the archive was unpacked to for this load (what the engine loads). */
+    public volatile File elyxRoot;
 
     // runtime state
     public volatile boolean enabled;
@@ -35,7 +39,17 @@ public class PluginMeta {
     public volatile int blocked;
 
     public boolean isIdValid() {
+        if (elyx) {
+            // the Elyx format's own rule (it also names the ElyxPlugins.<id> package, so no "-")
+            return id != null && ElyxArchive.ID.matcher(id).matches();
+        }
         return id != null && id.matches("[A-Za-z][A-Za-z0-9_-]{1,31}");
+    }
+
+    /** What the engine runs: the unpacked folder of an Elyx archive, else the plugin file. */
+    public File loadPath() {
+        final File root = elyxRoot;
+        return elyx && root != null ? root : file;
     }
 
     @Override

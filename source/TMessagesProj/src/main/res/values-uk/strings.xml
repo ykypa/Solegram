@@ -2685,7 +2685,6 @@
     <string name="SG_GlassPresetsInfo">A style sets the sliders below — you can still fine-tune them.</string>
     <string name="SG_GlassPresetOwn">Your own settings are on now: pick a style to get a ready-made look back.</string>
     <string name="SG_UiScale">Interface size</string>
-    <string name="SG_UiScaleDefault">100% — system size</string>
     <string name="SG_UiScaleInfo">Changes the size of the whole app: text, buttons, spacing and pictures. Applied after a restart.</string>
     <string name="SG_AvatarShape">Avatar shape</string>
     <string name="SG_AvatarShapeInfo">Avatars all over the app take the chosen shape. The first one is the usual: a circle or the corners you set.</string>
@@ -2708,7 +2707,7 @@
     <string name="SG_CloudErrorInfo">Could not send: %1$s</string>
     <string name="SG_CloudErrLogin">could not log in (%1$s)</string>
     <string name="SG_CloudErrNetwork">no connection to the server — try without VPN or with another network</string>
-    <string name="SG_CloudBotInfo">If the usual login to the cloud fails, tapping the row logs in through the @Solegram_bot bot instead. This is normal: its chat stays hidden and is deleted right away, you don\'t need to write to it.</string>
+    <string name="SG_CloudBotInfo">If the usual login to the cloud fails, tapping the row logs in through the @Solegram_bot bot instead. This is normal: its chat stays hidden and is deleted right away, you don\'t need to write to it. Hold the «Solegram cloud» row to copy a report for support.</string>
     <string name="SG_OwnAvatarShape">My avatar shape</string>
     <string name="SG_OwnAvatarShapeInfo">Everyone with Solegram sees your avatar in this shape, even if they picked another shape for all avatars in their settings.</string>
     <string name="SG_FontFlex">Roboto Flex (main)</string>
@@ -2758,5 +2757,33 @@
     <string name="SG_UiSizeTabs">Bottom bar</string>
     <string name="SG_UiSizeTabsInfo">The tab bar size with its icons and labels. Applied after a restart.</string>
     <string name="SG_UiSizeReset">Reset sizes</string>
+    <string name="SG_CloudChecking">Checking the cloud…</string>
+    <string name="SG_CloudReportCopied">Cloud report copied — send it to the developer</string>
+    <string name="SG_ElyxEncrypted">Encrypted archives are not supported</string>
+    <string name="SG_ElyxNativeCode">The plugin contains compiled code that can\'t be checked: %1$s</string>
+    <string name="SG_ElyxMetainfoPy">metainfo.py is not supported: describe the plugin in metainfo.yml or metainfo.json</string>
+    <string name="SG_ElyxTooBig">The plugin archive is too big: %1$s</string>
+    <string name="SG_ElyxInvalid">Broken or unsafe plugin archive: %1$s</string>
+    <string name="SG_ElyxChanged">The plugin archive changed on disk. Check it again</string>
+    <string name="SG_SecR_pkg_dex">Contains DEX (Java) code</string>
+    <string name="SG_SecR_pkg_wheels">Bundles Python libraries</string>
+    <string name="SG_ElyxSourceEncoding">A Python file of the plugin is not plain UTF-8 or declares another encoding: %1$s</string>
+    <string name="SG_ElyxPycNoSource">The plugin contains compiled Python without its source: %1$s</string>
+    <string name="SG_ElyxNameEncoding">The archive uses an unsupported file name encoding. Pack it again with UTF-8 names</string>
+    <string name="SG_NameEffectFlame">Flame</string>
+    <string name="SG_NameEffectError">Error</string>
+    <string name="SG_SignatureTitle">Profile signature</string>
+    <string name="SG_SignatureDrawHint">Draw it with your finger. Pick a colour any time.</string>
+    <string name="SG_SignaturePlaceHint">Move it with one finger, resize with two.</string>
+    <string name="SG_SignatureBoard">Draw here</string>
+    <string name="SG_SignatureColor">Signature colour</string>
+    <string name="SG_SignatureUndo">Undo</string>
+    <string name="SG_SignatureClear">Clear</string>
+    <string name="SG_SignatureRedraw">Back to drawing</string>
+    <string name="SG_SignatureNext">Next</string>
+    <string name="SG_SignatureSave">Save</string>
+    <string name="SG_SignatureDelete">Remove signature</string>
+    <string name="SG_SignatureTooBig">The drawing is too detailed. Try fewer strokes.</string>
+    <string name="SG_SignatureInfo">The signature is shown in your profile header to everyone with Solegram. It is stored as a few hundred bytes of lines, not a picture.</string>
     <!-- SOLEGRAM END -->
 </resources>

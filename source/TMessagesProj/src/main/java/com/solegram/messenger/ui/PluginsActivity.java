@@ -343,7 +343,8 @@ public class PluginsActivity extends UniversalFragment implements NotificationCe
         try {
             File dir = new File(ApplicationLoader.applicationContext.getCacheDir(), "solegram");
             dir.mkdirs();
-            File out = new File(dir, meta.id + ".plugin");
+            // a structured plugin is shared as the archive it was installed from, under its own extension
+            File out = new File(dir, meta.id + (meta.elyx ? com.solegram.messenger.plugins.ElyxArchive.INSTALLED_EXT : ".plugin"));
             try (InputStream in = new java.io.FileInputStream(meta.file); OutputStream os = new FileOutputStream(out)) {
                 byte[] buf = new byte[8192];
                 int r;
@@ -393,7 +394,7 @@ public class PluginsActivity extends UniversalFragment implements NotificationCe
                     long total = 0;
                     while (in != null && (r = in.read(buf)) > 0) {
                         total += r;
-                        if (total > 64L * 1024 * 1024) {
+                        if (total > com.solegram.messenger.plugins.ElyxArchive.MAX_FILE) {
                             throw new Exception(getString(R.string.SG_PluginInstallFailed));
                         }
                         os.write(buf, 0, r);

@@ -265,11 +265,12 @@ public final class SolegramNameEmojiShare {
     }
 
     // other users' looks: user id -> look (null entry: known to have none)
-    private static java.util.HashMap<Long, ProfileLook> looks;
+    private static volatile java.util.HashMap<Long, ProfileLook> looks;
 
     private static synchronized java.util.HashMap<Long, ProfileLook> looks() {
         if (looks == null) {
-            looks = new java.util.HashMap<>();
+            // filled before it is published: a reader on another thread never sees a half-loaded map without shapes
+            final java.util.HashMap<Long, ProfileLook> loaded = new java.util.HashMap<>();
             try {
                 final JSONObject o = new JSONObject(SolegramConfig.prefs().getString(KEY_PROFILES, "{}"));
                 final Iterator<String> keys = o.keys();
@@ -277,13 +278,14 @@ public final class SolegramNameEmojiShare {
                     final String k = keys.next();
                     final ProfileLook l = ProfileLook.decode(o.getString(k));
                     if (l != null) {
-                        looks.put(Long.parseLong(k), l);
+                        loaded.put(Long.parseLong(k), l);
                     }
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
             }
-            rebuildShapes();
+            rebuildShapes(loaded);
+            looks = loaded;
         }
         return looks;
     }
@@ -311,8 +313,19 @@ public final class SolegramNameEmojiShare {
         }
     }
 
-    // the avatar shapes others chose, read on every avatar draw: a copy swapped whole on change, read without a lock
-    private static volatile java.util.HashMap<Long, Integer> shapes = new java.util.HashMap<>();
+    // the avatar shapes others chose, read on every avatar draw: sorted ids + their shapes, swapped whole on change and
+    // read without a lock (a binary search, no Long boxing per avatar)
+    private static final class Shapes {
+        final long[] ids;
+        final int[] shapes;
+
+        Shapes(long[] ids, int[] shapes) {
+            this.ids = ids;
+            this.shapes = shapes;
+        }
+    }
+
+    private static volatile Shapes shapes = new Shapes(new long[0], new int[0]);
 
     /** The avatar shape a user chose for their own profile (-1: none / not known). Any thread, no lock. */
     public static int shapeOf(long userId) {
@@ -321,18 +334,40 @@ public final class SolegramNameEmojiShare {
                 looks(); // the first read loads the saved looks (and the shapes with them)
             }
         }
-        final Integer s = shapes.get(userId);
-        return s == null ? -1 : s;
+        final Shapes s = shapes;
+        if (s.ids.length == 0) {
+            return -1;
+        }
+        final int i = java.util.Arrays.binarySearch(s.ids, userId);
+        return i < 0 ? -1 : s.shapes[i];
+    }
+
+    /** Loads the saved looks off the UI thread before the first list asks for them. */
+    public static void warm() {
+        synchronized (SolegramNameEmojiShare.class) {
+            looks();
+        }
     }
 
     private static void rebuildShapes() {
-        final java.util.HashMap<Long, Integer> next = new java.util.HashMap<>();
-        for (java.util.Map.Entry<Long, ProfileLook> e : looks.entrySet()) {
+        rebuildShapes(looks);
+    }
+
+    private static void rebuildShapes(java.util.HashMap<Long, ProfileLook> from) {
+        final java.util.TreeMap<Long, Integer> next = new java.util.TreeMap<>();
+        for (java.util.Map.Entry<Long, ProfileLook> e : from.entrySet()) {
             if (e.getValue() != null && e.getValue().shape >= 0) {
                 next.put(e.getKey(), e.getValue().shape);
             }
         }
-        shapes = next;
+        final long[] ids = new long[next.size()];
+        final int[] values = new int[next.size()];
+        int i = 0;
+        for (java.util.Map.Entry<Long, Integer> e : next.entrySet()) {
+            ids[i] = e.getKey();
+            values[i++] = e.getValue();
+        }
+        shapes = new Shapes(ids, values);
     }
 
     /** Someone's profile look shared in their bio, or null (none, or their profile was not read yet). */

@@ -128,8 +128,8 @@ public final class MessageVault {
     // region Deleted messages
 
     public static boolean isDeleted(int account, MessageObject messageObject) {
-        if (messageObject == null || messageObject.messageOwner == null || messageObject.getId() <= 0) {
-            return false;
+        if (deleted.isEmpty() || messageObject == null || messageObject.messageOwner == null || messageObject.getId() <= 0) {
+            return false; // (nothing kept: no key string built per measured message)
         }
         HashSet<Integer> set = deleted.get(key(account, scopeOf(messageObject.messageOwner)));
         if (set == null) {

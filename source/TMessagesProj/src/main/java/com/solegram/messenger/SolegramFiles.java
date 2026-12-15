@@ -191,25 +191,39 @@ public final class SolegramFiles {
         }
         // a small .zip with exactly one plugin inside installs like the plugin itself (checked quickly from the archive's
         // directory and the sources' first 64 KB, unpacked off the UI thread); any other zip opens as usual
-        if (fragment != null && (PluginsController.isPluginArchiveName(fileName) || PluginsController.isPluginArchiveName(file.getName()))
-            && file.length() <= 4L * 1024 * 1024 && PluginsController.zipHasPlugin(file)) {
+        // a structured Elyx plugin in a zip of any name (recognised by the refmap at its root) installs as a whole. The
+        // zip's directory is read off the UI thread: when it holds no plugin, it opens as an ordinary file from there
+        if (fragment != null && activity != null && (PluginsController.isPluginArchiveName(fileName) || PluginsController.isPluginArchiveName(file.getName()))) {
             final BaseFragment f = fragment;
             org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
-                File plugin = null;
+                final boolean plugin = PluginsController.isElyxArchive(file)
+                    || file.length() <= 4L * 1024 * 1024 && PluginsController.zipHasPlugin(file);
+                File ready = null;
                 String error = null;
-                try {
-                    plugin = PluginsController.prepareImport(file);
-                } catch (Throwable t) {
-                    error = t.getMessage();
+                if (plugin) {
+                    try {
+                        ready = PluginsController.prepareImport(file);
+                    } catch (Throwable t) {
+                        error = t.getMessage();
+                    }
                 }
-                final File ready = plugin;
+                final File readyFile = ready;
                 final String err = error;
                 org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
                     if (f.getParentActivity() == null) {
                         return;
                     }
-                    if (ready != null) {
-                        PluginInstallSheet.show(f, ready);
+                    if (!plugin) {
+                        final String mime = message != null && message.getMimeType() != null ? message.getMimeType() : "application/zip";
+                        try {
+                            org.telegram.messenger.AndroidUtilities.openForView(file, fileName, mime, f.getParentActivity(), f.getResourceProvider(), false);
+                        } catch (Throwable t) {
+                            // no app takes the file (Telegram's own path showed this alert too)
+                            org.telegram.ui.Components.BulletinFactory.of(f).createErrorBulletin(org.telegram.messenger.LocaleController.formatString(
+                                org.telegram.messenger.R.string.NoHandleAppInstalled, mime)).show();
+                        }
+                    } else if (readyFile != null) {
+                        PluginInstallSheet.show(f, readyFile);
                     } else {
                         org.telegram.ui.Components.BulletinFactory.of(f).createErrorBulletin(err != null ? err
                             : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SG_PluginZipNoPlugin)).show();

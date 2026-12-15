@@ -111,7 +111,8 @@ public class PythonEngine implements PluginEngine {
 
     @Override
     public PluginHandle load(PluginMeta meta) throws Exception {
-        PyObject handle = rt().callAttr("load_plugin", meta.id, meta.file.getAbsolutePath());
+        // an Elyx archive runs from the folder PluginsController unpacked it to; a single-file plugin from its file
+        PyObject handle = rt().callAttr("load_plugin", meta.id, meta.loadPath().getAbsolutePath());
         return handle.toJava(PluginHandle.class);
     }
 

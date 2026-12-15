@@ -27,9 +27,22 @@ import threading
 import types
 import _thread
 
-__all__ = ["install", "register", "forget", "current_plugin", "check_java_class"]
+__all__ = ["install", "register", "forget", "revoke", "current_plugin", "check_java_class", "elyx_mount", "elyx_unmount",
+           "check_control", "check_own", "source_text"]
 
 _api = {}
+
+
+def source_text(raw):
+    r"""What a plugin source is compiled from, the same as PluginSecurity.sourceText (Java) analyzes: strict UTF-8
+    (UnicodeDecodeError otherwise), one leading BOM dropped, "\r\n" and a lone "\r" as "\n" (Python's tokenizer ends
+    lines at exactly those; \x0b, \x0c, \x1c-\x1e, \x85, U+2028/2029 do not end a line or a comment)."""
+    text = bytes(raw).decode("utf-8", "strict")
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    if "\r" in text:
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return text
 
 
 def install(roots, package):
@@ -47,8 +60,12 @@ def install(roots, package):
     alias2 = "/data/user/0/" + str(package)
     sep = os.sep
 
-    # plugin module globals (by identity) -> plugin id; the dicts are kept so an id is never reused
+    # plugin module globals (by identity) -> (dict, plugin id, generation); the dicts are kept so an id is never reused
     registry = {}
+    # plugin id -> its current generation. Unloading a plugin (revoke) moves it on: code of the old instance (a thread it
+    # left running, a callback it gave to Java) then resolves to "<id>~revoked" — still a plugin, with no permissions,
+    # never the app's own code and never the plugin loaded later under the same id
+    generation = {}
     local = threading.local()
     # a thread a plugin started -> that plugin's id (so what runs on it counts as the plugin even when no
     # plugin code is on the stack, e.g. threading.Thread(target=<a stdlib function>)); only the threads a
@@ -56,7 +73,12 @@ def install(roots, package):
     thread_owner = {}
 
     code_ext = (".so", ".dex", ".jar", ".apk", ".odex", ".vdex", ".oat", ".pth")
-    plugin_code_ext = (".py", ".plugin", ".pyc", ".pth", ".so", ".dex", ".jar")
+    # .elyx: installed structured archives (<id>.elyx, and the .incoming-*.elyx copy of an install in progress)
+    plugin_code_ext = (".py", ".plugin", ".pyc", ".pth", ".so", ".dex", ".jar", ".elyx", ".eaf")
+    # unpacked structured (Elyx) plugins: <plugins>/.elyx/<id>/<sha>/ holds their code, assets, wheels and the
+    # manifest Java wrote. Nothing in it is a plugin's to change, whatever the extension (a .json asset can be a
+    # data module, a .txt can be read as code by the plugin itself): written only by Java, at install and load
+    elyx_dir = os.path.join(plugins_dir, ".elyx") if plugins_dir else ""
 
     def under(path, root):
         return bool(root) and (path == root or path.startswith(root + sep))
@@ -128,6 +150,8 @@ def install(roots, package):
             return True
         if under(path, libs_dir) or under(path, chaq_dir) or under(path, dex_dir) or under(path, code_cache_dir):
             return True
+        if under(path, elyx_dir):
+            return True
         return under(path, plugins_dir) and path.lower().endswith(plugin_code_ext)
 
     def caller(depth):
@@ -138,12 +162,19 @@ def install(roots, package):
         except ValueError:
             return None
 
-    def plugin_at(frame, immediate=False):
+    def identity(owner):
+        if owner is None:
+            return None
+        pid, gen = owner
+        return pid if generation.get(pid, 0) == gen else pid + "~revoked"
+
+    def owner_at(frame, immediate=False):
+        """(plugin id, generation) of the code at or above the frame, or None."""
         f = frame
         while f is not None:
             entry = registry.get(id(f.f_globals))
             if entry is not None and entry[0] is f.f_globals:
-                return entry[1]
+                return entry[1], entry[2]
             if immediate:
                 return None
             f = f.f_back
@@ -151,6 +182,9 @@ def install(roots, package):
         if not immediate:
             return thread_owner.get(_thread.get_ident())
         return None
+
+    def plugin_at(frame, immediate=False):
+        return identity(owner_at(frame, immediate))
 
     def permits(plugin_id, permission):
         try:
@@ -312,6 +346,8 @@ def install(roots, package):
         ("java.io.FileReader", None), ("java.io.FileWriter", None), ("java.nio.file.", None),
         ("java.nio.channels.FileChannel", None), ("android.os.ParcelFileDescriptor", None),
         ("android.os.SharedMemory", None),
+        # an open file descriptor leads wherever it was opened: never handed to a plugin by name
+        ("java.io.FileDescriptor", None),
         ("android.database.sqlite.", "database"), ("org.telegram.SQLite.", "database"),
         # reflection reaches what jclass would refuse: only for plugins whose report shows reflection or hooks
         ("java.lang.Class", "reflection"), ("java.lang.reflect.", "reflection"),
@@ -531,11 +567,19 @@ def install(roots, package):
 
         return PluginsControllerView()
 
-    # --- Java's file streams. Plugins need them (Bitmap.compress writes only into a Java stream), but a raw stream
-    # would take any path past the checks open() gets. A plugin gets a stand-in that checks the path the same way
-    # (the session, keys, preferences, databases and plugin code stay out of reach) and then makes the real stream.
+    # --- Java's ways to files. Plugins need some (Bitmap.compress writes only into a Java stream), but a raw stream,
+    # writer or java.io.File would take any path past the checks open() gets. A plugin asking for one of these classes
+    # itself gets a stand-in that checks the path the same way (the session, keys, preferences and databases are never
+    # read; plugin code, the unpacked Elyx plugins and Python itself are never written, renamed or deleted) and then
+    # makes the real object. java.io.File: a File naming a guarded place (another plugin's unpacked folder, plugin
+    # code, the guard's own places, a secret) is not made for a plugin at all, so its mutators (delete, renameTo,
+    # setWritable...) can't be aimed there; a File the plugin got another way (listFiles of a folder it may name) is
+    # beyond this check — the Elyx importer still refuses any module whose bytes are not the unpacked ones.
     java_streams = {"java.io.FileInputStream": "r", "java.io.FileReader": "r", "java.io.FileOutputStream": "w",
-                    "java.io.FileWriter": "w", "java.io.RandomAccessFile": "raf"}
+                    "java.io.FileWriter": "w", "java.io.RandomAccessFile": "raf",
+                    "java.io.PrintWriter": "pw", "java.io.PrintStream": "pw", "java.util.Formatter": "pw",
+                    "java.util.Scanner": "scan", "java.util.zip.ZipFile": "r", "java.util.jar.JarFile": "r",
+                    "java.io.File": "file"}
 
     def stream_path(target):
         if isinstance(target, (str, bytes)) or hasattr(target, "__fspath__"):
@@ -543,13 +587,64 @@ def install(roots, package):
                 return os.fsdecode(os.fspath(target))
             except Exception:
                 return None
-        # a java.io.File
-        getter = getattr(target, "getAbsolutePath", None)
-        if callable(getter):
-            try:
-                return str(getter())
-            except Exception:
+        # a java.io.File (or a java.nio.file.Path got some other way)
+        for getter_name in ("getAbsolutePath", "toAbsolutePath"):
+            getter = getattr(target, getter_name, None)
+            if callable(getter):
+                try:
+                    return str(getter())
+                except Exception:
+                    return None
+        return None
+
+    def java_class_name(obj):
+        try:
+            return str(obj.getClass().getName())
+        except Exception:
+            return ""
+
+    def own_elyx(pid, path):
+        mount = elyx["mounts"].get(pid)
+        return mount is not None and under(path, mount["root"])
+
+    def check_java_path(pid, name, path, write, construct=False):
+        """The resolved path, after the same checks open() gets (construct: a java.io.File, which can be mutated)."""
+        try:
+            resolved = os.path.realpath(path)
+        except Exception:
+            resolved = path
+        inside = norm(resolved)
+        if inside is not None:
+            if secret(inside):
+                deny(pid, "secrets", os.path.basename(inside))
+            if (write or construct) and guarded(inside) and not (construct and own_elyx(pid, inside)):
+                deny(pid, "files", inside)
+            if write and inside.lower().endswith(code_ext) and not (permits(pid, "native") or permits(pid, "dex")):
+                deny(pid, "native", os.path.basename(inside))
+        return resolved
+
+    def file_path(args):
+        """The path a java.io.File constructor would get: (path), (parent, child), (File parent, child), (URI)."""
+        if len(args) == 1:
+            if java_class_name(args[0]) == "java.net.URI":
+                try:
+                    return str(args[0].getPath())
+                except Exception:
+                    return None
+            return stream_path(args[0])
+        if len(args) == 2:
+            child = stream_path(args[1])
+            if child is None:
                 return None
+            if args[0] is None:
+                return child
+            parent = stream_path(args[0])
+            if parent is None:
+                return None
+            # Java's rule, not os.path.join's: File(parent, "/x") is parent/x (a leading "/" of the child does NOT
+            # restart from the root), and File("", "x") is /x
+            base = parent if parent else "/"
+            return base.rstrip("/") + "/" + child.lstrip("/")
         return None
 
     def java_stream_for(pid, name):
@@ -562,28 +657,40 @@ def install(roots, package):
             def __call__(self, *args):
                 if not args:
                     return real()
-                path = stream_path(args[0])
+                first = args[0]
+                if java_class_name(first) == "java.io.FileDescriptor":
+                    # an open descriptor: the guard can't see where it leads
+                    deny(pid, "files", "%s(FileDescriptor)" % name)
+                if mode == "file":
+                    path = file_path(args)
+                    if path is None:
+                        deny(pid, "files", "%s(%s)" % (name, type(first).__name__))
+                    check_java_path(pid, name, path, write=False, construct=True)
+                    return real(*args)
+                if mode == "scan":
+                    # Scanner(String) scans that text; a File or Path names a file to read
+                    if isinstance(first, str) or stream_path(first) is None:
+                        return real(*args)
+                    check_java_path(pid, name, stream_path(first), write=False)
+                    return real(*args)
+                path = stream_path(first)
                 if path is None:
-                    # a FileDescriptor or anything else that is not a path: the guard can't see where it leads
-                    deny(pid, "files", "%s(%s)" % (name, type(args[0]).__name__))
-                write = mode == "w" or (mode == "raf" and len(args) > 1 and "w" in str(args[1]))
-                try:
-                    resolved = os.path.realpath(path)
-                except Exception:
-                    resolved = path
-                inside = norm(resolved)
-                if inside is not None:
-                    if secret(inside):
-                        deny(pid, "secrets", os.path.basename(inside))
-                    if write:
-                        if guarded(inside):
-                            deny(pid, "files", inside)
-                        if inside.lower().endswith(code_ext) and not (permits(pid, "native") or permits(pid, "dex")):
-                            deny(pid, "native", os.path.basename(inside))
+                    if mode == "pw":
+                        return real(*args)  # a stream, a writer, an Appendable, a Locale: no file of its own
+                    deny(pid, "files", "%s(%s)" % (name, type(first).__name__))
+                write = mode in ("w", "pw") or (mode == "raf" and len(args) > 1 and "w" in str(args[1]))
+                resolved = check_java_path(pid, name, path, write)
                 # the checked, resolved path goes to Java (not a link that could be swapped afterwards)
                 return real(resolved, *args[1:])
 
             def __getattr__(self, attr):
+                if mode == "file" and attr == "createTempFile":
+                    def create_temp_file(prefix, suffix, directory=None):
+                        if directory is not None:
+                            check_java_path(pid, name, stream_path(directory) or "", write=True, construct=True)
+                            return real.createTempFile(prefix, suffix, directory)
+                        return real.createTempFile(prefix, suffix)
+                    return create_temp_file
                 return getattr(real, attr)
 
             def __repr__(self):
@@ -614,6 +721,383 @@ def install(roots, package):
     # only the public name: Chaquopy's own lookups (java.chaquopy) stay untouched
     java.jclass = guarded_jclass
 
+    # --- structured (Elyx) plugins: ElyxPlugins.<id>[.<module>...] is imported only by this importer. The engine
+    # mounts an unpacked plugin (elyx_mount, refused from plugin code); this finder resolves the names to files under
+    # that plugin's folder (and its unpacked wheels), the loader creates every module itself, registers its globals
+    # with the plugin BEFORE any of its code runs, reads the source from the checked real path and runs it. Only the
+    # guard registers module globals: plugin code can't get a dict of its own choosing counted as a plugin, and can't
+    # get its code counted as another plugin's.
+    import hashlib
+    import importlib.machinery as _machinery
+
+    elyx_ns = "ElyxPlugins"
+    elyx_data_ext = (".json", ".yaml", ".yml", ".txt")
+    elyx_lock = threading.RLock()
+    # plugin id -> {"root", "search", "local", "on_module"}; specs this finder handed out (by identity), not created
+    # yet; modules the loader created, not executed yet. A spec / module from anywhere else is refused.
+    elyx = {"mounts": {}}
+    elyx_issued = {}
+    elyx_created = {}
+    # what importlib sets on a fresh module before exec_module: anything more was put there by someone else
+    elyx_module_keys = frozenset(("__name__", "__doc__", "__package__", "__loader__", "__spec__", "__path__",
+                                  "__file__", "__cached__"))
+    # top-level names an Elyx plugin's absolute imports never take from its own folder: the standard library, Java,
+    # the app's plugin SDK. "utils" is deliberately not here: it is only an internal package of the runtime (imported by
+    # the runtime itself, never redirected) and plugins commonly have a utils module of their own.
+    elyx_sdk = {"android_utils", "base_plugin", "client_utils", "dev_server", "file_utils", "hook_utils", "intents",
+                "log_utils", "markdown_utils", "plugin_registry", "plugin_settings", "solegram_guard", "solegram_pip",
+                "solegram_runtime", "extera_utils", "ui", "elyx"}
+    try:
+        for _entry in os.listdir(sdk_dir):
+            _stem = _entry[:-3] if _entry.endswith(".py") else _entry
+            if _stem.isidentifier():
+                elyx_sdk.add(_stem)
+    except Exception:
+        pass  # Chaquopy may run the SDK straight from the APK: the fixed list above stands
+    elyx_sdk.discard("utils")
+    elyx_reserved = frozenset(elyx_sdk | {"android", "androidx", "com", "de", "elyx", "importlib", "java", "javax",
+                                          "dalvik", "kotlin", "org", "ui", elyx_ns}
+                              | set(getattr(sys, "stdlib_module_names", ())))
+
+    def elyx_confined(mount, path):
+        """The real path, when it stays inside the plugin's unpacked folder (Java refuses links; checked anyway)."""
+        try:
+            real = os.path.realpath(path)
+        except Exception:
+            return None
+        return real if under(real, mount["root"]) else None
+
+    def elyx_resolve(mount, parts):
+        """(kind, real path) of the module <parts> inside the plugin (package, source, data, namespace), or None."""
+        for base in mount["search"]:
+            node = os.path.join(base, *parts)
+            candidates = [("package", os.path.join(node, "__init__.py")), ("source", node + ".py")]
+            candidates += [("data", node + ext) for ext in elyx_data_ext]
+            for kind, candidate in candidates:
+                real = elyx_confined(mount, candidate)
+                if real is not None and os.path.isfile(real):
+                    return kind, real
+            real = elyx_confined(mount, node)
+            if real is not None and os.path.isdir(real):
+                return "namespace", real
+        return None
+
+    def elyx_refuse(detail):
+        pid = plugin_at(caller(1))  # from whoever called the loader (importlib, or plugin code calling it straight)
+        if pid is not None:
+            deny(pid, "tamper", detail)
+        raise ImportError(detail)
+
+    def elyx_cross(name, fromlist, frame):
+        """ElyxPlugins.<other>... asked for by a plugin: another plugin's modules are not its to import (to run that
+        code as the other plugin, or to read what it keeps)."""
+        pid = plugin_at(frame)
+        if pid is None:
+            return
+        parts = name.split(".")
+        if len(parts) > 1:
+            targets = [parts[1]]
+        else:
+            targets = [str(item) for item in (fromlist or ()) if isinstance(item, str)] or ["*"]
+        for target in targets:
+            if target != pid:
+                deny(pid, "tamper", "%s.%s of another plugin" % (elyx_ns, target))
+
+    def elyx_cross_relative(name, globals_, level, fromlist, frame):
+        """A relative import resolves against the __package__ in the globals it is given (which code can forge)."""
+        try:
+            # as importlib finds it: __package__, else __spec__.parent, else __name__ (its parent for a module)
+            g = globals_ or {}
+            package = g.get("__package__") or getattr(g.get("__spec__"), "parent", None)
+            if not package:
+                package = g.get("__name__") or ""
+                if isinstance(package, str) and "__path__" not in g:
+                    package = package.rpartition(".")[0]
+        except Exception:
+            return
+        if not isinstance(package, str) or not (package == elyx_ns or package.startswith(elyx_ns + ".")):
+            return
+        bits = package.split(".")
+        if level > len(bits):
+            return
+        base = ".".join(bits[:len(bits) - level + 1])
+        elyx_cross(base + "." + name if name else base, fromlist, frame)
+
+    def elyx_redirect(name, frame):
+        """ElyxPlugins.<id>.<name> for an absolute import written in an Elyx plugin's own module, else None. The
+        plugin is found from the registry by the importing frame's globals (a key in the globals could be forged)."""
+        pid = plugin_at(frame, immediate=True)
+        if pid is None:
+            return None
+        mount = elyx["mounts"].get(pid)
+        if mount is None:
+            return None
+        parts = name.split(".")
+        if not all(part.isidentifier() for part in parts):
+            # "../x", "/data/...", "a..b": no module is called that; a path smuggled in as a module name
+            deny(pid, "tamper", "module name %r" % name[:80])
+        if parts[0] in elyx_reserved:
+            return None
+        local = mount["local"]
+        hit = local.get(name)
+        if hit is None:
+            hit = elyx_resolve(mount, parts) is not None
+            if len(local) < 1024:
+                local[name] = hit
+        return "%s.%s.%s" % (elyx_ns, pid, name) if hit else None
+
+    class _ElyxMissing(KeyError, AttributeError):
+        pass
+
+    class ElyxDataDict(dict):
+        """Data of a data module: a dict with attribute access (missing names raise KeyError, as Elyx's LazyDict)."""
+
+        def __getattr__(self, name):
+            if name.startswith("__") and name.endswith("__"):
+                raise AttributeError(name)
+            try:
+                return self[name]
+            except KeyError:
+                # both: Elyx code catches KeyError, hasattr()/getattr(d, x, default) need AttributeError
+                raise _ElyxMissing(name)
+
+    def elyx_wrap(value):
+        if isinstance(value, dict):
+            return ElyxDataDict({k: elyx_wrap(v) for k, v in value.items()})
+        if isinstance(value, (list, tuple)):
+            return [elyx_wrap(v) for v in value]
+        return value
+
+    # names of a data module that its keys never replace (a JSON key "data" or "get" stays reachable as module["data"])
+    elyx_data_names = frozenset(("data", "content", "get"))
+
+    class ElyxDataModule(types.ModuleType):
+        """A .json / .yaml / .yml / .txt file imported as a module: its content in .data (and .content), a mapping's
+        keys also as attributes and items."""
+
+        def __getitem__(self, key):
+            return self.__dict__["data"][key]
+
+        def get(self, key, default=None):
+            data = self.__dict__.get("data")
+            return data.get(key, default) if isinstance(data, dict) else default
+
+    class ElyxLoader(object):
+        __slots__ = ()
+
+        def create_module(self, spec):
+            with elyx_lock:
+                issued = elyx_issued.pop(id(spec), None)
+            if issued is None or issued[0] is not spec:
+                elyx_refuse("an Elyx module spec the importer did not issue")
+            _spec, pid, kind, path = issued
+            module = (ElyxDataModule if kind == "data" else types.ModuleType)(spec.name)
+            with elyx_lock:
+                elyx_created[id(module)] = (module, pid, kind, path, spec)
+            return module
+
+        def exec_module(self, module):
+            with elyx_lock:
+                created = elyx_created.pop(id(module), None)
+            if created is None or created[0] is not module:
+                # a module someone else made (or a reload): its globals would be whatever they put there
+                elyx_refuse("an Elyx module the importer did not create")
+            _module, pid, kind, path, spec = created
+            if getattr(module, "__spec__", None) is not spec or not set(module.__dict__) <= elyx_module_keys:
+                elyx_refuse("a pre-filled Elyx module")
+            name = spec.name
+            package = kind in ("root", "package", "namespace")
+            if package:
+                module.__path__ = []  # children come from this finder only, never from a path search
+            module.__package__ = name if package else name.rpartition(".")[0]
+            if kind in ("root", "namespace"):
+                return  # no code: nothing to register or run
+            mount = elyx["mounts"].get(pid)
+            if mount is None:
+                raise ImportError("plugin %s is not loaded" % pid)
+            real = elyx_confined(mount, path)
+            if real is None or real != path or not os.path.isfile(real):
+                raise ImportError("Elyx module %s moved" % name)
+            module.__file__ = real
+            with open(real, "rb") as handle:
+                raw = handle.read()
+            # only the bytes Java unpacked (and the analysis saw) run: a module changed, replaced or added on disk since
+            # (by anything — a Java File a plugin got hold of, reflection) is refused
+            relative = os.path.relpath(real, mount["root"]).replace(os.sep, "/")
+            want = mount["files"].get(relative)
+            if want is None or want[0] != len(raw) or want[1] != hashlib.sha256(raw).hexdigest():
+                raise ImportError("Elyx module %s is not the one that was installed" % name)
+            if kind == "data":
+                ext = os.path.splitext(real)[1].lower()
+                if ext == ".txt":
+                    data = raw.decode("utf-8")
+                elif ext == ".json":
+                    import json
+                    data = json.loads(raw.decode("utf-8"))
+                else:
+                    import yaml
+                    data = yaml.safe_load(raw.decode("utf-8"))
+                data = elyx_wrap(data)
+                module.data = data
+                module.content = data
+                if isinstance(data, dict):
+                    for key, value in data.items():
+                        if isinstance(key, str) and key.isidentifier() and not key.startswith("_") and key not in elyx_data_names:
+                            setattr(module, key, value)
+                return
+            # from here on, what this module's code does is the plugin's: registered before a line of it runs
+            registry[id(module.__dict__)] = (module.__dict__, pid, generation.get(pid, 0))
+            callback = mount.get("on_module")
+            if callback is not None:
+                try:
+                    callback(real, pid)
+                except Exception:
+                    pass
+            # the very text PluginSecurity analyzed: strict UTF-8, no BOM, \r\n and \r as \n — compiled as a str, so a
+            # PEP 263 coding cookie (utf-7...) can't make Python read other code than the analysis saw
+            exec(compile(source_text(raw), real, "exec", dont_inherit=True), module.__dict__)
+
+    elyx_loader = ElyxLoader()
+
+    class ElyxFinder(object):
+        __slots__ = ()
+
+        def find_spec(self, fullname, path=None, target=None):
+            if not isinstance(fullname, str) or not (fullname == elyx_ns or fullname.startswith(elyx_ns + ".")):
+                return None
+            parts = fullname.split(".")
+            if len(parts) == 1:
+                kind, origin = "root", None
+                pid = None
+            else:
+                pid = parts[1]
+                asker = plugin_at(caller(1))
+                if asker is not None and asker != pid:
+                    deny(asker, "tamper", "%s.%s of another plugin" % (elyx_ns, pid))
+                if not all(part.isidentifier() for part in parts[2:]):
+                    if asker is not None:
+                        deny(asker, "tamper", "module name %r" % fullname[:80])
+                    return None
+                mount = elyx["mounts"].get(pid)
+                if mount is None:
+                    return None
+                if len(parts) == 2:
+                    init = elyx_confined(mount, os.path.join(mount["root"], "__init__.py"))
+                    kind, origin = ("package", init) if init is not None and os.path.isfile(init) else ("namespace", mount["root"])
+                else:
+                    found = elyx_resolve(mount, parts[2:])
+                    if found is None:
+                        return None
+                    kind, origin = found
+            is_package = kind in ("root", "package", "namespace")
+            spec = _machinery.ModuleSpec(fullname, elyx_loader, origin=origin if kind in ("package", "source", "data") else None,
+                                         is_package=is_package)
+            spec.has_location = kind in ("package", "source", "data")
+            if is_package:
+                spec.submodule_search_locations = []
+            with elyx_lock:
+                if len(elyx_issued) > 1024:
+                    # specs asked for and never used (importlib.util.find_spec): the oldest go
+                    for key in list(elyx_issued)[:512]:
+                        elyx_issued.pop(key, None)
+                elyx_issued[id(spec)] = (spec, pid, kind, origin)
+            return spec
+
+        def invalidate_caches(self):
+            for mount in list(elyx["mounts"].values()):
+                mount["local"].clear()
+
+    elyx_finder = ElyxFinder()
+
+    # --- code is imported from the plugins folder only through the finder above. Any other way there — the folder (or
+    # an installed .elyx archive, which zipimport would open) put on sys.path, a package __path__ pointing into it,
+    # importlib.util.spec_from_file_location on a file in it — would run plugin code unregistered (as the app's own)
+    # and unanalyzed. Two layers: this finder, ahead of PathFinder, drops such sys.path entries and refuses such
+    # package paths; and the open_code wrapper below refuses to read code from there for any importer at all.
+    def plugins_place(entry):
+        if not isinstance(entry, (str, bytes)) and not hasattr(entry, "__fspath__"):
+            return False
+        path = norm(entry)
+        return path is not None and under(path, plugins_dir)
+
+    sentinel_seen = [None]  # the sys.path last found clean (checked again only when it changes)
+
+    class PluginsPathSentinel(object):
+        __slots__ = ()
+
+        def find_spec(self, fullname, path=None, target=None):
+            if not isinstance(fullname, str) or fullname == elyx_ns or fullname.startswith(elyx_ns + "."):
+                return None
+            current = tuple(sys.path)
+            bad = [] if current == sentinel_seen[0] else [e for e in current if plugins_place(e)]
+            sentinel_seen[0] = None if bad else current
+            if bad:
+                for entry in bad:
+                    try:
+                        sys.path.remove(entry)
+                    except ValueError:
+                        pass
+                    sys.path_importer_cache.pop(entry, None)
+                pid = plugin_at(caller(1))
+                if pid is not None:
+                    deny(pid, "tamper", "the plugins folder on sys.path")
+            if path is not None and any(plugins_place(e) for e in list(path)):
+                pid = plugin_at(caller(1))
+                deny(pid if pid is not None else "", "tamper", "a package path into the plugins folder: %s" % fullname)
+            return None
+
+        def invalidate_caches(self):
+            pass
+
+    plugins_sentinel = PluginsPathSentinel()
+    sys.meta_path.insert(0, plugins_sentinel)
+
+    def elyx_mount(plugin_id, root, search=(), on_module=None):
+        """The engine mounts an unpacked plugin: <root> and the extra folders (entry folder, wheels) inside it."""
+        control_caller_ok(1)
+        plugin_id = str(plugin_id)
+        real_root = os.path.realpath(str(root))
+        if not elyx_dir or not under(real_root, os.path.realpath(elyx_dir)) or not os.path.isdir(real_root):
+            raise ValueError("an Elyx plugin is mounted only from the plugins' unpack folder")
+        folders = [real_root]
+        for extra in search or ():
+            real = os.path.realpath(os.path.join(real_root, str(extra)))
+            if not under(real, real_root) or not os.path.isdir(real):
+                raise ValueError("an Elyx search folder outside the plugin: %r" % (extra,))
+            if real not in folders:
+                folders.append(real)
+        # the manifest Java wrote (plugins can't write there): size and SHA-256 of every unpacked file
+        try:
+            import json as _json
+            with open(os.path.join(real_root, ".sg_meta.json"), "rb") as handle:
+                manifest = _json.loads(handle.read().decode("utf-8"))
+            files = {str(k): (int(v[0]), str(v[1])) for k, v in manifest["files"].items()}
+            if manifest.get("id") != plugin_id:
+                raise ValueError("manifest of another plugin")
+        except Exception as e:
+            raise ValueError("an Elyx plugin without a valid manifest: %s" % e)
+        with elyx_lock:
+            elyx["mounts"][plugin_id] = {"root": real_root, "search": folders, "local": {}, "on_module": on_module,
+                                         "files": files}
+            if elyx_finder not in sys.meta_path:
+                sys.meta_path.insert(0, elyx_finder)
+
+    def elyx_unmount(plugin_id):
+        control_caller_ok(1)
+        plugin_id = str(plugin_id)
+        prefix = "%s.%s" % (elyx_ns, plugin_id)
+        with elyx_lock:
+            elyx["mounts"].pop(plugin_id, None)
+            for store in (elyx_issued, elyx_created):
+                for key in [k for k, v in store.items() if v[1] == plugin_id]:
+                    store.pop(key, None)
+        for name in [n for n in list(sys.modules) if n == prefix or n.startswith(prefix + ".")]:
+            sys.modules.pop(name, None)
+        # importlib also hung the package on ElyxPlugins as an attribute: it would keep the old modules reachable
+        root_module = sys.modules.get(elyx_ns)
+        if root_module is not None:
+            root_module.__dict__.pop(plugin_id, None)
+
     original_import = builtins.__import__
 
     def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
@@ -640,9 +1124,11 @@ def install(roots, package):
                         if not item[:1].isupper():
                             # a package (Java packages are lower case, classes start with a capital)
                             check_import(name + "." + item, frame)
-                    if import_denied(name, frame):
+                    if views or import_denied(name, frame):
                         # __import__ hands back the package itself: a plugin calling it straight would get all
-                        # of java.io past the checks, so it gets a stand-in holding only the checked names
+                        # of java.io past the checks, so it gets a stand-in holding only the checked names; and a
+                        # from-import of a checked class (java.util.Formatter, java.io.File) must give its stand-in,
+                        # not the real class the package holds
                         module = original_import(name, globals, locals, fromlist, level)
                         stand_in = types.ModuleType(name)
                         for item in fromlist:
@@ -660,6 +1146,21 @@ def install(roots, package):
                 pid = plugin_at(caller(1), immediate=True)
                 if pid is not None:
                     deny(pid, "tamper", name)
+            elif elyx["mounts"]:
+                frame = caller(1)
+                if name == elyx_ns or name.startswith(elyx_ns + "."):
+                    elyx_cross(name, fromlist, frame)
+                else:
+                    full = elyx_redirect(name, frame)
+                    if full is not None:
+                        # an Elyx plugin's absolute import of its own module (import src.helpers, from utils import x):
+                        # its package under ElyxPlugins.<id>, never a global module of that name
+                        original_import(full, globals, locals, fromlist, 0)
+                        if fromlist:
+                            return sys.modules[full]
+                        return sys.modules[full[:len(full) - len(name)] + name.partition(".")[0]]
+        elif level and elyx["mounts"]:
+            elyx_cross_relative(name, globals, level, fromlist, caller(1))
         return original_import(name, globals, locals, fromlist, level)
 
     builtins.__import__ = guarded_import
@@ -679,6 +1180,15 @@ def install(roots, package):
                     pid = plugin_at(caller(1), immediate=True)
                     if pid is not None:
                         deny(pid, "tamper", name)
+                elif elyx["mounts"]:
+                    if root == elyx_ns:
+                        elyx_cross(name, (), caller(1))
+                    else:
+                        full = elyx_redirect(name, caller(1))
+                        if full is not None:
+                            return original_import_module(full)
+            elif name and elyx["mounts"] and isinstance(package, str):
+                elyx_cross_relative(name.lstrip("."), {"__package__": package}, len(name) - len(name.lstrip(".")), (), caller(1))
             return original_import_module(name, package)
 
         guarded_import_module.__name__ = "import_module"
@@ -693,9 +1203,9 @@ def install(roots, package):
     # runs, this thread is noted as the plugin's. The plugin is looked for anywhere under the code that started
     # the thread (fail closed): the app itself is Java and almost never makes a Python thread, so a Python thread
     # born while a plugin is on the stack is the plugin's doing. The tag is dropped the moment the thread ends.
-    def run_as(pid, func, args, kwargs):
+    def run_as(owner, func, args, kwargs):
         ident = _thread.get_ident()
-        thread_owner[ident] = pid
+        thread_owner[ident] = owner
         try:
             return func(*args, **(kwargs or {}))
         finally:
@@ -706,8 +1216,8 @@ def install(roots, package):
         if not callable(original):
             return
         def guarded(func, *a, **k):
-            pid = plugin_at(caller(1))  # the plugin under whoever is starting this thread
-            wrapped = func if pid is None else (lambda *fa, **fk: run_as(pid, func, fa, fk))
+            owner = owner_at(caller(1))  # the plugin (and its generation) under whoever is starting this thread
+            wrapped = func if owner is None else (lambda *fa, **fk: run_as(owner, func, fa, fk))
             return original(wrapped, *a, **k)
         guarded.__name__ = getattr(original, "__name__", attr)
         try:
@@ -728,15 +1238,33 @@ def install(roots, package):
         if pid is not None:
             deny(pid, "tamper", "guard control")
 
+    def check_control():
+        """For the SDK's own engine-only entry points (the elyx facade's environment registry)."""
+        control_caller_ok(1)
+
     def register(module_globals, plugin_id):
         control_caller_ok(1)
-        registry[id(module_globals)] = (module_globals, str(plugin_id))
+        plugin_id = str(plugin_id)
+        registry[id(module_globals)] = (module_globals, plugin_id, generation.get(plugin_id, 0))
 
-    def forget(plugin_id):
+    def revoke(plugin_id):
+        """The plugin unloaded: what is left of this instance keeps its identity, revoked (see generation)."""
         control_caller_ok(1)
         plugin_id = str(plugin_id)
-        for key in [k for k, v in registry.items() if v[1] == plugin_id]:
-            registry.pop(key, None)
+        generation[plugin_id] = generation.get(plugin_id, 0) + 1
+
+    def forget(plugin_id):
+        # the plugin was deleted: revoked like an unload. Its entries stay: dropping them would make code it left
+        # running pass for the app's own code
+        control_caller_ok(1)
+        plugin_id = str(plugin_id)
+        generation[plugin_id] = generation.get(plugin_id, 0) + 1
+
+    def check_own(plugin_id, what):
+        """A plugin acts on its own things only (its settings...): refused when other plugin code is on the stack."""
+        pid = plugin_at(caller(2))
+        if pid is not None and pid != str(plugin_id):
+            deny(pid, "tamper", "%s of another plugin" % what)
 
     def current_plugin():
         try:
@@ -777,7 +1305,22 @@ def install(roots, package):
         except Exception:
             pass
 
+    # importlib (source and bytecode files) and zipimport read code through io.open_code: never from the plugins folder
+    import _io as _io_native
+    original_open_code = getattr(_io_native, "open_code", None)
+    if callable(original_open_code):
+        def checked_open_code(path):
+            if plugins_place(path):
+                pid = plugin_at(caller(1))
+                deny(pid if pid is not None else "", "tamper", "code read from the plugins folder: %s" % os.path.basename(str(path)))
+            return original_open_code(path)
+
+        checked_open_code.__name__ = "open_code"
+        _io_native.open_code = checked_open_code
+
     import io as _io_mod
+    if getattr(_io_mod, "open_code", None) is original_open_code:
+        _io_mod.open_code = _io_native.open_code
     _orig_open = builtins.open
     wrap_opener(builtins, "open", lambda f: f.fileno())
     if getattr(_io_mod, "open", None) is _orig_open:
@@ -786,7 +1329,9 @@ def install(roots, package):
         wrap_opener(_io_mod, "open", lambda f: f.fileno())
     wrap_opener(os, "open", lambda fd: fd)
 
-    _api.update(register=register, forget=forget, current_plugin=current_plugin, check_java_class=check_java_class)
+    _api.update(register=register, forget=forget, current_plugin=current_plugin, check_java_class=check_java_class,
+                elyx_mount=elyx_mount, elyx_unmount=elyx_unmount, check_control=check_control, revoke=revoke,
+                check_own=check_own)
     sys.addaudithook(hook)
 
 
@@ -805,3 +1350,30 @@ def current_plugin():
 def check_java_class(name):
     if _api:
         _api["check_java_class"](name)
+
+
+def elyx_mount(plugin_id, root, search=(), on_module=None):
+    _api["elyx_mount"](plugin_id, root, search, on_module)
+
+
+def elyx_unmount(plugin_id):
+    if _api:
+        _api["elyx_unmount"](plugin_id)
+
+
+def check_control():
+    """Refuses (as tamper) when plugin code is on the stack: for engine-only calls of the SDK."""
+    if _api:
+        _api["check_control"]()
+
+
+def revoke(plugin_id):
+    """The engine unloaded the plugin: code of that instance is still the plugin's, with no rights left."""
+    if _api:
+        _api["revoke"](plugin_id)
+
+
+def check_own(plugin_id, what):
+    """Refuses (as tamper) when code of a plugin other than plugin_id is on the stack."""
+    if _api:
+        _api["check_own"](plugin_id, what)

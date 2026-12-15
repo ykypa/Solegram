@@ -73,6 +73,17 @@ public final class Solegram {
             if (SolegramConfig.disableVibration) {
                 applyVibrationSetting();
             }
+            // the per-row caches (others' looks, shapes, name effects, cloud profiles) are parsed off the UI thread
+            // before the first chat list asks for them
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                try {
+                    SolegramNameEmojiShare.warm();
+                    SolegramNameEffect.warm();
+                    SolegramCloud.warm();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
         } catch (Throwable e) {
             FileLog.e(e);
         }

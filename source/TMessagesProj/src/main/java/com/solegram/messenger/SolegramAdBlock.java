@@ -529,9 +529,15 @@ public final class SolegramAdBlock {
             }
             long saved = 0;
             try {
-                final Object value = SolegramConfig.prefs().getAll().get(KEY_TOTAL);
-                if (value instanceof Number) {
-                    saved = Math.max(0, ((Number) value).longValue());
+                final android.content.SharedPreferences p = SolegramConfig.prefs();
+                try {
+                    saved = Math.max(0, p.getLong(KEY_TOTAL, 0));
+                } catch (ClassCastException notLong) {
+                    try {
+                        saved = Math.max(0, p.getInt(KEY_TOTAL, 0));
+                    } catch (ClassCastException other) {
+                        saved = 0;
+                    }
                 }
             } catch (Exception e) {
                 FileLog.e(e);

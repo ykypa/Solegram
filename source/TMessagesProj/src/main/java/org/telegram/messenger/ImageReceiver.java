@@ -1178,6 +1178,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             if (drawable instanceof AvatarDrawable) {
                 ((AvatarDrawable) drawable).setRoundRadius(r[0]);
                 ((AvatarDrawable) drawable).solegramForcedForm = solegramAvatarForm();
+                ((AvatarDrawable) drawable).solegramSetFormOwner(this);
             } else {
                 BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
                 if (bitmapDrawable instanceof RLottieDrawable) {

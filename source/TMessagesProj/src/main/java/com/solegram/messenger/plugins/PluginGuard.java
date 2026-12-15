@@ -100,6 +100,9 @@ public final class PluginGuard {
 
     /** Reads, hashes and analyzes a plugin file; reports are cached by hash. Background threads only. */
     public static PluginSecurity.Report scan(File file, boolean force) throws Exception {
+        if (ElyxArchive.isElyxArchive(file)) {
+            return scanElyx(file, force);
+        }
         byte[] data = read(file);
         String sha = PluginSecurity.sha256(data);
         if (!force) {
@@ -120,6 +123,36 @@ public final class PluginGuard {
         return report;
     }
 
+    /**
+     * A structured (Elyx) archive: its SHA-256 is the identity (blocklist, reviewed marks, cache), the report covers every
+     * Python file in it and in its wheels (ElyxArchive validates the whole archive first; an unsafe one is refused with
+     * the reason, never analyzed).
+     */
+    private static PluginSecurity.Report scanElyx(File file, boolean force) throws Exception {
+        String sha = ElyxArchive.sha256(file);
+        if (!force) {
+            PluginSecurity.Report cached = memory.get(sha);
+            if (cached == null) {
+                cached = readCache(sha);
+                if (cached != null) {
+                    memory.put(sha, cached);
+                }
+            }
+            if (cached != null) {
+                return cached;
+            }
+        }
+        ElyxArchive.Info info = ElyxArchive.inspect(file);
+        if (!sha.equals(info.sha256)) {
+            throw new IllegalStateException("the archive changed while it was checked");
+        }
+        PluginSecurity.Report report = PluginSecurity.analyzeArchive(info.sources, info.dexFiles, info.wheels.keySet(),
+            info.requirements, info.sha256, info.size);
+        memory.put(sha, report);
+        writeCache(report);
+        return report;
+    }
+
     /** Scans in the background; the callback runs on the UI thread. */
     public static void scanAsync(File file, boolean force, Callback callback) {
         queue.postRunnable(() -> {
@@ -127,6 +160,9 @@ public final class PluginGuard {
             String error = null;
             try {
                 report = scan(file, force);
+            } catch (ElyxArchive.ElyxException e) {
+                // an unsafe or broken structured archive: the reason in the user's words
+                error = PluginsController.elyxError(e);
             } catch (Throwable e) {
                 FileLog.e(e);
                 error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();

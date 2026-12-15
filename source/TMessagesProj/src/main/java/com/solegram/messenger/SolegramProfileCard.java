@@ -845,11 +845,18 @@ public final class SolegramProfileCard {
     public static String ownStyle() {
         final Card c = new Card();
         applyLocalStyle(c);
+        // the profile signature rides along (older readers skip the key); the whole style must stay ≤ 2048 characters
+        final String sign = SolegramSignature.ownText();
+        final boolean hasSign = !sign.isEmpty() && sign.length() <= SolegramSignature.MAX_CHARS;
         if (c.profileColor < 0 && c.profileEmoji == 0 && c.customColor1 == 0 && c.customColor2 == 0
-            && c.nameColor < 0 && c.nameEmoji == 0 && c.nameCustom1 == 0 && c.nameCustom2 == 0) {
+            && c.nameColor < 0 && c.nameEmoji == 0 && c.nameCustom1 == 0 && c.nameCustom2 == 0 && !hasSign) {
             return "";
         }
-        return c.encode();
+        final String style = c.encode();
+        if (hasSign && style.length() + sign.length() + SolegramSignature.STYLE_KEY.length() + 2 <= 2048) {
+            return style + "|" + SolegramSignature.STYLE_KEY + "=" + sign;
+        }
+        return style;
     }
 
     /** The profile colour someone published on their card (-1: none, or the card is not read yet). */

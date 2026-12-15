@@ -490,6 +490,8 @@ public class SolegramConfig {
 
     public static void reload() {
         version++;
+        SolegramNameEffect.forgetOwn();
+        SolegramSignature.forgetOwn();
         SharedPreferences p = prefs();
         avatarCorners = clamp(p.getInt("avatarCorners", 100), 0, 100);
         avatarShape = p.getInt("avatarShape", -1);
@@ -616,7 +618,8 @@ public class SolegramConfig {
         aiBaseUrl = p.getString("aiBaseUrl", "");
         // kept encrypted (SolegramSecrets); a plain key of an older version is moved there here
         // moves a plain key of an older version into SolegramSecrets; kept only where the Keystore fails
-        final String migratedKey = SolegramSecrets.migrate(p, "aiApiKey");
+        // (only when a plain copy is there: otherwise the Keystore is not touched at start, aiApiKey() reads it lazily)
+        final String migratedKey = p.contains("aiApiKey") ? SolegramSecrets.migrate(p, "aiApiKey") : null;
         aiKeyLegacyPlain = p.contains("aiApiKey");
         aiKeyLegacy = aiKeyLegacyPlain ? (migratedKey == null ? "" : migratedKey) : "";
         aiModel = p.getString("aiModel", "");
@@ -935,8 +938,16 @@ public class SolegramConfig {
     private static final java.util.List<String> LONG_KEYS = java.util.Arrays.asList("titleEmoji", "lastUpdateCheck");
 
     private static long readLong(SharedPreferences p, String key) {
-        final Object v = p.getAll().get(key);
-        return v instanceof Number ? ((Number) v).longValue() : 0;
+        // (no getAll(): it copies the whole settings file, big caches included, on every reload)
+        try {
+            return p.getLong(key, 0);
+        } catch (ClassCastException notLong) {
+            try {
+                return p.getInt(key, 0);
+            } catch (ClassCastException other) {
+                return 0;
+            }
+        }
     }
 
     private static boolean defaultBoolean(String key) {
@@ -1074,7 +1085,7 @@ public class SolegramConfig {
     }
 
     private static final String[] PRIVATE_PREFIXES = {
-        "scheduledRepeats", "localPins_", "savedTags", "favoriteReactions", "shared", "bioClean_", "card_", "tok_", "loginWhy_",
+        "scheduledRepeats", "localPins_", "savedTags", "favoriteReactions", "shared", "bioClean_", "card_", "tok_", "hasTok_", "loginWhy_",
         "themePreviewSnapshot", "autoUpdate", "monetSeed", "pluginsEngine", "devTestGift", "nowPlayingBio", "lastUpdateCheck",
         "skippedUpdateBuild", "dock"};
 

@@ -1460,6 +1460,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (y1 != 0) {
                 sgDrawHeaderMelt(canvas, y1);
                 sgDrawHeaderFlow(canvas, y1);
+                sgDrawSignature(canvas, y1);
             }
             if (fading) {
                 canvas.restore();
@@ -1491,6 +1492,40 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
          * Solegram: right from the middle of the avatar down, the header turns into the page's colour (the colour the
          * header ends in), fully at its bottom where the page begins: no line between them at any height.
          */
+        private Paint sgSignPaint;
+
+        /**
+         * The user's profile signature (drawn by them, placed from the avatar's centre in header widths): over the
+         * banner / colour, under the avatar and the name; it fades as the header closes or the photo opens.
+         */
+        private void sgDrawSignature(Canvas canvas, int y1) {
+            if (userId == 0 || avatarContainer == null || avatarContainer2 == null) {
+                return;
+            }
+            final com.solegram.messenger.SolegramSignature.Sig sig = com.solegram.messenger.SolegramSignature.of(currentAccount, userId);
+            if (sig == null) {
+                return;
+            }
+            final float open = Math.max(0f, Math.min(1f, extraHeight / Math.max(1f, getHeaderOnlyExtraHeight())));
+            float alpha = open * open * (3f - 2f * open);
+            alpha *= 1f - Math.max(0f, Math.min(1f, expandProgress));
+            if (playProfileAnimation != 0) {
+                alpha *= avatarAnimationProgress;
+            }
+            if (alpha <= 0.01f) {
+                return;
+            }
+            if (sgSignPaint == null) {
+                sgSignPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            }
+            final float ax = avatarContainer2.getX() + avatarContainer.getX() + avatarContainer.getMeasuredWidth() * avatarContainer.getScaleX() / 2f;
+            final float ay = avatarContainer2.getY() + avatarContainer.getY() + avatarContainer.getMeasuredHeight() * avatarContainer.getScaleY() / 2f;
+            canvas.save();
+            canvas.clipRect(0, 0, getMeasuredWidth(), y1);
+            com.solegram.messenger.SolegramSignature.draw(canvas, sig, getMeasuredWidth(), ax, ay, alpha, sgSignPaint);
+            canvas.restore();
+        }
+
         private void sgDrawHeaderFlow(Canvas canvas, int y1) {
             if (!(resourcesProvider instanceof SgPageTint) || avatarContainer == null || avatarContainer2 == null) {
                 return;
@@ -10111,6 +10146,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (userId != 0) {
                 if (infoChanged) {
                     updateProfileData(true);
+                    if (topView != null) {
+                        topView.invalidate(); // a shared style may bring a profile signature
+                    }
                 }
                 if ((mask & MessagesController.UPDATE_MASK_PHONE) != 0) {
                     if (listView != null) {

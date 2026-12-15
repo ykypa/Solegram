@@ -236,6 +236,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         int sgNameEmojiRow = -1;
         int sgNameEffectRow = -1;
         int sgAvatarShapeRow = -1;
+        int sgSignatureRow = -1;
         int sgNameShadowRow = -1;
         com.solegram.messenger.ui.SolegramProfileCardSection sgSection;
         private static final int VIEW_TYPE_SG_DIM = 40;
@@ -577,6 +578,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             } else if (position == sgNameEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NameEmoji),
                                     getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
+                            } else if (position == sgSignatureRow) {
+                                textCell.setTextAndValue(getString(R.string.SG_SignatureTitle),
+                                    getString(com.solegram.messenger.SolegramSignature.ownText().isEmpty() ? R.string.SG_TitleEmojiNone : R.string.SG_TitleEmojiSet), false);
                             } else if (position == sgAvatarShapeRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_OwnAvatarShape),
                                     getString(com.solegram.messenger.SolegramConfig.ownAvatarShape >= 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
@@ -720,7 +724,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         return VIEW_TYPE_INFO;
                     }
                     if (position == sgBannerRow || position == sgPostsRow || position == sgStreakRow || position == sgLinksRow || position == sgMusicEmojiRow
-                            || position == sgNameEmojiRow || position == sgNameEffectRow || position == sgAvatarShapeRow) {
+                            || position == sgNameEmojiRow || position == sgNameEffectRow || position == sgAvatarShapeRow || position == sgSignatureRow) {
                         return VIEW_TYPE_TEXT;
                     }
                     if (position == sgNameShadowRow) {
@@ -792,6 +796,15 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         com.solegram.messenger.SolegramNameEmoji.get(), com.solegram.messenger.SolegramNameEmoji::set, () -> listAdapter.notifyItemChanged(position));
                 } else if (position == sgAvatarShapeRow) {
                     sgShowAvatarShapeSheet(position);
+                } else if (position == sgSignatureRow) {
+                    com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, getResourceProvider(), () -> {
+                        if (listAdapter != null) {
+                            listAdapter.notifyItemChanged(position);
+                        }
+                        if (profilePreview != null) {
+                            profilePreview.invalidate();
+                        }
+                    });
                 } else if (position == sgNameEffectRow) {
                     presentFragment(new com.solegram.messenger.ui.SolegramNameEffectActivity());
                 } else if (position == sgPostsRow && sgSection != null) {
@@ -1336,6 +1349,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             sgInfoRow = -1;
             sgNameEmojiRow = -1;
             sgAvatarShapeRow = -1;
+            sgSignatureRow = -1;
             sgNameEffectRow = -1;
             sgNameShadowRow = -1;
             giftsHeaderRow = -1;
@@ -1375,6 +1389,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 sgNameEmojiRow = rowCount++;
                 // the own avatar's shape, seen by everyone with Solegram (over their own shape setting)
                 sgAvatarShapeRow = rowCount++;
+                sgSignatureRow = rowCount++;
                 sgInfoRow = rowCount++;
             }
             if (type == PAGE_NAME && !isChannel) {
@@ -4244,6 +4259,17 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 );
             }
 
+            // Solegram: the own profile signature, as others see it (under the avatar and the name)
+            if (!isChannel) {
+                final com.solegram.messenger.SolegramSignature.Sig sgSig = com.solegram.messenger.SolegramSignature.own();
+                if (sgSig != null) {
+                    canvas.save();
+                    canvas.clipRect(0, 0, getWidth(), getHeight());
+                    com.solegram.messenger.SolegramSignature.draw(canvas, sgSig, getWidth(), rectF.centerX(), rectF.centerY(), 1f, sgSignPaint);
+                    canvas.restore();
+                }
+            }
+
             imageReceiver.setRoundRadius(isForum ? dp(18) : dp(54));
             imageReceiver.setImageCoords(rectF);
             imageReceiver.draw(canvas);
@@ -4274,6 +4300,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             super.dispatchDraw(canvas);
         }
 
+        private final android.graphics.Paint sgSignPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Path sgRingPath = new android.graphics.Path();
         private final android.graphics.Matrix sgRingMatrix = new android.graphics.Matrix();
         /** Solegram: a tap on the avatar (the customization screen opens the avatar's shape there). */

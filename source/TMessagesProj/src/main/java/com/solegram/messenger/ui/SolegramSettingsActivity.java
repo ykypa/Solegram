@@ -835,7 +835,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         }
         items.add(UItem.asCustom(chatRowsPreview));
         final UItem rows = UItem.asIntSlideView(1, 17, SolegramConfig.chatRowScale / 5, 24,
-            v -> v * 5 == 100 ? getString(R.string.SG_UiScaleDefault) : (v * 5) + "%",
+            v -> (v * 5) + "%",
             v -> {
                 if (v * 5 == SolegramConfig.chatRowScale) {
                     return;
@@ -852,7 +852,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
         items.add(UItem.asHeader(getString(R.string.SG_UiSizeTabs)));
         final UItem tabs = UItem.asIntSlideView(1, 17, SolegramConfig.tabsScale / 5, 23,
-            v -> v * 5 == 100 ? getString(R.string.SG_UiScaleDefault) : (v * 5) + "%",
+            v -> (v * 5) + "%",
             v -> {
                 if (v * 5 == SolegramConfig.tabsScale) {
                     return;
@@ -958,7 +958,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asCustom(uiScalePreview));
         final int step = com.solegram.messenger.SolegramUiScale.STEP;
         final UItem slider = UItem.asIntSlideView(1, com.solegram.messenger.SolegramUiScale.MIN / step, saved / step, max / step,
-            v -> v * step == 100 ? getString(R.string.SG_UiScaleDefault) : (v * step) + "%",
+            v -> (v * step) + "%",
             v -> {
                 final int p = v * step;
                 if (p == com.solegram.messenger.SolegramUiScale.saved()) {
@@ -3581,6 +3581,17 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == ID_CLOUD) {
+            // a report for support: checks the server now and copies what it found
+            BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.forward, getString(R.string.SG_CloudChecking)).show();
+            com.solegram.messenger.SolegramCloud.diagnostics(currentAccount, report -> {
+                AndroidUtilities.addToClipboard(report);
+                if (fragmentView != null && !isFinishing()) {
+                    BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.copy, getString(R.string.SG_CloudReportCopied)).show();
+                }
+            });
+            return true;
+        }
         return false;
     }
 

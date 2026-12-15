@@ -112,45 +112,78 @@ public final class SolegramCloud {
         return cache;
     }
 
+    /** Loads the cached profiles off the UI thread before the first list asks for them. */
+    public static void warm() {
+        cache();
+        // the first Keystore decrypt of each account's token happens here, not on the UI thread at the first push
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            try {
+                final UserConfig uc = UserConfig.getInstance(a);
+                if (uc.isClientActivated() && hasToken(uc.getClientUserId())) {
+                    token(uc.getClientUserId());
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+    }
+
     private static void scheduleSave() {
         if (saveScheduled) {
             return;
         }
         saveScheduled = true;
         queue.postRunnable(() -> {
-            final JSONObject o = new JSONObject();
+            // the entries are copied under the lock (rows ask want()/marksOr() under it on the UI thread); the JSON is
+            // built outside it
+            final long[] ids;
+            final Entry[] copies;
             synchronized (SolegramCloud.class) {
                 saveScheduled = false;
-                try {
-                    // the newest ones are kept when there are too many
-                    final ArrayList<Map.Entry<Long, Entry>> all = new ArrayList<>(cache().entrySet());
-                    if (all.size() > KEEP) {
-                        all.sort((a, b) -> Long.compare(b.getValue().fetched, a.getValue().fetched));
-                        for (int i = all.size() - 1; i >= KEEP; i--) {
-                            cache().remove(all.get(i).getKey());
-                        }
+                // the newest ones are kept when there are too many
+                final ArrayList<Map.Entry<Long, Entry>> all = new ArrayList<>(cache().entrySet());
+                if (all.size() > KEEP) {
+                    all.sort((a, b) -> Long.compare(b.getValue().fetched, a.getValue().fetched));
+                    for (int i = all.size() - 1; i >= KEEP; i--) {
+                        cache().remove(all.get(i).getKey());
                     }
-                    for (Map.Entry<Long, Entry> me : cache().entrySet()) {
-                        final Entry e = me.getValue();
-                        final JSONObject v = new JSONObject();
-                        if (e.has) {
-                            v.put("h", true);
-                            v.put("l", e.look);
-                            v.put("n", e.name);
-                            if (!e.card.isEmpty()) {
-                                v.put("c", e.card);
-                            }
-                            if (!e.style.isEmpty()) {
-                                v.put("s", e.style);
-                            }
-                        }
-                        v.put("f", e.fetched);
-                        o.put(String.valueOf(me.getKey()), v);
-                    }
-                } catch (Throwable t) {
-                    FileLog.e(t);
-                    return;
                 }
+                ids = new long[cache().size()];
+                copies = new Entry[ids.length];
+                int i = 0;
+                for (Map.Entry<Long, Entry> me : cache().entrySet()) {
+                    final Entry e = me.getValue(), c = new Entry();
+                    c.has = e.has;
+                    c.look = e.look;
+                    c.name = e.name;
+                    c.card = e.card;
+                    c.style = e.style;
+                    c.fetched = e.fetched;
+                    ids[i] = me.getKey();
+                    copies[i++] = c;
+                }
+            }
+            final JSONObject o = new JSONObject();
+            try {
+                for (int i = 0; i < ids.length; i++) {
+                    final Entry e = copies[i];
+                    final JSONObject v = new JSONObject();
+                    if (e.has) {
+                        v.put("h", true);
+                        v.put("l", e.look);
+                        v.put("n", e.name);
+                        if (e.card != null && !e.card.isEmpty()) {
+                            v.put("c", e.card);
+                        }
+                        if (e.style != null && !e.style.isEmpty()) {
+                            v.put("s", e.style);
+                        }
+                    }
+                    v.put("f", e.fetched);
+                    o.put(String.valueOf(ids[i]), v);
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+                return;
             }
             prefs().edit().putString("profiles", o.toString()).apply();
         }, 2000);
@@ -457,7 +490,7 @@ public final class SolegramCloud {
         st.error = p.getString("err_" + self, null);
         st.loginWhy = p.getString("loginWhy_" + self, null);
         st.nothing = p.getBoolean("nothing_" + self, false);
-        st.loggedIn = p.contains("tok_" + self);
+        st.loggedIn = hasToken(self);
         return st;
     }
 
@@ -582,7 +615,7 @@ public final class SolegramCloud {
             }
             any |= !values[3].isEmpty();
             noteResult(self, null, !any); // (an old error goes either way)
-            if (any && prefs().contains("tok_" + self)) {
+            if (any && hasToken(self)) {
                 checkServerCopy(account);
             }
             if (done != null) {
@@ -747,11 +780,53 @@ public final class SolegramCloud {
         void run(@Nullable String token);
     }
 
+    // The server token (for the owner it carries the admin right to the badges) is kept encrypted with a Keystore key
+    // (SolegramSecrets, a class plugins may not reach), not as plain text in the settings; "hasTok_" only says there
+    // is one. A plain one of an older version is moved over on first use; where the Keystore fails it stays plain.
+    private static final String SECRET_TOKEN = "cloudTok_";
+
+    private static boolean hasToken(long self) {
+        final SharedPreferences p = prefs();
+        return p.getBoolean("hasTok_" + self, false) || p.contains("tok_" + self);
+    }
+
+    @Nullable
+    private static String token(long self) {
+        final SharedPreferences p = prefs();
+        final String plain = p.getString("tok_" + self, null);
+        if (plain != null) {
+            if (SolegramSecrets.put(SECRET_TOKEN + self, plain)) {
+                p.edit().remove("tok_" + self).putBoolean("hasTok_" + self, true).apply();
+            }
+            return plain;
+        }
+        if (!p.getBoolean("hasTok_" + self, false)) {
+            return null;
+        }
+        final String v = SolegramSecrets.get(SECRET_TOKEN + self);
+        if (TextUtils.isEmpty(v)) {
+            p.edit().remove("hasTok_" + self).apply(); // the Keystore key is gone (data moved): log in again
+            return null;
+        }
+        return v;
+    }
+
+    private static void saveToken(long self, String token) {
+        final SharedPreferences.Editor e = prefs().edit();
+        if (SolegramSecrets.put(SECRET_TOKEN + self, token)) {
+            e.remove("tok_" + self).putBoolean("hasTok_" + self, true);
+        } else {
+            e.putString("tok_" + self, token);
+        }
+        e.apply();
+    }
+
     private static void forgetToken(long userId) {
         // logged in again later: everything is sent again (the server may have lost it). A field that was shared goes
         // as it is now even when emptied meanwhile ("\u0000"), else a look switched off here would stay on the server.
         final SharedPreferences p = prefs();
-        final SharedPreferences.Editor e = p.edit().remove("tok_" + userId).remove("sent_" + userId);
+        SolegramSecrets.put(SECRET_TOKEN + userId, "");
+        final SharedPreferences.Editor e = p.edit().remove("tok_" + userId).remove("hasTok_" + userId).remove("sent_" + userId);
         for (String f : FIELDS) {
             final String was = p.getString("sent_" + f + "_" + userId, null);
             if (was != null && !was.isEmpty()) {
@@ -770,7 +845,7 @@ public final class SolegramCloud {
 
     private static void withToken(int account, TokenCallback done) {
         final long self = UserConfig.getInstance(account).getClientUserId();
-        final String saved = prefs().getString("tok_" + self, null);
+        final String saved = token(self);
         if (saved != null) {
             done.run(saved);
             return;
@@ -971,7 +1046,8 @@ public final class SolegramCloud {
                 }
                 loggingIn[account] = false;
                 loginFailedAt[account] = 0;
-                prefs().edit().putString("tok_" + self, result).remove("loginWhy_" + self).apply();
+                saveToken(self, result);
+                prefs().edit().remove("loginWhy_" + self).apply();
                 done.run(result);
             });
         }, attempt == 0 ? 1200 : 0);
@@ -1106,7 +1182,8 @@ public final class SolegramCloud {
                 }
                 loggingIn[account] = false;
                 loginFailedAt[account] = 0;
-                prefs().edit().putString("tok_" + self, result).remove("loginWhy_" + self).apply();
+                saveToken(self, result);
+                prefs().edit().remove("loginWhy_" + self).apply();
                 done.run(result);
             });
         });
@@ -1124,13 +1201,45 @@ public final class SolegramCloud {
             final org.telegram.messenger.SharedConfig.ProxyInfo info = org.telegram.messenger.SharedConfig.currentProxy;
             final org.telegram.utils.proxy.ProxySettings ps = info != null ? info.settings : null;
             if (org.telegram.messenger.SharedConfig.isProxyEnabled() && ps != null && ps.getType() == org.telegram.utils.proxy.ProxySettings.Type.SOCKS5 && TextUtils.isEmpty(ps.getSecret())
-                && TextUtils.isEmpty(ps.getUser()) && TextUtils.isEmpty(ps.getPassword()) && !TextUtils.isEmpty(ps.getAddress()) && ps.getPort() > 0) {
+                && !TextUtils.isEmpty(ps.getAddress()) && ps.getPort() > 0) {
+                // a SOCKS5 proxy with a login works too now: its name and password are answered only for that proxy
+                socksLogin(ps.getAddress(), ps.getUser(), ps.getPassword());
                 return new java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress.createUnresolved(ps.getAddress(), ps.getPort()));
             }
         } catch (Throwable ignore) {
         }
         return java.net.Proxy.NO_PROXY;
     }
+
+    private static volatile String socksHost, socksUser, socksPass;
+    private static boolean authenticatorSet;
+
+    /** Telegram's SOCKS5 login for our own requests: answered only for that proxy's host and a SOCKS request. */
+    private static synchronized void socksLogin(String host, String user, String pass) {
+        socksHost = host;
+        socksUser = user;
+        socksPass = pass;
+        if (TextUtils.isEmpty(user) || authenticatorSet) {
+            return;
+        }
+        authenticatorSet = true;
+        java.net.Authenticator.setDefault(new java.net.Authenticator() {
+            @Override
+            protected java.net.PasswordAuthentication getPasswordAuthentication() {
+                final String h = socksHost, u = socksUser, p = socksPass;
+                final String protocol = getRequestingProtocol();
+                if (h == null || TextUtils.isEmpty(u) || protocol == null || !protocol.toUpperCase(java.util.Locale.ROOT).startsWith("SOCKS")
+                    || !h.equalsIgnoreCase(getRequestingHost())) {
+                    return null;
+                }
+                return new java.net.PasswordAuthentication(u, p == null ? new char[0] : p.toCharArray());
+            }
+        });
+    }
+
+    /** The last network failure of a request to the server (for the report), or null. */
+    private static volatile String lastNetError;
+    private static volatile String lastRoute = "direct";
 
     @Nullable
     private static String http(String method, String url, @Nullable String json, @Nullable String token) {
@@ -1140,9 +1249,26 @@ public final class SolegramCloud {
     /** A small JSON request; the body on 2xx, else null (status[0] = the HTTP status, 0 on a network error). */
     @Nullable
     private static String http(String method, String url, @Nullable String json, @Nullable String token, @Nullable int[] status) {
+        // the proxy Telegram uses first (when it is a SOCKS5 one); when the server can't be reached through it, directly
+        // too (a proxy that doesn't pass HTTPS). A proxy the person switched off is never used, and a direct request
+        // is never sent twice (a POST that reached the server would be repeated).
+        final java.net.Proxy proxy = proxyForRequests();
+        final int[] st = status != null ? status : new int[1];
+        String body = http(method, url, json, token, st, proxy);
+        if (body == null && st[0] == 0 && proxy != null && proxy != java.net.Proxy.NO_PROXY) {
+            body = http(method, url, json, token, st, java.net.Proxy.NO_PROXY);
+        }
+        return body;
+    }
+
+    @Nullable
+    private static String http(String method, String url, @Nullable String json, @Nullable String token, int[] status, java.net.Proxy proxy) {
+        if (proxy == null) {
+            return null;
+        }
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection(proxyForRequests());
+            c = (HttpURLConnection) new URL(url).openConnection(proxy);
             c.setRequestMethod(method);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
@@ -1161,9 +1287,9 @@ public final class SolegramCloud {
                 }
             }
             final int code = c.getResponseCode();
-            if (status != null) {
-                status[0] = code;
-            }
+            status[0] = code;
+            lastRoute = proxy == java.net.Proxy.NO_PROXY ? "direct" : "socks";
+            lastNetError = null;
             if (code < 200 || code >= 300) {
                 return null;
             }
@@ -1180,9 +1306,9 @@ public final class SolegramCloud {
                 return out.toString("UTF-8");
             }
         } catch (Throwable t) {
-            if (status != null) {
-                status[0] = 0;
-            }
+            status[0] = 0;
+            lastNetError = (proxy == java.net.Proxy.NO_PROXY ? "direct: " : "socks: ") + t.getClass().getSimpleName()
+                + (t.getMessage() != null ? " " + (t.getMessage().length() > 120 ? t.getMessage().substring(0, 120) : t.getMessage()) : "");
             return null;
         } finally {
             if (c != null) {
@@ -1191,4 +1317,36 @@ public final class SolegramCloud {
         }
     }
     // endregion
+
+    /**
+     * A report for support (the settings row's long press): the app's version, what the last attempts did and a live
+     * check of the server (how long it took, which way). No token, look or other secret goes in it. UI thread callback.
+     */
+    public static void diagnostics(int account, Utilities.Callback<String> done) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final Status st = status(account);
+        queue.postRunnable(() -> {
+            final long t0 = android.os.SystemClock.elapsedRealtime();
+            final int[] code = new int[1];
+            final String body = http("GET", BASE + "/v1/profiles?ids=" + self, null, null, code);
+            final long ms = android.os.SystemClock.elapsedRealtime() - t0;
+            final StringBuilder b = new StringBuilder();
+            b.append("Solegram ").append(Solegram.getVersionName()).append(" · Android ").append(android.os.Build.VERSION.RELEASE).append('\n');
+            b.append("account ").append(self).append(" · logged in ").append(st.loggedIn).append('\n');
+            b.append("last ok ").append(st.okAt == 0 ? "never" : new java.util.Date(st.okAt).toString()).append('\n');
+            b.append("error ").append(st.error).append(" · login ").append(st.loginWhy).append(" · nothing ").append(st.nothing).append('\n');
+            b.append("server ").append(code[0]).append(" in ").append(ms).append(" ms via ").append(lastRoute);
+            if (body != null) {
+                b.append(body.contains("\"" + self + "\"") ? " · holds this profile" : " · has nothing of this profile");
+            }
+            b.append('\n');
+            if (lastNetError != null) {
+                b.append("network ").append(lastNetError).append('\n');
+            }
+            b.append("proxy ").append(org.telegram.messenger.SharedConfig.isProxyEnabled() ? "on" : "off")
+                .append(" · bot fallback at ").append(prefs().getLong("botAutoAt_" + self, 0));
+            final String report = b.toString();
+            AndroidUtilities.runOnUIThread(() -> done.run(report));
+        });
+    }
 }

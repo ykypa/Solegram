@@ -144,7 +144,8 @@ public final class PluginRuntimeGuard {
         if (report.has("code_native") || report.has("sys_native_lib")) {
             set.add(PERM_NATIVE);
         }
-        if (report.has("sys_dex")) {
+        // an Elyx archive that carries DEX code in its assets loads it itself (InMemoryDexClassLoader...)
+        if (report.has("sys_dex") || report.has("pkg_dex")) {
             set.add(PERM_DEX);
         }
         if (report.has("code_exec") || report.has("code_exec_static")) {

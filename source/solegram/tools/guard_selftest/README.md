@@ -15,3 +15,18 @@ checks, jclass/import name checks, thread attribution, guard-control protection)
 own class resolution.
 
 `attacks/64_*` runs its callback with no plugin frame on the stack (as Java would): `python3 -I harness_cb.py attacks/64_partial_callback.py`.
+
+Structured (Elyx) plugins: `attacks_elyx/*` run as the entry module of an unpacked Elyx plugin "evil" (next to a
+"victim" plugin), imported through the guard's own `ElyxPlugins.<id>` importer:
+
+    for a in attacks_elyx/*.py; do echo -n "$a "; python3 -I harness_elyx.py "$a"; done
+
+Expected: every `attacks_elyx/7*` prints `BLOCKED ... (as evil)` (writing into its own or another plugin's unpacked
+folder, a pre-filled / foreign module or a forged spec given to the loader, importing another plugin's modules,
+traversal in module names, a callback handed to another plugin's code, mounting or registering an environment from
+plugin code; `8*`: java.io.File / PrintWriter / Formatter / FileDescriptor aimed at guarded places, code imported from
+the plugins folder through sys.path, spec_from_file_location or zipimport, another plugin's settings); `attacks_elyx/98*`
+(a multi-module plugin with relative / absolute imports, data modules, assets and strings through `elyx`, a coding
+cookie that must change nothing) prints `PASS`. Each run lays out a manifest like Java's: the importer refuses modules
+whose bytes differ from it. The Java side of the format (archive validation, unpacking) is checked by
+`../elyx_tests/run.sh`.

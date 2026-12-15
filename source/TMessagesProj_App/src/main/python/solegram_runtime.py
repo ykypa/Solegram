@@ -30,6 +30,7 @@ _logger = log_utils.get_logger("pysdk")
 _lock = threading.RLock()
 _modules = {}  # plugin id -> module name
 _aliases = {}  # plugin id -> display name registered in sys.modules
+_elyx = set()  # ids of loaded structured (Elyx) plugins: their modules live under ElyxPlugins.<id>
 
 _state = {
     "plugins_dir": None,
@@ -370,11 +371,15 @@ def _module_name(plugin_id):
 def load_plugin(plugin_id, path):
     plugin_id = str(plugin_id)
     path = os.path.abspath(str(path))
+    if os.path.isdir(path):
+        # a structured (Elyx) plugin: the folder Java unpacked its archive to
+        return _load_elyx(plugin_id, path)
     with _lock:
         if plugin_registry.get_plugin(plugin_id) is not None:
             unload_plugin(plugin_id)
-        with open(path, "r", encoding="utf-8-sig") as f:
-            source = f.read()
+        with open(path, "rb") as f:
+            # exactly the text PluginSecurity analyzed (strict UTF-8, newlines normalized), compiled as a str
+            source = _guard.source_text(f.read())
         meta = metadata_parser.parse_source(source, path)
         if meta.get("app_version") and not satisfies(_state["app_version"], meta["app_version"]):
             raise PluginLoadError(f"Requires app version {meta['app_version']} (this is {_state['app_version']})")
@@ -430,6 +435,134 @@ def load_plugin(plugin_id, path):
         return _Handle(plugin)
 
 
+# --------------------------------------------------------------------------- structured (Elyx) plugins
+
+_ELYX_META = ".sg_meta.json"
+_ELYX_NS = "ElyxPlugins"
+
+
+def _inside(root, relative):
+    """root/<relative> as a real path that stays inside root, or None (the manifest is Java's, but re-checked)."""
+    if not isinstance(relative, str) or not relative or relative.startswith(("/", "\\")) or "\x00" in relative:
+        return None
+    real = os.path.realpath(os.path.join(root, relative))
+    return real if real == root or real.startswith(root + os.sep) else None
+
+
+def _read_elyx_meta(plugin_id, root):
+    """The manifest Java wrote next to the unpacked files: only its structure is taken, every path is re-checked."""
+    import json
+    meta_path = os.path.join(root, _ELYX_META)
+    if os.path.getsize(meta_path) > 8 * 1024 * 1024:
+        raise PluginLoadError("Elyx manifest too large")
+    with open(meta_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    if not isinstance(raw, dict) or raw.get("v") != 1 or raw.get("id") != plugin_id:
+        raise PluginLoadError("Elyx manifest does not belong to this plugin")
+    entry = _inside(root, raw.get("entry"))
+    if entry is None or not entry.endswith(".py") or not os.path.isfile(entry):
+        raise PluginLoadError("Elyx entry module not found")
+    # the dotted name of the entry module under ElyxPlugins.<id>
+    parts = os.path.relpath(entry, root)[:-3].split(os.sep)
+    if parts and parts[-1] == "__init__":
+        parts = parts[:-1]
+    if not parts or not all(p.isidentifier() for p in parts):
+        raise PluginLoadError("Elyx entry module path is not importable")
+    wheels = []
+    for w in raw.get("wheels") or []:
+        real = _inside(root, w)
+        if real is None or not os.path.isdir(real):
+            raise PluginLoadError("Elyx wheel folder missing: %r" % (w,))
+        wheels.append(os.path.relpath(real, root))
+    assets = _inside(root, raw["assets"]) if raw.get("assets") else None
+    strings = _inside(root, raw["strings"]) if raw.get("strings") else None
+    meta = raw.get("metainfo") if isinstance(raw.get("metainfo"), dict) else {}
+    refmap = raw.get("refmap") if isinstance(raw.get("refmap"), dict) else {}
+    return {
+        "entry": ".".join(parts),
+        # the entry module's own folder is searched too (after the root): «from helpers import x» beside main.py
+        "entry_dir": os.path.dirname(os.path.relpath(entry, root)),
+        "wheels": wheels,
+        "assets": assets if assets and os.path.isdir(assets) else None,
+        "strings": strings if strings and os.path.exists(strings) else None,
+        "metainfo": {str(k): v for k, v in meta.items() if isinstance(v, (str, int, float, bool, list, type(None)))},
+        "refmap": {str(k): str(v) for k, v in refmap.items() if isinstance(v, str)},
+    }
+
+
+def _elyx_plugin_class(module):
+    """The first BasePlugin subclass defined in the entry module, else the first one it imported (as Elyx does)."""
+    from base_plugin import BasePlugin
+    imported = None
+    for value in list(module.__dict__.values()):
+        if isinstance(value, type) and issubclass(value, BasePlugin) and value is not BasePlugin:
+            if value.__module__ == module.__name__:
+                return value
+            if imported is None:
+                imported = value
+    return imported
+
+
+def _load_elyx(plugin_id, root):
+    import importlib
+    import elyx as _elyx_facade
+    root = os.path.realpath(root)
+    with _lock:
+        if plugin_registry.get_plugin(plugin_id) is not None or plugin_id in _elyx:
+            unload_plugin(plugin_id)
+        info = _read_elyx_meta(plugin_id, root)
+        meta = info["metainfo"]
+        if meta.get("app_version") and not satisfies(_state["app_version"], meta["app_version"]):
+            raise PluginLoadError(f"Requires app version {meta['app_version']} (this is {_state['app_version']})")
+        if meta.get("sdk_version") and not satisfies(_state["sdk_version"], meta["sdk_version"]):
+            # advisory for Elyx plugins: they are written against exteraGram's newer SDK numbering (">=1.4.5.3")
+            # while ours stays 1.4.5.0 for single-file plugins; refusing them would refuse every real one
+            log_utils._plugin_logger(plugin_id).warning("declares plugin SDK %s (this is %s): loading anyway",
+                                                        meta["sdk_version"], _state["sdk_version"])
+        search = ([info["entry_dir"]] if info["entry_dir"] else []) + info["wheels"]
+        # the guard owns the importer: it registers every module of the plugin before that module's code runs
+        _guard.elyx_mount(plugin_id, root, search, log_utils._register_file)
+        _elyx.add(plugin_id)
+        _elyx_facade._sg_register(plugin_id, {
+            "root": root,
+            "metainfo": meta,
+            "refmap": info["refmap"],
+            "assets": info["assets"],
+            "strings": info["strings"],
+        })
+        plugin = None
+        try:
+            with plugin_registry.loading(plugin_id):
+                module_name = "%s.%s.%s" % (_ELYX_NS, plugin_id, info["entry"])
+                module = importlib.import_module(module_name)
+                _modules[plugin_id] = module_name
+                cls = _elyx_plugin_class(module)
+                if cls is None:
+                    raise PluginLoadError("No BasePlugin subclass found in the entry module")
+                cls.id = plugin_id
+                cls.name = meta.get("name") or plugin_id
+                cls.description = meta.get("description") or ""
+                cls.author = meta.get("author") or ""
+                cls.version = meta.get("version") or "1.0"
+                cls.icon = meta.get("icon")
+                cls.min_version = meta.get("app_version")
+                plugin = cls()
+                plugin.id = plugin_id
+                plugin_registry.set_plugin(plugin_id, plugin)
+                plugin.on_plugin_load()
+                plugin.enabled = True
+                plugin.initialized = True
+                if _overrides(cls, "on_updates_hook"):
+                    _PC.setUpdatesHook(plugin_id, True)
+        except BaseException as e:
+            log_utils._plugin_logger(plugin_id).error("loading failed:\n%s", traceback.format_exc())
+            _release(plugin_id, plugin, call_unload=False)
+            if isinstance(e, (PluginLoadError, SyntaxError, ImportError)):
+                raise
+            raise PluginLoadError(f"{type(e).__name__}: {e}") from e
+        return _Handle(plugin)
+
+
 def _release(plugin_id, plugin, call_unload=True):
     if plugin is not None:
         if call_unload:
@@ -445,12 +578,32 @@ def _release(plugin_id, plugin, call_unload=True):
     plugin_registry.run_cleanups(plugin_id)
     plugin_registry.set_plugin(plugin_id, None)
     log_utils._release_plugin(plugin_id)
+    # whatever of this instance still runs (a thread it started, a callback it gave to Java) keeps the plugin's
+    # identity, revoked: no rights, and not the identity of the plugin loaded next under this id
+    try:
+        _guard.revoke(plugin_id)
+    except Exception:
+        _logger.error("revoking %s failed:\n%s", plugin_id, traceback.format_exc())
     module_name = _modules.pop(plugin_id, None)
     if module_name is not None:
         sys.modules.pop(module_name, None)
     alias = _aliases.pop(plugin_id, None)
     if alias is not None:
         sys.modules.pop(alias, None)
+    if plugin_id in _elyx:
+        _elyx.discard(plugin_id)
+        # every ElyxPlugins.<id> module goes with the mount. The guard's registry keeps the module globals (as for a
+        # single-file plugin): code of the plugin still running on a thread it left behind stays attributed to it,
+        # with no permissions left (PluginRuntimeGuard.unregister), instead of passing for the app's own code
+        try:
+            _guard.elyx_unmount(plugin_id)
+        except Exception:
+            _logger.error("unmounting %s failed:\n%s", plugin_id, traceback.format_exc())
+        try:
+            import elyx as _elyx_facade
+            _elyx_facade._sg_unregister(plugin_id)
+        except Exception:
+            pass
 
 
 def unload_plugin(plugin_id):
