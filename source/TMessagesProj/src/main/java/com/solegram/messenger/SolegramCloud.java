@@ -50,13 +50,15 @@ public final class SolegramCloud {
 
     private static final String PREFS = "solegram_cloud";
     private static final long FRESH_MS = 60 * 60 * 1000L;           // a user's shared look is asked again after 1 h
-    private static final long EMPTY_FRESH_MS = 15 * 60 * 1000L;     // "has nothing" is asked again after 15 min
-    private static final long OPEN_FRESH_MS = 30 * 1000L;           // an opened profile is asked again after 30 s
+    // fewer requests: the server's free plan has a daily limit, and when it ran out every request failed until the next
+    // day — logins and saves of everyone included
+    private static final long EMPTY_FRESH_MS = 3 * 60 * 60 * 1000L; // "has nothing" is asked again after 3 h
+    private static final long OPEN_FRESH_MS = 2 * 60 * 1000L;        // an opened profile is asked again after 2 min
     private static final long RETRY_MS = 90 * 1000L;                // after a failed login (others wait that long)
     private static final long FETCH_RETRY_MS = 2 * 60 * 1000L;      // after a failed profiles request
     /** Solegram's own thread for these requests (they may wait up to ~25 s; Telegram's shared queue must not). */
     private static final org.telegram.messenger.DispatchQueue queue = new org.telegram.messenger.DispatchQueue("solegramCloud");
-    private static final int BATCH = 100;
+    private static final int BATCH = 25; // (small answers: some networks cut long Cloudflare replies)
     private static final int KEEP = 3000;
 
     private SolegramCloud() {
@@ -271,7 +273,7 @@ public final class SolegramCloud {
             }
             flushScheduled = true;
         }
-        AndroidUtilities.runOnUIThread(SolegramCloud::flush, 400);
+        AndroidUtilities.runOnUIThread(SolegramCloud::flush, 1200);
     }
 
     private static void flush() {
@@ -347,7 +349,7 @@ public final class SolegramCloud {
                 }
                 if (!pending.isEmpty() && !flushScheduled) {
                     flushScheduled = true;
-                    AndroidUtilities.runOnUIThread(SolegramCloud::flush, 400);
+                    AndroidUtilities.runOnUIThread(SolegramCloud::flush, 1200);
                 }
             }
             if (!changed.isEmpty()) {
@@ -418,7 +420,23 @@ public final class SolegramCloud {
             AndroidUtilities.cancelRunOnUIThread(autoRetry[account]);
             autoRetry[account] = null;
         }
-        if (err == null || "NO_ACCOUNT".equals(err) || err.startsWith("HTTP_4") && !"HTTP_429".equals(err) && !"HTTP_403".equals(err) && !"HTTP_408".equals(err)) {
+        if (err == null) {
+            // all good: while the app keeps running, what the server holds is looked at again in 6 h
+            autoRetryStep[account] = 0;
+            final Runnable later = new Runnable() {
+                @Override
+                public void run() {
+                    if (autoRetry[account] == this) {
+                        autoRetry[account] = null;
+                    }
+                    pushNow(account, e -> afterAutoPush(account, e));
+                }
+            };
+            autoRetry[account] = later;
+            AndroidUtilities.runOnUIThread(later, CHECK_EVERY_MS + 60_000L);
+            return;
+        }
+        if ("NO_ACCOUNT".equals(err) || err.startsWith("HTTP_4") && !"HTTP_429".equals(err) && !"HTTP_403".equals(err) && !"HTTP_408".equals(err)) {
             autoRetryStep[account] = 0;
             return;
         }
@@ -530,7 +548,10 @@ public final class SolegramCloud {
         };
     }
 
-    private static final boolean[] checkedServer = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+    /** When the server copy was last read back per account (0: not in this run). */
+    private static final long[] checkedServerAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final long CHECK_EVERY_MS = 6 * 60 * 60 * 1000L;
+    private static final long DIFF_FIX_EVERY_MS = 24 * 60 * 60 * 1000L;
 
     /**
      * Once per start and account (after a successful push): what the server holds for the own account is read back, and
@@ -538,15 +559,16 @@ public final class SolegramCloud {
      * or an older version wiped, which «sent last» alone never notices (this phone thinks it is up to date).
      */
     private static void checkServerCopy(int account) {
-        if (checkedServer[account] || !UserConfig.getInstance(account).isClientActivated()) {
+        final long nowMs = System.currentTimeMillis();
+        if (checkedServerAt[account] != 0 && nowMs - checkedServerAt[account] < CHECK_EVERY_MS || !UserConfig.getInstance(account).isClientActivated()) {
             return;
         }
-        checkedServer[account] = true;
+        checkedServerAt[account] = nowMs;
         final long self = UserConfig.getInstance(account).getClientUserId();
         queue.postRunnable(() -> {
             final String body = http("GET", BASE + "/v1/profiles?ids=" + self, null, null);
             if (body == null) {
-                AndroidUtilities.runOnUIThread(() -> checkedServer[account] = false); // try again with the next push
+                AndroidUtilities.runOnUIThread(() -> checkedServerAt[account] = 0); // try again with the next push
                 return;
             }
             AndroidUtilities.runOnUIThread(() -> {
@@ -561,10 +583,19 @@ public final class SolegramCloud {
                             continue; // nothing of this phone's own: whatever another phone shared stays
                         }
                         final String there = held == null ? "" : held.optString(FIELDS[i], "");
-                        // only what the server LACKS: a different value may be a newer one from another phone
                         if (there.isEmpty()) {
+                            // the server LACKS it: sent again
                             e.putString("sent_" + FIELDS[i] + "_" + self, "\u0000");
                             resend = true;
+                        } else if (!there.equals(mine[i]) && there.equals(prefs().getString("sentPrev_" + FIELDS[i] + "_" + self, null))) {
+                            // it still holds what THIS phone sent before the last save (that save didn't take): sent
+                            // again, at most once a day. A value this phone never sent is another phone's: left alone.
+                            final String key = "diffFixAt_" + FIELDS[i] + "_" + self;
+                            if (System.currentTimeMillis() - prefs().getLong(key, 0) > DIFF_FIX_EVERY_MS) {
+                                e.putLong(key, System.currentTimeMillis());
+                                e.putString("sent_" + FIELDS[i] + "_" + self, "\u0000");
+                                resend = true;
+                            }
                         }
                     }
                     if (resend) {
@@ -600,6 +631,9 @@ public final class SolegramCloud {
                 if (!known) {
                     continue; // this phone never set or removed a card: the server keeps whatever another one saved
                 }
+                if (values[i].length() > 4000) {
+                    continue; // the server would refuse the whole save for one oversized field
+                }
                 if (last == null ? !values[i].isEmpty() : !last.equals(values[i])) {
                     o.put(keys[i], values[i]);
                 }
@@ -615,8 +649,8 @@ public final class SolegramCloud {
             }
             any |= !values[3].isEmpty();
             noteResult(self, null, !any); // (an old error goes either way)
-            if (any && hasToken(self)) {
-                checkServerCopy(account);
+            if (any) {
+                checkServerCopy(account); // (reading needs no login: what the server holds is checked even without one)
             }
             if (done != null) {
                 done.run(null);
@@ -625,7 +659,7 @@ public final class SolegramCloud {
         }
         withToken(account, token -> {
             if (token == null) {
-                if (loggingIn[account] && attempt < 10) { // (a login through the bot takes up to ~25 s)
+                if (loggingIn[account] && attempt < 40) { // (a login through the bot can take ~1.5 min)
                     // another push is logging in right now: try again when it is done
                     AndroidUtilities.runOnUIThread(() -> pushNow(account, done, attempt + 1), 3000);
                 } else {
@@ -653,6 +687,10 @@ public final class SolegramCloud {
                         final SharedPreferences.Editor e = p.edit();
                         for (Iterator<String> it = o.keys(); it.hasNext(); ) {
                             final String k = it.next();
+                            final String before = p.getString("sent_" + k + "_" + self, null);
+                            if (before != null && !"\u0000".equals(before) && !before.equals(o.optString(k, ""))) {
+                                e.putString("sentPrev_" + k + "_" + self, before);
+                            }
                             e.putString("sent_" + k + "_" + self, o.optString(k, ""));
                         }
                         e.apply();
@@ -696,7 +734,13 @@ public final class SolegramCloud {
         } else {
             prefs().edit().putString("card_" + self, card).putBoolean("cardSet_" + self, true).apply();
         }
-        pushNow(account, done);
+        // (a failed save is tried again by itself like any other)
+        pushNow(account, err -> {
+            afterAutoPush(account, err);
+            if (done != null) {
+                done.run(err);
+            }
+        });
     }
     // endregion
 
@@ -805,8 +849,10 @@ public final class SolegramCloud {
         }
         final String v = SolegramSecrets.get(SECRET_TOKEN + self);
         if (TextUtils.isEmpty(v)) {
-            p.edit().remove("hasTok_" + self).apply(); // the Keystore key is gone (data moved): log in again
-            return null;
+            if (!SolegramSecrets.has(SECRET_TOKEN + self)) {
+                p.edit().remove("hasTok_" + self).apply(); // the Keystore key is gone (data moved): log in again
+            }
+            return null; // (a passing Keystore failure: read again next time)
         }
         return v;
     }
@@ -850,11 +896,26 @@ public final class SolegramCloud {
             done.run(saved);
             return;
         }
+        if (prefs().getBoolean("hasTok_" + self, false) && SolegramSecrets.has(SECRET_TOKEN + self)) {
+            done.run(null); // the token is there but the Keystore didn't answer just now: read again on the next try
+            return;
+        }
         if (loggingIn[account] || loginFailedAt[account] != 0 && System.currentTimeMillis() - loginFailedAt[account] < RETRY_MS) {
             done.run(null);
             return;
         }
         loggingIn[account] = true;
+        if (System.currentTimeMillis() - prefs().getLong("siteRefusedAt_" + self, 0) < 3 * 24 * 60 * 60 * 1000L) {
+            // Telegram refused this account the site login before: the bot right away (on its back-off unless tapped)
+            if (botFallback[account] || botAutoDue(self)) {
+                startBotLogin(account, self, done);
+            } else {
+                loggingIn[account] = false;
+                loginFailedAt[account] = System.currentTimeMillis();
+                done.run(null);
+            }
+            return;
+        }
         final TLRPC.TL_messages_requestUrlAuth req = new TLRPC.TL_messages_requestUrlAuth();
         req.flags |= 4; // url
         req.url = LOGIN_URL;
@@ -886,6 +947,14 @@ public final class SolegramCloud {
 
     private static void botLoginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud bot login: " + why);
+        if ("start".equals(why) || "claim".equals(why)) {
+            // the server couldn't be reached / didn't answer: not this account's fault, the back-off doesn't grow
+            final long selfId = UserConfig.getInstance(account).getClientUserId();
+            final int tries = prefs().getInt("botTries_" + selfId, 0);
+            if (tries > 0) {
+                prefs().edit().putInt("botTries_" + selfId, tries - 1).apply();
+            }
+        }
         prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), "bot: " + why).apply();
         loggingIn[account] = false;
         loginFailedAt[account] = System.currentTimeMillis();
@@ -1020,7 +1089,7 @@ public final class SolegramCloud {
                 FileLog.e(t);
             }
             final String result = token;
-            final boolean wait = pending && attempt < 14;
+            final boolean wait = pending && attempt < 40; // (up to ~60 s: Telegram may pass the /start on late)
             final boolean needCode = codeNeeded && loginCode == null;
             AndroidUtilities.runOnUIThread(() -> {
                 if (wait && needCode) {
@@ -1047,7 +1116,7 @@ public final class SolegramCloud {
                 loggingIn[account] = false;
                 loginFailedAt[account] = 0;
                 saveToken(self, result);
-                prefs().edit().remove("loginWhy_" + self).apply();
+                prefs().edit().remove("loginWhy_" + self).remove("botTries_" + self).apply();
                 done.run(result);
             });
         }, attempt == 0 ? 1200 : 0);
@@ -1081,8 +1150,8 @@ public final class SolegramCloud {
                     }
                 }
             }
-            if (code == null && attempt < 6) {
-                AndroidUtilities.runOnUIThread(() -> readBotCode(account, botId, attempt + 1, done), 1000);
+            if (code == null && attempt < 20) {
+                AndroidUtilities.runOnUIThread(() -> readBotCode(account, botId, attempt + 1, done), 1500);
                 return;
             }
             if (code != null && !ids.isEmpty()) {
@@ -1123,25 +1192,52 @@ public final class SolegramCloud {
         }
     }
 
+    // the automatic bot login is tried again after 10 min, 1 h, 6 h, then once a day (a passing failure no longer costs a day)
+    private static final long[] BOT_RETRY_MS = {10 * 60_000L, 60 * 60_000L, 6 * 60 * 60_000L, 24 * 60 * 60_000L};
+
+    /** Whether the automatic bot login may run now for this account (a tap always may). */
+    private static boolean botAutoDue(long selfId) {
+        final SharedPreferences p = prefs();
+        final int tries = p.getInt("botTries_" + selfId, 0);
+        final long at = p.getLong("botAutoAt_" + selfId, 0);
+        return tries == 0 || System.currentTimeMillis() - at > BOT_RETRY_MS[Math.min(tries - 1, BOT_RETRY_MS.length - 1)];
+    }
+
+    /** A failure on the server's side, not Telegram's (unreachable, too many requests, server error): try again soon. */
+    private static boolean serverTrouble(@Nullable String why) {
+        return why != null && (why.startsWith("server unreachable") || why.startsWith("server 429") || why.startsWith("server 5"));
+    }
+
     private static void loginFailed(int account, String why, TokenCallback done) {
         FileLog.e("solegram cloud login: " + why);
         final long selfId = UserConfig.getInstance(account).getClientUserId();
-        // any refusal but an unreachable server (Telegram refused the site login, gave no signed url, the server didn't
-        // accept what it gave): through the bot instead. On the person's tap always; by itself once a day per account
-        // (some accounts never get the site login, and nobody knew to tap «sync» — their look never reached anyone)
-        final boolean autoBot = !botFallback[account] && System.currentTimeMillis() - prefs().getLong("botAutoAt_" + selfId, 0) > 24 * 60 * 60 * 1000L;
-        if ((botFallback[account] || autoBot) && why != null && !why.startsWith("server unreachable")) {
-            botFallback[account] = false;
-            if (autoBot) {
-                prefs().edit().putLong("botAutoAt_" + selfId, System.currentTimeMillis()).apply();
+        if (!serverTrouble(why)) {
+            if (why != null && why.startsWith("request: ")) {
+                // Telegram itself refused this account the site login (some never get it): the next logins go straight
+                // through the bot; the site is tried again after a few days
+                prefs().edit().putLong("siteRefusedAt_" + selfId, System.currentTimeMillis()).apply();
             }
-            botLogin(account, selfId, done);
-            return;
+            if (botFallback[account] || botAutoDue(selfId)) {
+                startBotLogin(account, selfId, done);
+                return;
+            }
         }
-        prefs().edit().putString("loginWhy_" + UserConfig.getInstance(account).getClientUserId(), why.length() > 120 ? why.substring(0, 120) : why).apply();
+        prefs().edit().putString("loginWhy_" + selfId, why.length() > 120 ? why.substring(0, 120) : why).apply();
         loggingIn[account] = false;
         loginFailedAt[account] = System.currentTimeMillis();
         done.run(null);
+    }
+
+    /** The bot login, counting automatic tries for the back-off (a tap doesn't count against it). */
+    private static void startBotLogin(int account, long selfId, TokenCallback done) {
+        final boolean tap = botFallback[account];
+        botFallback[account] = false;
+        if (!tap) {
+            final SharedPreferences p = prefs();
+            p.edit().putLong("botAutoAt_" + selfId, System.currentTimeMillis())
+                .putInt("botTries_" + selfId, p.getInt("botTries_" + selfId, 0) + 1).apply();
+        }
+        botLogin(account, selfId, done);
     }
 
     /** The signed login Telegram returned (the url with the fields after '?' or '#') → a token from the server. */
@@ -1252,23 +1348,53 @@ public final class SolegramCloud {
         // the proxy Telegram uses first (when it is a SOCKS5 one); when the server can't be reached through it, directly
         // too (a proxy that doesn't pass HTTPS). A proxy the person switched off is never used, and a direct request
         // is never sent twice (a POST that reached the server would be repeated).
-        final java.net.Proxy proxy = proxyForRequests();
-        final int[] st = status != null ? status : new int[1];
-        String body = http(method, url, json, token, st, proxy);
-        if (body == null && st[0] == 0 && proxy != null && proxy != java.net.Proxy.NO_PROXY) {
-            body = http(method, url, json, token, st, java.net.Proxy.NO_PROXY);
+        // Routes in turn while the server can't be reached at all (no HTTP answer): Telegram's SOCKS5 proxy (when on),
+        // the phone's own route (a Wi-Fi / system proxy or VPN), then straight. Each route is tried once.
+        // Another route only when this one surely never reached the server: no HTTP answer AND the request's body was not
+        // sent (a login code is good once, a save would hit the write gap) — st[1] = 1 once the body went out.
+        final java.net.Proxy socks = proxyForRequests();
+        final int[] st = new int[2];
+        String body = null;
+        boolean done = false;
+        if (socks != java.net.Proxy.NO_PROXY) {
+            body = http(method, url, json, token, st, socks);
+            done = body != null || st[0] != 0 || st[1] != 0;
+        }
+        if (!done) {
+            st[0] = st[1] = 0;
+            body = http(method, url, json, token, st, null);
+            done = body != null || st[0] != 0 || st[1] != 0;
+            if (!done && systemProxied(url)) {
+                st[0] = st[1] = 0;
+                body = http(method, url, json, token, st, java.net.Proxy.NO_PROXY);
+            }
+        }
+        if (status != null) {
+            status[0] = st[0];
         }
         return body;
     }
 
-    @Nullable
-    private static String http(String method, String url, @Nullable String json, @Nullable String token, int[] status, java.net.Proxy proxy) {
-        if (proxy == null) {
-            return null;
-        }
-        HttpURLConnection c = null;
+    /** Whether the phone's own settings send this url through a proxy (then «straight» is a different route). */
+    private static boolean systemProxied(String url) {
         try {
-            c = (HttpURLConnection) new URL(url).openConnection(proxy);
+            for (java.net.Proxy p : java.net.ProxySelector.getDefault().select(new java.net.URI(url))) {
+                if (p.type() != java.net.Proxy.Type.DIRECT) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    @Nullable
+    private static String http(String method, String url, @Nullable String json, @Nullable String token, int[] status, @Nullable java.net.Proxy proxy) {
+        // proxy null = the phone's own route (its proxy settings / VPN)
+        HttpURLConnection c = null;
+        int got = 0; // the HTTP answer's code once it came (a failure reading its body is still an answer)
+        try {
+            c = (HttpURLConnection) (proxy == null ? new URL(url).openConnection() : new URL(url).openConnection(proxy));
             c.setRequestMethod(method);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
@@ -1285,10 +1411,14 @@ public final class SolegramCloud {
                 try (OutputStream os = c.getOutputStream()) {
                     os.write(b);
                 }
+                if (status.length > 1) {
+                    status[1] = 1; // the body went out: the server may have it
+                }
             }
             final int code = c.getResponseCode();
+            got = code;
             status[0] = code;
-            lastRoute = proxy == java.net.Proxy.NO_PROXY ? "direct" : "socks";
+            lastRoute = proxy == null ? "system" : proxy == java.net.Proxy.NO_PROXY ? "direct" : "socks";
             lastNetError = null;
             if (code < 200 || code >= 300) {
                 return null;
@@ -1306,8 +1436,8 @@ public final class SolegramCloud {
                 return out.toString("UTF-8");
             }
         } catch (Throwable t) {
-            status[0] = 0;
-            lastNetError = (proxy == java.net.Proxy.NO_PROXY ? "direct: " : "socks: ") + t.getClass().getSimpleName()
+            status[0] = got;
+            lastNetError = (proxy == null ? "system: " : proxy == java.net.Proxy.NO_PROXY ? "direct: " : "socks: ") + t.getClass().getSimpleName()
                 + (t.getMessage() != null ? " " + (t.getMessage().length() > 120 ? t.getMessage().substring(0, 120) : t.getMessage()) : "");
             return null;
         } finally {
@@ -1344,7 +1474,9 @@ public final class SolegramCloud {
                 b.append("network ").append(lastNetError).append('\n');
             }
             b.append("proxy ").append(org.telegram.messenger.SharedConfig.isProxyEnabled() ? "on" : "off")
-                .append(" · bot fallback at ").append(prefs().getLong("botAutoAt_" + self, 0));
+                .append(" · bot fallback at ").append(prefs().getLong("botAutoAt_" + self, 0))
+                .append(" · bot tries ").append(prefs().getInt("botTries_" + self, 0))
+                .append(prefs().getLong("siteRefusedAt_" + self, 0) != 0 ? " · site login refused" : "");
             final String report = b.toString();
             AndroidUtilities.runOnUIThread(() -> done.run(report));
         });

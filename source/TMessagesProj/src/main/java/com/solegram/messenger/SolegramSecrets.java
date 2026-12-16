@@ -63,6 +63,12 @@ public final class SolegramSecrets {
         return generator.generateKey();
     }
 
+    /** Whether a secret is stored (readable or not right now). */
+    public static boolean has(String name) {
+        final String cached = cache.get(name);
+        return cached != null ? !cached.isEmpty() : prefs().contains(name);
+    }
+
     /** The secret, or "" when there is none (or it cannot be read any more: the Keystore key is gone). */
     public static String get(String name) {
         final String cached = cache.get(name);
@@ -77,10 +83,16 @@ public final class SolegramSecrets {
                 final Cipher cipher = Cipher.getInstance(TRANSFORMATION);
                 cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, data, 0, IV_LENGTH));
                 value = new String(cipher.doFinal(data, IV_LENGTH, data.length - IV_LENGTH), StandardCharsets.UTF_8);
-            } catch (Throwable e) {
-                // a lost Keystore key (the app data moved to another phone) cannot be helped: the user types it again
-                FileLog.e(e);
+            } catch (javax.crypto.AEADBadTagException | java.security.UnrecoverableKeyException
+                     | android.security.keystore.KeyPermanentlyInvalidatedException | IllegalArgumentException gone) {
+                // the key is really gone / the data is not ours (the app data moved to another phone): it is typed or
+                // logged in again
+                FileLog.e(gone);
                 prefs().edit().remove(name).apply();
+            } catch (Throwable e) {
+                // a passing Keystore failure (busy, locked right after a start): the value stays and is read again later
+                FileLog.e(e);
+                return "";
             }
         }
         cache.put(name, value);
