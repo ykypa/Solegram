@@ -29059,6 +29059,9 @@ public class ChatActivity extends BaseFragment implements
     long startMs;
     @Override
     public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
+        if (isOpen && !backward && !isInPreviewMode()) {
+            com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_CHAT);
+        }
         super.onTransitionAnimationStart(isOpen, backward);
         startMs = System.currentTimeMillis();
         int[] alowedNotifications = null;

@@ -833,6 +833,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SG_Customization), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
+        // Solegram: vibration — a section of its own
+        items.add(SettingCell.Factory.of(109, 0xFFFF6FA8, 0xFFE0457F, R.drawable.sg_vibration, getString(R.string.SG_Haptics), getString(R.string.SG_HapticsSub)));
         items.add(SettingCell.Factory.of(6, IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.settings_data, getString(R.string.SettingsData), getString(R.string.SettingsDataInfo)));
         // Solegram: the proxy and the transfer speed, a section of their own
         items.add(SettingCell.Factory.of(107, 0xFF4CD9C0, 0xFF1FA391, R.drawable.outline_shield_check, getString(R.string.SG_ProxySection), getString(R.string.SG_ProxySectionSub)));
@@ -983,6 +985,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 break;
             case 107:
                 presentSettingFragment(new com.solegram.messenger.ui.SolegramSettingsActivity(com.solegram.messenger.ui.SolegramSettingsActivity.PAGE_PROXY));
+                break;
+            case 109:
+                presentSettingFragment(new com.solegram.messenger.ui.SolegramSettingsActivity(com.solegram.messenger.ui.SolegramSettingsActivity.PAGE_HAPTICS));
                 break;
             case 1:
                 presentSettingFragment(new UserInfoActivity());

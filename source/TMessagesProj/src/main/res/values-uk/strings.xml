@@ -2824,5 +2824,10 @@
     <string name="SG_SignatureAdd">Add a signature</string>
     <string name="SG_SignatureEdit">Change the signature</string>
     <string name="SG_ProfileLookMenu">Profile look</string>
+    <string name="SG_HapticProfile">Opening a profile</string>
+    <string name="SG_HapticChatOpen">Opening a chat</string>
+    <string name="SG_HapticScroll">Scrolling settings and chats</string>
+    <string name="SG_HapticEdge">Reaching the end of a list</string>
+    <string name="SG_HapticBack">Swiping back</string>
     <!-- SOLEGRAM END -->
 </resources>

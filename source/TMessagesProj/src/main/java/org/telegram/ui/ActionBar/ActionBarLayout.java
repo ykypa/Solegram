@@ -1873,6 +1873,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private void animateBackEndAnimation(boolean backAnimation) {
         final BaseFragment currentFragment = !fragmentsStack.isEmpty() ? fragmentsStack.get(fragmentsStack.size() - 1) : null;
         if (currentFragment == null) return;
+        if (!backAnimation) {
+            // the finger let go and the screen will close: felt at once, not when the slide ends
+            com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_BACK);
+        }
 
         float x = containerView.getX();
         AnimatorSet animatorSet = new AnimatorSet();

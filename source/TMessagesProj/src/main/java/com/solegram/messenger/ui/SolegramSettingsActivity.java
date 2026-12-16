@@ -363,6 +363,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_HAPTIC_REACTIONS = 4512;
     private static final int ID_HAPTIC_COPY = 4513;
     private static final int ID_HAPTIC_STRENGTH = 4514;
+    private static final int ID_HAPTIC_PROFILE = 4515;
+    private static final int ID_HAPTIC_CHAT = 4516;
+    private static final int ID_HAPTIC_SCROLL = 4517;
+    private static final int ID_HAPTIC_EDGE = 4518;
+    private static final int ID_HAPTIC_BACK = 4519;
     private static final int ID_LEAVE_CHATS = 4390;
     private static final int ID_TEST_GIFTS_PICK = 4309;
     private static final int ID_STREAKS = 1140;
@@ -536,8 +541,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             .setSolegramSubtitle(LocaleController.formatString(R.string.SG_UpdatesSub, Solegram.getVersionName())));
         String pluginsValue = PluginsController.isEngineAvailable() ? String.valueOf(PluginsController.getInstance().getLoadedCount()) : "";
         items.add(category(ID_PLUGINS, R.drawable.sg_plugin, R.string.SG_Plugins, R.string.SG_PluginsSub, pluginsValue, TILE_ORANGE));
-        items.add(category(ID_HAPTICS_PAGE, R.drawable.sg_vibration, R.string.SG_Haptics, R.string.SG_HapticsSub,
-            getString(SolegramConfig.disableVibration ? R.string.SG_Off : R.string.SG_On), TILE_PINK));
         // accounts: up to 16 for free (UserConfig.MAX_ACCOUNT_COUNT)
         items.add(tile(UItem.asButton(ID_ADD_ACCOUNT, R.drawable.outline_add_account, getString(R.string.SG_Accounts),
             org.telegram.messenger.UserConfig.getActivatedAccountsCount() + " / " + org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT), TILE_BLUE)
@@ -2451,8 +2454,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
         items.add(UItem.asHeader(getString(R.string.SG_SoundAndVibration)));
         items.add(UItem.asCheck(ID_PROXIMITY, getString(R.string.SG_DisableProximity)).setChecked(SolegramConfig.disableProximitySensor));
-        items.add(tile(UItem.asButton(ID_HAPTICS_PAGE, R.drawable.sg_vibration, getString(R.string.SG_Haptics),
-            getString(SolegramConfig.disableVibration ? R.string.SG_Off : R.string.SG_On)), TILE_PINK));
+
         items.add(UItem.asShadow(null));
 
     }
@@ -2504,6 +2506,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asCheck(ID_HAPTIC_TABS, getString(R.string.SG_HapticTabs)).setChecked(SolegramConfig.hapticTabs));
         items.add(UItem.asCheck(ID_HAPTIC_REACTIONS, getString(R.string.SG_HapticReactions)).setChecked(SolegramConfig.hapticReactions));
         items.add(UItem.asCheck(ID_HAPTIC_COPY, getString(R.string.SG_HapticCopy)).setChecked(SolegramConfig.hapticCopy));
+        items.add(UItem.asCheck(ID_HAPTIC_PROFILE, getString(R.string.SG_HapticProfile)).setChecked(SolegramConfig.hapticProfile));
+        items.add(UItem.asCheck(ID_HAPTIC_CHAT, getString(R.string.SG_HapticChatOpen)).setChecked(SolegramConfig.hapticChatOpen));
+        items.add(UItem.asCheck(ID_HAPTIC_SCROLL, getString(R.string.SG_HapticScroll)).setChecked(SolegramConfig.hapticScroll));
+        items.add(UItem.asCheck(ID_HAPTIC_EDGE, getString(R.string.SG_HapticEdge)).setChecked(SolegramConfig.hapticEdge));
+        items.add(UItem.asCheck(ID_HAPTIC_BACK, getString(R.string.SG_HapticBack)).setChecked(SolegramConfig.hapticBack));
         items.add(UItem.asShadow(getString(R.string.SG_HapticMomentsInfo)));
     }
 
@@ -2741,6 +2748,21 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_HAPTIC_COPY:
                 toggleCheck(view, "hapticCopy");
+                return;
+            case ID_HAPTIC_PROFILE:
+                toggleCheck(view, "hapticProfile");
+                return;
+            case ID_HAPTIC_CHAT:
+                toggleCheck(view, "hapticChatOpen");
+                return;
+            case ID_HAPTIC_SCROLL:
+                toggleCheck(view, "hapticScroll");
+                return;
+            case ID_HAPTIC_EDGE:
+                toggleCheck(view, "hapticEdge");
+                return;
+            case ID_HAPTIC_BACK:
+                toggleCheck(view, "hapticBack");
                 return;
             case ID_SIZES_RESET:
                 resetSizes();

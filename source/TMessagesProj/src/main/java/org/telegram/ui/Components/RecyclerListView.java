@@ -2520,6 +2520,43 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
 
     /** Set by the screens whose rows should appear softly while scrolling (chats, settings). */
     public boolean solegramScrollAppear;
+
+    // Solegram vibration while scrolling these lists (settings, chats): a light tick per ~row dragged past, one at the end
+    private int sgHapticTravel;
+    private int sgHapticEdgeDir;
+    private boolean sgHapticDragging;
+
+    private void sgScrollHaptics(int dy) {
+        if (!solegramScrollAppear) {
+            return;
+        }
+        if (sgHapticEdgeDir != 0 && canScrollVertically(sgHapticEdgeDir)) {
+            sgHapticEdgeDir = 0; // moved away from that end: the next arrival is felt again
+        }
+        if (dy == 0) {
+            return;
+        }
+        final int state = getScrollState();
+        if (state == SCROLL_STATE_DRAGGING && !sgHapticDragging) {
+            sgHapticTravel = 0; // a new drag: the first tick comes after a whole step
+        }
+        sgHapticDragging = state == SCROLL_STATE_DRAGGING;
+        if (state == SCROLL_STATE_DRAGGING) {
+            sgHapticTravel += Math.abs(dy);
+            final int step = AndroidUtilities.dp(64);
+            if (sgHapticTravel >= step) {
+                sgHapticTravel %= step;
+                com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_SCROLL);
+            }
+        }
+        if (state != SCROLL_STATE_IDLE) {
+            final int dir = dy > 0 ? 1 : -1;
+            if (sgHapticEdgeDir != dir && !canScrollVertically(dir)) {
+                sgHapticEdgeDir = dir;
+                com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_EDGE);
+            }
+        }
+    }
     /** The effect's strength now, 0..1: follows the scroll's SPEED (a still finger lets the rows come back). */
     private float sgEdge;
     private float sgEdgeDy;
@@ -2536,6 +2573,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture, com
     @Override
     public void onScrolled(int dx, int dy) {
         super.onScrolled(dx, dy);
+        sgScrollHaptics(dy);
         if (!solegramScrollAppear || dy == 0 || getScrollState() == SCROLL_STATE_IDLE || !sgEdgeAllowed()) {
             return;
         }

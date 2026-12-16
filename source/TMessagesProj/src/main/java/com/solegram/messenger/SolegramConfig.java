@@ -63,6 +63,7 @@ public class SolegramConfig {
     public static int hapticStyle = 1, hapticStrength = 70;
     public static boolean hapticTaps = true, hapticLong = true, hapticTicks = true, hapticGestures = true, hapticOther = true;
     public static boolean hapticSend = true, hapticIncoming, hapticTabs = true, hapticReactions = true, hapticCopy = true;
+    public static boolean hapticProfile = true, hapticChatOpen = true, hapticScroll = true, hapticEdge = true, hapticBack = true;
     /** Avatar corners also inside chats (messages, header). Off: chats keep round avatars. */
     public static boolean avatarShapeInChats;
     /** Chats screen title, see {@link SolegramUi#TITLE_APP}. */
@@ -554,6 +555,11 @@ public class SolegramConfig {
         hapticTabs = p.getBoolean("hapticTabs", true);
         hapticReactions = p.getBoolean("hapticReactions", true);
         hapticCopy = p.getBoolean("hapticCopy", true);
+        hapticProfile = p.getBoolean("hapticProfile", true);
+        hapticChatOpen = p.getBoolean("hapticChatOpen", true);
+        hapticScroll = p.getBoolean("hapticScroll", true);
+        hapticEdge = p.getBoolean("hapticEdge", true);
+        hapticBack = p.getBoolean("hapticBack", true);
         avatarShapeInChats = true; // the avatar shape is everywhere, chats included (the switch is gone)
         mainTitle = clamp(p.getInt("mainTitle", 0), 0, 3);
         mainTitleText = p.getString("mainTitleText", "");
@@ -977,6 +983,11 @@ public class SolegramConfig {
             case "hapticTabs":
             case "hapticReactions":
             case "hapticCopy":
+            case "hapticProfile":
+            case "hapticChatOpen":
+            case "hapticScroll":
+            case "hapticEdge":
+            case "hapticBack":
             case "hidePremiumNags":
             case "mentionCards":
             case "freeTranscribe":

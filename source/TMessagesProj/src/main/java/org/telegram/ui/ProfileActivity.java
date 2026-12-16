@@ -11055,6 +11055,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
+        if (isOpen && !backward && !hasMainTabs && !isInPreviewMode()) {
+            com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_PROFILE);
+        }
         super.onTransitionAnimationStart(isOpen, backward);
         isFragmentOpened = isOpen;
 

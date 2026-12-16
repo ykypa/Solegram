@@ -2811,5 +2811,10 @@
     <string name="SG_SignatureAdd">Добавить подпись</string>
     <string name="SG_SignatureEdit">Изменить подпись</string>
     <string name="SG_ProfileLookMenu">Оформление профиля</string>
+    <string name="SG_HapticProfile">Открытие профиля</string>
+    <string name="SG_HapticChatOpen">Открытие чата</string>
+    <string name="SG_HapticScroll">Листание настроек и чатов</string>
+    <string name="SG_HapticEdge">Конец списка</string>
+    <string name="SG_HapticBack">Свайп назад</string>
     <!-- SOLEGRAM END -->
 </resources>

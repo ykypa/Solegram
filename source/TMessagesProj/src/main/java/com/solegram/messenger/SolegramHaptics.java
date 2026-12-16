@@ -31,7 +31,8 @@ public final class SolegramHaptics {
     public static final int CAT_TAP = 0, CAT_LONG = 1, CAT_TICK = 2, CAT_GESTURE = 3;
 
     /** Solegram's own moments. */
-    public static final int EVENT_SEND = 0, EVENT_INCOMING = 1, EVENT_TAB = 2, EVENT_REACTION = 3, EVENT_COPY = 4;
+    public static final int EVENT_SEND = 0, EVENT_INCOMING = 1, EVENT_TAB = 2, EVENT_REACTION = 3, EVENT_COPY = 4,
+        EVENT_PROFILE = 5, EVENT_CHAT = 6, EVENT_SCROLL = 7, EVENT_EDGE = 8, EVENT_BACK = 9;
 
     /** How it feels. */
     public static final int KIND_TICK = 0, KIND_CLICK = 1, KIND_HEAVY = 2, KIND_CONFIRM = 3, KIND_REJECT = 4;
@@ -184,6 +185,26 @@ public final class SolegramHaptics {
                 on = SolegramConfig.hapticCopy;
                 kind = KIND_CLICK;
                 break;
+            case EVENT_PROFILE:
+                on = SolegramConfig.hapticProfile;
+                kind = KIND_CLICK;
+                break;
+            case EVENT_CHAT:
+                on = SolegramConfig.hapticChatOpen;
+                kind = KIND_TICK;
+                break;
+            case EVENT_SCROLL:
+                on = SolegramConfig.hapticScroll;
+                kind = KIND_TICK;
+                break;
+            case EVENT_EDGE:
+                on = SolegramConfig.hapticEdge;
+                kind = KIND_CLICK;
+                break;
+            case EVENT_BACK:
+                on = SolegramConfig.hapticBack;
+                kind = KIND_TICK;
+                break;
             default:
                 return;
         }
@@ -262,12 +283,14 @@ public final class SolegramHaptics {
             lastTickAt = now;
         }
         if (SolegramConfig.hapticStyle == STYLE_SOFT) {
-            return playPulse(kind);
+            // soft: gentle low taps — the system's lightest primitive where there is one, else a quiet pulse
+            if (Build.VERSION.SDK_INT >= 30 && hasPrimitives()) {
+                return playSoftPrimitives(kind);
+            }
+            return playPulse(kind, true);
         }
-        if (Build.VERSION.SDK_INT >= 30 && hasPrimitives()) {
-            return playPrimitives(kind);
-        }
-        return playPulse(kind);
+        // crisp: a short full-strength pulse (the system's primitives felt weak on many phones)
+        return playPulse(kind, false);
     }
 
     private static boolean hasPrimitives() {
@@ -288,63 +311,115 @@ public final class SolegramHaptics {
     }
 
     @android.annotation.TargetApi(30)
-    private static boolean playPrimitives(int kind) {
-        final float s = strength();
+    private static boolean playSoftPrimitives(int kind) {
+        final float s = 0.18f + 0.42f * strength(); // 0.2 … 0.6: always light
         final VibrationEffect.Composition c = VibrationEffect.startComposition();
         switch (kind) {
             case KIND_TICK:
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, Math.min(1f, s * 0.8f));
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s * 0.7f);
                 break;
             case KIND_HEAVY:
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, Math.min(1f, s * 1.25f));
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, Math.min(1f, s * 1.3f));
                 break;
             case KIND_CONFIRM:
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, Math.min(1f, s * 0.7f));
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, s, 70);
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s * 0.7f);
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s, 80);
                 break;
             case KIND_REJECT:
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, s);
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, s, 90);
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s);
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s, 100);
                 break;
             default:
-                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, s);
+                c.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, s);
         }
         return vibrate(c.compose());
     }
 
-    /** A short pulse (any phone with Android 8+): crisp = short and firm, soft = longer and gentler. */
     private static boolean playPulse(int kind) {
+        return playPulse(kind, SolegramConfig.hapticStyle == STYLE_SOFT);
+    }
+
+    /**
+     * A pulse (any phone with Android 8+). Crisp: short and at (nearly) full strength — a sharp click. Soft: quieter;
+     * without amplitude control (the motor is on or off) a soft one is simply shorter.
+     */
+    private static boolean playPulse(int kind, boolean soft) {
         if (Build.VERSION.SDK_INT < 26) {
             return false;
         }
         final Vibrator v = vibrator();
-        if (v == null || !v.hasVibrator()) {
+        if (v == null || !hasMotor(v)) {
             return false;
         }
-        final boolean soft = SolegramConfig.hapticStyle == STYLE_SOFT;
         final float s = strength();
-        final boolean amp = v.hasAmplitudeControl();
-        final int a = Math.max(1, Math.min(255, Math.round(255 * s * (soft ? 0.5f : 0.9f))));
+        final boolean amp = hasAmp(v);
+        // crisp 0.55…1 of the motor's strength, soft 0.12…0.4
+        final int a = Math.max(1, Math.min(255, Math.round(255 * (soft ? 0.12f + 0.28f * s : 0.55f + 0.45f * s))));
+        final int aTick = Math.max(1, a * 3 / 4);
         final VibrationEffect effect;
-        switch (kind) {
-            case KIND_TICK:
-                effect = VibrationEffect.createOneShot(soft ? 10 : 5, amp ? Math.max(1, a * 2 / 3) : VibrationEffect.DEFAULT_AMPLITUDE);
-                break;
-            case KIND_HEAVY:
-                effect = VibrationEffect.createOneShot(soft ? 40 : 22, amp ? Math.min(255, a * 5 / 4) : VibrationEffect.DEFAULT_AMPLITUDE);
-                break;
-            case KIND_CONFIRM:
-                effect = amp ? VibrationEffect.createWaveform(new long[]{0, soft ? 10 : 6, 60, soft ? 20 : 12}, new int[]{0, a * 2 / 3, 0, a}, -1)
-                    : VibrationEffect.createWaveform(new long[]{0, 8, 60, 14}, -1);
-                break;
-            case KIND_REJECT:
-                effect = amp ? VibrationEffect.createWaveform(new long[]{0, soft ? 20 : 12, 80, soft ? 20 : 12}, new int[]{0, a, 0, a}, -1)
-                    : VibrationEffect.createWaveform(new long[]{0, 14, 80, 14}, -1);
-                break;
-            default:
-                effect = VibrationEffect.createOneShot(soft ? 24 : 12, amp ? a : VibrationEffect.DEFAULT_AMPLITUDE);
+        if (amp) {
+            switch (kind) {
+                case KIND_TICK:
+                    effect = VibrationEffect.createOneShot(soft ? 10 : 6, aTick);
+                    break;
+                case KIND_HEAVY:
+                    effect = VibrationEffect.createOneShot(soft ? 26 : 18, Math.min(255, soft ? a * 4 / 3 : a * 5 / 4));
+                    break;
+                case KIND_CONFIRM:
+                    effect = VibrationEffect.createWaveform(new long[]{0, soft ? 10 : 6, 60, soft ? 14 : 10}, new int[]{0, aTick, 0, a}, -1);
+                    break;
+                case KIND_REJECT:
+                    effect = VibrationEffect.createWaveform(new long[]{0, soft ? 14 : 10, 80, soft ? 14 : 10}, new int[]{0, a, 0, a}, -1);
+                    break;
+                default:
+                    effect = VibrationEffect.createOneShot(soft ? 14 : 10, a);
+            }
+        } else {
+            // on/off motor: the length is the only strength there is. Below ~8 ms many motors don't spin up at all,
+            // so soft stays at a just-felt 8–10 ms and crisp is a firmer, longer knock.
+            switch (kind) {
+                case KIND_TICK:
+                    effect = VibrationEffect.createOneShot(soft ? 8 : 14, VibrationEffect.DEFAULT_AMPLITUDE);
+                    break;
+                case KIND_HEAVY:
+                    effect = VibrationEffect.createOneShot(soft ? 14 : 30, VibrationEffect.DEFAULT_AMPLITUDE);
+                    break;
+                case KIND_CONFIRM:
+                    effect = VibrationEffect.createWaveform(new long[]{0, soft ? 8 : 14, 60, soft ? 10 : 18}, -1);
+                    break;
+                case KIND_REJECT:
+                    effect = VibrationEffect.createWaveform(new long[]{0, soft ? 10 : 18, 80, soft ? 10 : 18}, -1);
+                    break;
+                default:
+                    effect = VibrationEffect.createOneShot(soft ? 10 : 18, VibrationEffect.DEFAULT_AMPLITUDE);
+            }
         }
         return vibrate(effect);
+    }
+
+    private static int motorKnown = -1, ampKnown = -1; // hasVibrator / hasAmplitudeControl are binder calls before Android 12
+
+    private static boolean hasMotor(Vibrator v) {
+        if (motorKnown < 0) {
+            try {
+                motorKnown = v.hasVibrator() ? 1 : 0;
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+        return motorKnown == 1;
+    }
+
+    @android.annotation.TargetApi(26)
+    private static boolean hasAmp(Vibrator v) {
+        if (ampKnown < 0) {
+            try {
+                ampKnown = v.hasAmplitudeControl() ? 1 : 0;
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+        return ampKnown == 1;
     }
 
     private static boolean vibrate(VibrationEffect effect) {
