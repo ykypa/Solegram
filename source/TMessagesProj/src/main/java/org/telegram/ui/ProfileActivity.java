@@ -940,6 +940,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private ImageReceiver.BitmapHolder drawableHolder;
         public boolean drawForeground = true;
         float progressToExpand;
+        /** Solegram: how far the avatar has opened into the photo (0 small … 1 open): a custom shape flows into it. */
+        public float sgMorph;
+        private final Path sgMorphPath = new Path();
 
         ProfileGalleryView avatarsViewPager;
         public boolean hasStories;
@@ -1099,7 +1102,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             ImageReceiver imageReceiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : this.imageReceiver;
 
             int r = /*isMetaballWorking && !hasStories ? roundRadiusCollapse : */roundRadiusExpand;
-            if (r > 0) {
+            // Solegram: while it opens, a custom avatar shape flows into the photo's rectangle (the outline moves from
+            // the shape to the rounded rectangle direction by direction) instead of jumping back to a circle first
+            final int sgForm = sgMorph > 0f && sgMorph < 1f && imageReceiver != null && imageReceiver.solegramAvatar
+                ? com.solegram.messenger.SolegramAvatarShape.forPeer(imageReceiver.solegramShape, imageReceiver.solegramPeerId) : -1;
+            if (sgForm >= 0) {
+                AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
+                com.solegram.messenger.SolegramAvatarShape.morph(sgForm, AndroidUtilities.rectTmp, r, sgMorph, sgMorphPath);
+                canvas.clipPath(sgMorphPath);
+            } else if (r > 0) {
                 clipPath.rewind();
                 AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
                 clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
@@ -1140,11 +1151,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 imageReceiver.setAlpha(wasAlpha * alpha);
                 if (drawAvatar) {
                     int wasRadius = imageReceiver.getRoundRadius()[0];
-                    if (shouldDrawBlur) {
+                    final boolean sgFlat = shouldDrawBlur || sgForm >= 0; // (the morph outline clips it)
+                    if (sgFlat) {
                         imageReceiver.setRoundRadius(0);
                     }
                     imageReceiver.draw(canvas);
-                    if (shouldDrawBlur) {
+                    if (sgFlat) {
                         imageReceiver.setRoundRadius(wasRadius);
                     }
                 }
@@ -1395,6 +1407,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             final float v = height + extraHeight + searchTransitionOffset;
 
             int y1 = (int) (v * (1.0f - mediaHeaderAnimationProgress));
+            sgHeaderBottom = y1;
 
             final boolean fading = headerBlurFactor > 0 && y1 != 0;
             if (fading) {
@@ -1498,12 +1511,30 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
          * The user's profile signature (drawn by them, placed from the avatar's centre in header widths): over the
          * banner / colour, under the avatar and the name; it fades as the header closes or the photo opens.
          */
+        private int sgSignKey;
+        /** Where the header ends now (for a tap on its free space). */
+        int sgHeaderBottom;
+
+        /** The glass buttons read the header through their capture, which redraws only when they do: tell them. */
+        private void sgSignChanged(int key) {
+            if (capturing || key == sgSignKey) {
+                return;
+            }
+            sgSignKey = key;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (actionsView != null) actionsView.invalidate();
+                if (musicView != null) musicView.invalidate();
+            });
+        }
+
         private void sgDrawSignature(Canvas canvas, int y1) {
             if (userId == 0 || avatarContainer == null || avatarContainer2 == null) {
+                sgSignChanged(0);
                 return;
             }
             final com.solegram.messenger.SolegramSignature.Sig sig = com.solegram.messenger.SolegramSignature.of(currentAccount, userId);
             if (sig == null) {
+                sgSignChanged(0);
                 return;
             }
             final float open = Math.max(0f, Math.min(1f, extraHeight / Math.max(1f, getHeaderOnlyExtraHeight())));
@@ -1524,6 +1555,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             canvas.clipRect(0, 0, getMeasuredWidth(), y1);
             com.solegram.messenger.SolegramSignature.draw(canvas, sig, getMeasuredWidth(), ax, ay, alpha, sgSignPaint);
             canvas.restore();
+            // (only what the glass would show differently: the drawing, its place, a visible alpha step)
+            sgSignChanged(System.identityHashCode(sig) * 31 + (int) (alpha * 16) * 7 + Math.round((sig.size + sig.dx * 3 + sig.dy * 5) * 1000));
         }
 
         private void sgDrawHeaderFlow(Canvas canvas, int y1) {
@@ -3697,8 +3730,41 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             private boolean sgBubbleGesture;
             private final RectF sgGiftsRect = new RectF();
 
+            // Solegram: a tap on the free space of the own profile's header opens its menu (the signature…)
+            private boolean sgHeaderTap;
+            private float sgTapX, sgTapY;
+            private long sgTapAt;
+
+            private void sgTrackHeaderTap(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        sgTapX = ev.getX();
+                        sgTapY = ev.getY();
+                        sgTapAt = ev.getEventTime();
+                        sgHeaderTap = sgHeaderFree(this, sgTapX, sgTapY);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if (sgHeaderTap && Math.hypot(ev.getX() - sgTapX, ev.getY() - sgTapY) > AndroidUtilities.touchSlop) {
+                            sgHeaderTap = false;
+                        }
+                        break;
+                    case MotionEvent.ACTION_POINTER_DOWN:
+                    case MotionEvent.ACTION_CANCEL:
+                        sgHeaderTap = false;
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        if (sgHeaderTap && ev.getEventTime() - sgTapAt < 400) {
+                            final float x = sgTapX, y = sgTapY;
+                            AndroidUtilities.runOnUIThread(() -> sgShowHeaderMenu(x, y));
+                        }
+                        sgHeaderTap = false;
+                        break;
+                }
+            }
+
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                sgTrackHeaderTap(ev);
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     sgBubbleGesture = false;
                     if (giftsView != null && giftsView.isAttachedToWindow() && giftsView.getVisibility() == View.VISIBLE
@@ -6076,6 +6142,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
+        avatarImage.sgMorph = 0f;
         avatarImage.setPivotX(0);
         avatarImage.setPivotY(0);
         avatarContainer.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -7043,6 +7110,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void updateAvatarRoundRadius() {
         avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, currentExpandAnimatorValue));
+        avatarImage.sgMorph = getSmallAvatarRoundRadius() > 0 ? currentExpandAnimatorValue : 0f;
     }
 
     private void onGiftPermiumClicked() {
@@ -7227,6 +7295,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         avatarContainer.setScaleY(avatarScale);
         avatarContainer.setTranslationY(lerp((float) Math.ceil(avatarY), 0f, value));
         avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, value));
+        avatarImage.sgMorph = getSmallAvatarRoundRadius() > 0 ? value : 0f;
         avatarImage.setBlurRadiusProgressForExpand(value, avatarScale, isPulledDown);
         if (storyView != null) {
             storyView.setExpandProgress(value);
@@ -7372,6 +7441,146 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             avatarX = lerp(prevAvatarTranslation, avatarX, avatarAnimationProgress);
         }
         avatarContainer.setTranslationX(avatarX);
+    }
+
+    private final RectF sgHitRect = new RectF();
+    private View sgTapAnchor;
+
+    /** Solegram: whether (x, y) of the root is the own profile header's free space (no avatar, name, buttons, bar). */
+    private boolean sgHeaderFree(ViewGroup root, float x, float y) {
+        if (userId == 0 || userId != getUserConfig().getClientUserId() || topView == null || isPulledDown
+            || expandProgress > 0.01f || currentExpandAnimatorValue > 0.01f || openAnimationInProgress
+            || extraHeight < dp(60) || pinchToZoomHelper.isInOverlayMode()) {
+            return false;
+        }
+        final float barBottom = actionBar.getY() + actionBar.getMeasuredHeight();
+        if (y < barBottom || y > topView.getY() + topView.sgHeaderBottom - dp(4)) {
+            return false;
+        }
+        if (sgMusicCatcher != null || listView != null && listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+            return false; // the tap closes the music card / stops a fling
+        }
+        // drawn rects (scales included: the open header draws the avatar and the name much bigger than laid out);
+        // the story ring sits round the avatar, so the avatar's rect is taken wider
+        final View[] busy = {avatarContainer, nameTextView, onlineTextView, actionsView, musicView};
+        for (View v : busy) {
+            if (v != null && v.getVisibility() == View.VISIBLE && v.isAttachedToWindow() && sgDrawnRect(v, root, sgHitRect)) {
+                final float pad = v == avatarContainer ? dp(14) : dp(6);
+                sgHitRect.inset(-pad, -pad);
+                if (sgHitRect.contains(x, y)) {
+                    return false;
+                }
+            }
+        }
+        // the gifts view covers the whole screen: only its bubbles count
+        if (giftsView != null && giftsView.isAttachedToWindow() && giftsView.getVisibility() == View.VISIBLE
+            && sgDrawnRect(giftsView, root, sgHitRect) && giftsView.sgTakesTouch(x - sgHitRect.left, y - sgHitRect.top)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** The rect a view is DRAWN in, in root coordinates (each view's own scale/translation and parents' scroll). */
+    private static boolean sgDrawnRect(View v, View root, RectF out) {
+        out.set(0, 0, v.getWidth(), v.getHeight());
+        View cur = v;
+        while (cur != null && cur != root) {
+            if (!cur.getMatrix().isIdentity()) {
+                cur.getMatrix().mapRect(out);
+            }
+            out.offset(cur.getLeft(), cur.getTop());
+            if (!(cur.getParent() instanceof View)) {
+                return false;
+            }
+            final View parent = (View) cur.getParent();
+            out.offset(-parent.getScrollX(), -parent.getScrollY());
+            cur = parent;
+        }
+        return cur == root;
+    }
+
+    /** Solegram: the own profile header's menu (signature, profile look), shown where the finger was. */
+    private void sgShowHeaderMenu(float x, float y) {
+        if (getParentActivity() == null || !(fragmentView instanceof ViewGroup)) {
+            return;
+        }
+        final ViewGroup root = (ViewGroup) fragmentView;
+        if (sgTapAnchor == null) {
+            sgTapAnchor = new View(getContext());
+            root.addView(sgTapAnchor, LayoutHelper.createFrame(1, 1, Gravity.LEFT | Gravity.TOP));
+        }
+        sgTapAnchor.setTranslationX(x);
+        sgTapAnchor.setTranslationY(y);
+        final boolean hasSign = !com.solegram.messenger.SolegramSignature.ownText().isEmpty();
+        com.solegram.messenger.SolegramHaptics.playAny(com.solegram.messenger.SolegramHaptics.KIND_TICK);
+        ItemOptions.makeOptions(ProfileActivity.this, sgTapAnchor)
+            .add(R.drawable.msg_edit, getString(hasSign ? R.string.SG_SignatureEdit : R.string.SG_SignatureAdd), () ->
+                com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, resourcesProvider, () -> {
+                    if (topView != null) {
+                        topView.invalidate();
+                    }
+                }))
+            .addIf(hasSign, R.drawable.msg_delete, getString(R.string.SG_SignatureDelete), true, () -> {
+                com.solegram.messenger.SolegramSignature.setOwn(null);
+                if (topView != null) {
+                    topView.invalidate();
+                }
+            })
+            .add(R.drawable.msg_customize, getString(R.string.SG_ProfileLookMenu), () ->
+                presentFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(ProfileActivity.this)))
+            .setDrawScrim(false)
+            .show();
+    }
+
+    /** Solegram: the sheet of someone's Solegram name emoji; the emoji flies into it from the name, as Telegram's does. */
+    private void sgShowNameEmojiSheet(TLRPC.User user, SimpleTextView textView, long documentId) {
+        if (getParentActivity() == null || user == null) {
+            return;
+        }
+        final com.solegram.messenger.ui.SolegramNameEmojiSheet sheet = new com.solegram.messenger.ui.SolegramNameEmojiSheet(ProfileActivity.this, currentAccount, user, documentId, resourcesProvider);
+        sheet.startEnterFromX = textView.rightDrawableX;
+        sheet.startEnterFromY = textView.rightDrawableY;
+        sheet.startEnterFromScale = textView.getScaleX();
+        sheet.startEnterFromX1 = textView.getLeft();
+        sheet.startEnterFromY1 = textView.getTop();
+        sheet.startEnterFromView = textView;
+        if (textView.getRightDrawable() == emojiStatusDrawable && emojiStatusDrawable != null && emojiStatusDrawable.getDrawable() instanceof AnimatedEmojiDrawable) {
+            sheet.startEnterFromScale *= 0.98f;
+            final TLRPC.Document document = ((AnimatedEmojiDrawable) emojiStatusDrawable.getDrawable()).getDocument();
+            if (document != null) {
+                final BackupImageView icon = new BackupImageView(getContext());
+                final String filter = "160_160";
+                final SvgHelper.SvgDrawable thumbDrawable = DocumentObject.getSvgThumb(document.thumbs, Theme.key_windowBackgroundWhiteGrayIcon, 0.2f);
+                final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 90);
+                final String mediaFilter;
+                if ("video/webm".equals(document.mime_type)) {
+                    mediaFilter = filter + "_" + ImageLoader.AUTOPLAY_FILTER;
+                    if (thumbDrawable != null) {
+                        thumbDrawable.overrideWidthAndHeight(512, 512);
+                    }
+                } else {
+                    if (thumbDrawable != null && MessageObject.isAnimatedStickerDocument(document, false)) {
+                        thumbDrawable.overrideWidthAndHeight(512, 512);
+                    }
+                    mediaFilter = filter;
+                }
+                icon.setLayerNum(7);
+                icon.setRoundRadius(AndroidUtilities.dp(4));
+                icon.setImage(ImageLocation.getForDocument(document), mediaFilter, ImageLocation.getForDocument(thumb, document), "140_140", thumbDrawable, document);
+                if (((AnimatedEmojiDrawable) emojiStatusDrawable.getDrawable()).canOverrideColor()) {
+                    icon.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlueIcon), PorterDuff.Mode.SRC_IN));
+                }
+                sheet.overrideTitleIcon = icon;
+            }
+        }
+        if (sheet.overrideTitleIcon == null && documentId != 0) {
+            // the status drawable has no document yet: the emoji by its id (never Premium's star in this sheet)
+            final BackupImageView icon = new BackupImageView(getContext());
+            icon.setLayerNum(7);
+            icon.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_EMOJI_STATUS, documentId));
+            sheet.overrideTitleIcon = icon;
+        }
+        showDialog(sheet);
     }
 
     private int getSmallAvatarRoundRadius() {
@@ -9780,6 +9989,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, avatarAnimationProgress));
+                avatarImage.sgMorph = getSmallAvatarRoundRadius() > 0 ? avatarAnimationProgress : 0f;
                 avatarContainer.setTranslationX(AndroidUtilities.lerp(avX, 0, avatarAnimationProgress));
                 avatarContainer.setTranslationY(AndroidUtilities.lerp((float) Math.ceil(avY), 0f, avatarAnimationProgress));
                 float extra = (avatarContainer.getMeasuredWidth() - dp(42)) * (avatarScale * 100 / 42);
@@ -13131,7 +13341,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     // Solegram: the emoji kept on this device is changed with the same picker, without Premium
                     nameTextView.setRightDrawableOnClick(v -> solegramShowNameEmojiPicker());
                 }
-                if (!user.self && getMessagesController().isPremiumUser(user)) {
+                if (!user.self && emojiStatus instanceof com.solegram.messenger.SolegramNameEmojiShare.SharedStatus) {
+                    // Solegram: an emoji set in Solegram (not a Premium status): its own sheet, with «set it for me»
+                    final SimpleTextView textView = nameTextView;
+                    final long sgDoc = DialogObject.getEmojiStatusDocumentId(emojiStatus);
+                    nameTextView.setRightDrawableOnClick(v -> sgShowNameEmojiSheet(user, textView, sgDoc));
+                } else if (!user.self && getMessagesController().isPremiumUser(user)) {
                     final SimpleTextView textView = nameTextView;
                     nameTextView.setRightDrawableOnClick(v -> {
                         if (emojiStatus instanceof TLRPC.TL_emojiStatusCollectible) {

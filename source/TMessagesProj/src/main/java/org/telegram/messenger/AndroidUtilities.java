@@ -3766,12 +3766,12 @@ public class AndroidUtilities {
             if (str instanceof Spanned) {
                 android.content.ClipData clip = android.content.ClipData.newHtmlText("label", str, CustomHtml.toHtml((Spanned) str));
                 clipboard.setPrimaryClip(clip);
-                return true;
             } else {
                 android.content.ClipData clip = android.content.ClipData.newPlainText("label", str);
                 clipboard.setPrimaryClip(clip);
-                return true;
             }
+            com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_COPY);
+            return true;
         } catch (Exception e) {
             FileLog.e(e);
         }

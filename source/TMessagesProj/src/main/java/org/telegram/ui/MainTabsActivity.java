@@ -407,6 +407,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 viewPager.solegramSettle(); // a transition left unfinished is finished before the next one
+                if (viewPager.getCurrentPosition() != position) {
+                    com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_TAB);
+                }
                 if (viewPager.getCurrentPosition() == position) {
                     final BaseFragment fragment = getCurrentVisibleFragment();
                     if (fragment instanceof MainTabsActivity.TabFragmentDelegate) {

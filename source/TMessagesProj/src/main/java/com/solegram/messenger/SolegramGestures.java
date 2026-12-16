@@ -428,7 +428,11 @@ public final class SolegramGestures implements SensorEventListener {
 
     /** A firm tap felt in the hand: the gesture was taken. */
     private static void hapticContact(@androidx.annotation.Nullable android.view.View view) {
-        if (SolegramConfig.disableVibration) {
+        if (SolegramConfig.disableVibration || !SolegramConfig.hapticGestures) {
+            return;
+        }
+        if (SolegramConfig.hapticStyle != SolegramHaptics.STYLE_SYSTEM) {
+            SolegramHaptics.playAny(SolegramHaptics.KIND_HEAVY);
             return;
         }
         try {

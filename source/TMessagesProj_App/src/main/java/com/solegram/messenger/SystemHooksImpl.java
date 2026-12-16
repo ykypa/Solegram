@@ -23,26 +23,44 @@ public final class SystemHooksImpl implements Solegram.SystemHooks {
 
     @Override
     public synchronized void setVibrationDisabled(boolean disabled) {
-        if (!disabled || vibrationFailed || !vibrationUnhooks.isEmpty()) {
-            // Hooks stay installed once added and simply check the flag, so turning the option off is instant.
+        // the vibration settings (SolegramHaptics) need the hooks unless everything is the system's own
+        if (!SolegramHaptics.needsHooks() || vibrationFailed || !vibrationUnhooks.isEmpty()) {
+            // Hooks stay installed once added and read the settings on every call, so changes are instant.
             return;
         }
         XC_MethodHook haptics = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (SolegramConfig.disableVibration) {
-                    param.setResult(false);
+                final Object[] args = param.args;
+                if (args == null || args.length == 0 || !(args[0] instanceof Integer)) {
+                    return;
+                }
+                final int constant = (Integer) args[0];
+                final int flags = args != null && args.length > 1 && args[1] instanceof Integer ? (Integer) args[1] : 0;
+                final Boolean handled = SolegramHaptics.onPerform(param.thisObject instanceof View ? (View) param.thisObject : null, constant, flags);
+                if (handled != null) {
+                    param.setResult(handled);
                 }
             }
         };
         XC_MethodHook vibrator = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (SolegramConfig.disableVibration) {
+                if (SolegramHaptics.blocksVibrate()) {
                     param.setResult(null);
                 }
             }
         };
+        // a native crash while hooking can't be caught: a mark is left before it and cleared after it, so if the app
+        // died there, the next start leaves the hooks off (the phone's own vibration) instead of crashing again
+        final android.content.SharedPreferences marks = org.telegram.messenger.ApplicationLoader.applicationContext
+            .getSharedPreferences("solegram_hooks", android.content.Context.MODE_PRIVATE);
+        if (marks.getBoolean("hapticHooking", false)) {
+            vibrationFailed = true;
+            FileLog.e("Solegram: vibration hooks skipped (the last attempt did not finish)");
+            return;
+        }
+        marks.edit().putBoolean("hapticHooking", true).commit();
         try {
             for (Method m : View.class.getDeclaredMethods()) {
                 if (m.getName().equals("performHapticFeedback") && m.getReturnType() == boolean.class) {
@@ -55,6 +73,7 @@ public final class SystemHooksImpl implements Solegram.SystemHooks {
             vibrationFailed = true;
             FileLog.e(e);
         }
+        marks.edit().putBoolean("hapticHooking", false).commit();
     }
 
     private void hookVibrate(String className, XC_MethodHook hook) {

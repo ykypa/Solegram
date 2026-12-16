@@ -39,7 +39,9 @@ import java.util.Iterator;
  */
 public final class SolegramNameEffect {
 
-    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, FLAME = 7, ERROR = 8;
+    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, ERROR = 8;
+    /** Kind 7 was «Пламя» (3.6.1-beta4), removed on request: a value with it reads as no effect. */
+    static final int RETIRED_FLAME = 7;
     public static final int KIND_COUNT = 9;
 
     /** Glow modes. */
@@ -86,6 +88,9 @@ public final class SolegramNameEffect {
         int v = ownCached;
         if (v < 0) {
             v = SolegramConfig.prefs().getInt(KEY_OWN, 0);
+            if (kindOf(v) == RETIRED_FLAME) {
+                v = 0;
+            }
             ownCached = v;
         }
         return v;
@@ -118,7 +123,6 @@ public final class SolegramNameEffect {
             case GRADIENT: return R.string.SG_NameEffectGradient;
             case WAVE: return R.string.SG_NameEffectWave;
             case SLASH: return R.string.SG_NameEffectSlash;
-            case FLAME: return R.string.SG_NameEffectFlame;
             case ERROR: return R.string.SG_NameEffectError;
             default: return R.string.SG_NameEffectNone;
         }
@@ -135,9 +139,14 @@ public final class SolegramNameEffect {
         }
     }
 
+    /** Whether the kind is offered in the effect picker (a removed kind keeps its number but is not listed). */
+    public static boolean listed(int kind) {
+        return kind >= 0 && kind < KIND_COUNT && kind != RETIRED_FLAME;
+    }
+
     /** Whether the kind (in this mode) uses the chosen colour. */
     public static boolean usesColor(int kind, int mode) {
-        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH || kind == FLAME;
+        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH;
     }
     // endregion
 
@@ -169,7 +178,7 @@ public final class SolegramNameEffect {
             }
             d[i] = c - 0xFE00;
         }
-        if (d[0] != MARK_VERSION || d[1] <= NONE || d[1] >= KIND_COUNT) {
+        if (d[0] != MARK_VERSION || d[1] <= NONE || d[1] >= KIND_COUNT || d[1] == RETIRED_FLAME) {
             return 0;
         }
         return pack(d[1], d[2], d[3]);
@@ -251,7 +260,7 @@ public final class SolegramNameEffect {
     /** A renderer for an effect (shared: it keeps no state of a view), or null for none. */
     @Nullable
     public static Renderer renderer(int effect) {
-        if (effect == 0) {
+        if (effect == 0 || kindOf(effect) == RETIRED_FLAME) {
             return null;
         }
         Renderer r = renderers.get(effect);
@@ -313,7 +322,7 @@ public final class SolegramNameEffect {
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
         public int overflow() {
-            return kind == GLOW || kind == FLAME ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH || kind == ERROR ? AndroidUtilities.dp(8) : 0;
+            return kind == GLOW ? AndroidUtilities.dp(14) : kind == ERROR ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
         }
 
         /**
@@ -598,10 +607,6 @@ public final class SolegramNameEffect {
                     drawSlash(view, canvas, layout, animate, now, width, fx);
                     return;
                 }
-                case FLAME: {
-                    drawFlame(view, canvas, layout, paint, animate, now, fx);
-                    return;
-                }
                 case ERROR: {
                     drawError(view, canvas, layout, paint, animate, now);
                     return;
@@ -871,130 +876,23 @@ public final class SolegramNameEffect {
             canvas.restore();
         }
 
-        // region Flame: the letters burn in the colour
-
-        private final Paint flamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private Path tongue;
-        private LinearGradient flameText;
-        private int flameTextColor;
-        private final Matrix flameMatrix = new Matrix();
-
-        private static int mix(int a, int b, float t) {
-            final float u = 1f - t;
-            return 0xFF000000
-                | (int) (Color.red(a) * u + Color.red(b) * t) << 16
-                | (int) (Color.green(a) * u + Color.green(b) * t) << 8
-                | (int) (Color.blue(a) * u + Color.blue(b) * t);
-        }
-
-        private float tongueW, tongueH;
-
-        /**
-         * A flame's tongue {@code w} × {@code h} pixels: the tip at (0, -h), the round bottom round y = 0.3h. Made in
-         * pixels for the text size (before Android 9 a tiny path drawn under a big canvas scale came out blurred).
-         */
-        private Path tongue(float w, float h) {
-            if (tongue == null || tongueW != w || tongueH != h) {
-                final Path p = new Path();
-                p.moveTo(0f, -h);
-                p.cubicTo(0.18f * w, -0.55f * h, 0.5f * w, -0.25f * h, 0.5f * w, 0.18f * h);
-                p.cubicTo(0.5f * w, 0.62f * h, -0.5f * w, 0.62f * h, -0.5f * w, 0.18f * h);
-                p.cubicTo(-0.5f * w, -0.25f * h, -0.18f * w, -0.55f * h, 0f, -h);
-                p.close();
-                tongue = p;
-                tongueW = w;
-                tongueH = h;
-            }
-            return tongue;
-        }
-
-        /**
-         * The name burns: tongues of fire in the colour lick up from the letters (each rises, sways, shrinks and fades,
-         * hot at its root), the letters glow from below with a flickering halo.
-         */
-        private void drawFlame(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now, int fx) {
-            if (layout.getLineCount() < 1) {
-                layout.draw(canvas);
-                return;
-            }
-            final long t = animate ? now : 420;
-            final float size = paint.getTextSize();
-            final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
-            final float base = layout.getLineBaseline(0);
-            final float capTop = base - size * 0.7f;
-            final int hot = mix(fx, 0xFFFFFFFF, 0.55f);
-            final int deep = mix(fx, 0xFF000000, 0.25f);
-            final float w = right - left;
-
-            // the tongues, behind the letters
-            if (w > 0) {
-                final float baseH = size * 0.5f, baseW = baseH * 0.58f;
-                final Path path = tongue(baseW, baseH);
-                // (at most 16 spots: a list with several burning names stays light)
-                final float spacing = Math.max(size * 0.42f, w / 16f);
-                final int spots = Math.max(2, Math.min(16, (int) (w / spacing)));
-                final float step = w / spots;
-                for (int i = 0; i < spots; i++) {
-                    for (int k = 0; k < 2; k++) {
-                        final int id = i * 2 + k;
-                        final long period = 780 + (long) (220 * jitter(id, 11));
-                        final long offset = (long) ((jitter(id, 12) * 0.5f + 0.5f) * period);
-                        final float p = ((t + offset) % period) / (float) period;
-                        final float cx = left + step * (i + 0.5f) + step * 0.4f * jitter(id, 13)
-                            + AndroidUtilities.dp(1.2f) * (float) Math.sin(t / 170.0 + id);
-                        final float rise = size * (0.45f + 0.15f * jitter(id, 14)) * p;
-                        final float cy = capTop + size * 0.3f - rise;
-                        final float h = size * (0.42f + 0.08f * jitter(id, 15)) * (1f - 0.55f * p);
-                        final float tw = h * 0.58f;
-                        final float alpha = (float) Math.sin(Math.PI * Math.min(1f, p * 1.15f));
-                        if (alpha <= 0.02f || h <= 0) {
-                            continue;
-                        }
-                        // hot at the root, the colour as it rises, darker at its end
-                        final int c = p < 0.35f ? mix(hot, fx, p / 0.35f) : mix(fx, deep, (p - 0.35f) / 0.65f);
-                        flamePaint.setColor(c);
-                        flamePaint.setAlpha((int) (255 * 0.85f * alpha));
-                        canvas.save();
-                        canvas.translate(cx, cy);
-                        canvas.rotate(10f * (float) Math.sin(t / 230.0 + id * 1.7));
-                        canvas.scale(tw / baseW, h / baseH);
-                        canvas.drawPath(path, flamePaint);
-                        canvas.restore();
-                    }
-                }
-            }
-
-            // the letters: the colour, hot at their foot, with a flickering halo
-            if (flameText == null || flameTextColor != fx) {
-                flameTextColor = fx;
-                flameText = new LinearGradient(0, 0, 0, 1, new int[]{fx, fx, hot}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
-            }
-            flameMatrix.setScale(1f, Math.max(1f, base - capTop));
-            flameMatrix.postTranslate(0, capTop);
-            flameText.setLocalMatrix(flameMatrix);
-            final double flicker = 0.5 * Math.sin(t / 61.0) + 0.3 * Math.sin(t / 37.0 + 1.3) + 0.2 * Math.sin(t / 97.0 + 2.1);
-            final float radius = AndroidUtilities.dp(5.5f) * (0.82f + 0.18f * (float) flicker);
-            final Shader was = paint.getShader();
-            paint.setShader(flameText);
-            paint.setShadowLayer(radius, 0, -AndroidUtilities.dp(0.8f), fx);
-            layout.draw(canvas);
-            paint.clearShadowLayer();
-            paint.setShader(was);
-            if (animate) {
-                later(view, preview.containsKey(view) ? 16 : MOVING_FRAME);
-            }
-        }
-        // endregion
 
         // region Error: old-style error windows pile up on the name, then vanish
 
-        private static final long ERR_CYCLE = 6400, ERR_GAP = 190, ERR_HOLD = 1500, ERR_OUT = 70;
+        private static final long ERR_CYCLE = 6400, ERR_GAP = 75, ERR_HOLD = 1400, ERR_OUT = 40;
+        private static final int ERR_MAX = 18;
         private final Paint errFill = new Paint();
         private final Paint errAa = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF errRect = new android.graphics.RectF();
         private LinearGradient errTitle;
         private final Matrix errMatrix = new Matrix();
 
+        private final int[] errOrder = new int[ERR_MAX];
+
+        /**
+         * Small error windows pile up along the name's edges (its ends, above and below the letters), in a random
+         * order and at random places along the outline each time, stay a moment, then close last-first.
+         */
         private void drawError(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now) {
             layout.draw(canvas);
             if (layout.getLineCount() < 1) {
@@ -1005,11 +903,14 @@ public final class SolegramNameEffect {
             if (width <= 0) {
                 return;
             }
-            final float lineTop = layout.getLineTop(0), lineBottom = layout.getLineBottom(0);
-            final float lineH = lineBottom - lineTop;
-            final float h = Math.max(AndroidUtilities.dp(10), Math.min(lineH * 0.92f, paint.getTextSize() * 1.05f));
-            final float w = h * 1.75f;
-            final int count = Math.max(2, Math.min(5, Math.round(width / (h * 1.5f))));
+            final float size = paint.getTextSize();
+            final float base = layout.getLineBaseline(0);
+            // the letters' band: its outline is where the windows sit (half over the letters, half outside)
+            final float top = base - size * 0.72f, bottom = base;
+            final float h = Math.max(AndroidUtilities.dp(7), Math.min(AndroidUtilities.dp(11), size * 0.48f));
+            final float w = h * 1.7f;
+            final float perimeter = 2f * (width + (bottom - top));
+            final int count = Math.max(6, Math.min(ERR_MAX, Math.round(perimeter / (w * 0.95f))));
             // still (no animations): the windows all on the name
             final long cycleNo = animate ? now / ERR_CYCLE : 0;
             final long t = animate ? now % ERR_CYCLE : (count - 1) * ERR_GAP + 1;
@@ -1026,14 +927,46 @@ public final class SolegramNameEffect {
             } else {
                 shown = 0;
             }
-            final int salt = (int) (cycleNo % 997);
-            final float room = Math.max(0f, width - w);
-            final float midY = (lineTop + lineBottom) / 2f;
-            for (int k = 0; k < shown; k++) {
-                // a few spread over the name, each a little down-right of the last, like the old error spam
-                final float fx = left + room * (0.5f + 0.5f * jitter(salt * 7 + k, 21));
-                final float fy = midY - h / 2f + h * 0.28f * jitter(salt * 7 + k, 22);
-                drawErrorWindow(canvas, fx, fy, w, h);
+            if (shown > 0) {
+                final int salt = (int) (cycleNo % 997);
+                // the places: spread evenly round the outline from a random start, each nudged; they come in a shuffled order
+                for (int k = 0; k < count; k++) {
+                    errOrder[k] = k;
+                }
+                for (int k = count - 1; k > 0; k--) {
+                    final int r = (int) ((jitter(salt * 31 + k, 41) * 0.5f + 0.5f) * (k + 1)) % (k + 1);
+                    final int tmp = errOrder[k];
+                    errOrder[k] = errOrder[r];
+                    errOrder[r] = tmp;
+                }
+                final float start = (jitter(salt, 42) * 0.5f + 0.5f) * perimeter;
+                final float bandH = bottom - top;
+                for (int k = 0; k < shown; k++) {
+                    final int slot = errOrder[k];
+                    float d = (start + perimeter * (slot + 0.5f + 0.35f * jitter(salt * 13 + slot, 43)) / count) % perimeter;
+                    if (d < 0) {
+                        d += perimeter;
+                    }
+                    // a point on the outline: top edge → right end → bottom edge → left end
+                    float px, py;
+                    if (d < width) {
+                        px = left + d;
+                        py = top;
+                    } else if (d < width + bandH) {
+                        px = right;
+                        py = top + (d - width);
+                    } else if (d < 2 * width + bandH) {
+                        px = right - (d - width - bandH);
+                        py = bottom;
+                    } else {
+                        px = left;
+                        py = bottom - (d - 2 * width - bandH);
+                    }
+                    // centred on the edge, pushed a little outward or inward
+                    px += w * 0.22f * jitter(salt * 17 + slot, 44);
+                    py += h * 0.25f * jitter(salt * 19 + slot, 45);
+                    drawErrorWindow(canvas, px - w / 2f, py - h / 2f, w, h);
+                }
             }
             if (animate) {
                 long next;

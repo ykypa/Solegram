@@ -23641,6 +23641,15 @@ public class ChatActivity extends BaseFragment implements
                 }
                 if (!scheduled) {
                     invalidatePaidMessagesPriceOnIncoming(arr);
+                    // Solegram: a new incoming message in the chat on screen can be felt
+                    if (!isPaused && com.solegram.messenger.SolegramConfig.hapticIncoming) {
+                        for (int a = 0, N = arr.size(); a < N; a++) {
+                            if (!arr.get(a).isOut() && !(arr.get(a).messageOwner instanceof TLRPC.TL_messageService)) {
+                                com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_INCOMING);
+                                break;
+                            }
+                        }
+                    }
                 }
                 processNewMessages(arr);
             } else if (ChatObject.isChannel(currentChat) && !currentChat.megagroup && chatInfo != null && did == -chatInfo.linked_chat_id) {
@@ -36420,6 +36429,9 @@ public class ChatActivity extends BaseFragment implements
         if (getMessagesController().isFrozen()) {
             AccountFrozenAlert.show(currentAccount);
             return;
+        }
+        if (visibleReaction != null && !visibleReaction.isStar && !bigEmoji) {
+            com.solegram.messenger.SolegramHaptics.event(com.solegram.messenger.SolegramHaptics.EVENT_REACTION);
         }
         if (visibleReaction != null && visibleReaction.isStar) {
             closeMenu();

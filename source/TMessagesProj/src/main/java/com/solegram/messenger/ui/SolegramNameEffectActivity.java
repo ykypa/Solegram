@@ -109,6 +109,9 @@ public class SolegramNameEffectActivity extends UniversalFragment {
 
         items.add(UItem.asHeader(getString(R.string.SG_NameEffectKind)));
         for (int k = 0; k < SolegramNameEffect.KIND_COUNT; k++) {
+            if (!SolegramNameEffect.listed(k)) {
+                continue;
+            }
             items.add(UItem.asRadio(ID_KIND + k, getString(SolegramNameEffect.nameOf(k))).setChecked(kind == k));
         }
         final int[] modes = SolegramNameEffect.modesOf(kind);

@@ -59,6 +59,10 @@ public class SolegramConfig {
     public static boolean monetAccent;
     public static boolean showSeconds;
     public static boolean disableVibration;
+    /** Vibration (SolegramHaptics): style, strength 10–100, which kinds, and Solegram's own moments. */
+    public static int hapticStyle = 1, hapticStrength = 70;
+    public static boolean hapticTaps = true, hapticLong = true, hapticTicks = true, hapticGestures = true, hapticOther = true;
+    public static boolean hapticSend = true, hapticIncoming, hapticTabs = true, hapticReactions = true, hapticCopy = true;
     /** Avatar corners also inside chats (messages, header). Off: chats keep round avatars. */
     public static boolean avatarShapeInChats;
     /** Chats screen title, see {@link SolegramUi#TITLE_APP}. */
@@ -538,6 +542,18 @@ public class SolegramConfig {
         monetAccent = p.getBoolean("monetAccent", false);
         showSeconds = p.getBoolean("showSeconds", false);
         disableVibration = p.getBoolean("disableVibration", false);
+        hapticStyle = clamp(p.getInt("hapticStyle", 1), 0, 2);
+        hapticStrength = clamp(p.getInt("hapticStrength", 70), 10, 100);
+        hapticTaps = p.getBoolean("hapticTaps", true);
+        hapticLong = p.getBoolean("hapticLong", true);
+        hapticTicks = p.getBoolean("hapticTicks", true);
+        hapticGestures = p.getBoolean("hapticGestures", true);
+        hapticOther = p.getBoolean("hapticOther", true);
+        hapticSend = p.getBoolean("hapticSend", true);
+        hapticIncoming = p.getBoolean("hapticIncoming", false);
+        hapticTabs = p.getBoolean("hapticTabs", true);
+        hapticReactions = p.getBoolean("hapticReactions", true);
+        hapticCopy = p.getBoolean("hapticCopy", true);
         avatarShapeInChats = true; // the avatar shape is everywhere, chats included (the switch is gone)
         mainTitle = clamp(p.getInt("mainTitle", 0), 0, 3);
         mainTitleText = p.getString("mainTitleText", "");
@@ -952,6 +968,15 @@ public class SolegramConfig {
 
     private static boolean defaultBoolean(String key) {
         switch (key) {
+            case "hapticTaps":
+            case "hapticLong":
+            case "hapticTicks":
+            case "hapticGestures":
+            case "hapticOther":
+            case "hapticSend":
+            case "hapticTabs":
+            case "hapticReactions":
+            case "hapticCopy":
             case "hidePremiumNags":
             case "mentionCards":
             case "freeTranscribe":

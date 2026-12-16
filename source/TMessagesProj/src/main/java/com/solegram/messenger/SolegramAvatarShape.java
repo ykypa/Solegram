@@ -152,6 +152,139 @@ public final class SolegramAvatarShape {
         return true;
     }
 
+    // region Morph: a shape flowing into a (rounded) rectangle
+
+    private static final int MORPH_N = 240;
+    private static final float[] MORPH_COS = new float[MORPH_N], MORPH_SIN = new float[MORPH_N];
+
+    static {
+        for (int i = 0; i < MORPH_N; i++) {
+            final double a = 2 * Math.PI * i / MORPH_N;
+            MORPH_COS[i] = (float) Math.cos(a);
+            MORPH_SIN[i] = (float) Math.sin(a);
+        }
+    }
+
+    private static final SparseArray<float[]> radial = new SparseArray<>();
+
+    /** The shape's outer distance from the centre of the unit square along MORPH_N directions (measured once). */
+    private static float[] radial(int shape) {
+        synchronized (radial) {
+            final float[] cached = radial.get(shape);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final float[] d = new float[MORPH_N];
+        java.util.Arrays.fill(d, -1f);
+        try {
+            final Path p = new Path();
+            fill(shape, UNIT_RECT, new Matrix(), p);
+            final android.graphics.PathMeasure pm = new android.graphics.PathMeasure(p, true);
+            final float[] pos = new float[2];
+            do {
+                final float len = pm.getLength();
+                final int steps = Math.max(256, (int) (len * 2400));
+                for (int i = 0; i < steps; i++) {
+                    if (!pm.getPosTan(len * i / steps, pos, null)) {
+                        continue;
+                    }
+                    final float x = pos[0] - 0.5f, y = pos[1] - 0.5f;
+                    double a = Math.atan2(y, x);
+                    if (a < 0) {
+                        a += 2 * Math.PI;
+                    }
+                    final int bin = (int) Math.round(a / (2 * Math.PI) * MORPH_N) % MORPH_N;
+                    d[bin] = Math.max(d[bin], (float) Math.hypot(x, y));
+                }
+            } while (pm.nextContour());
+        } catch (Throwable ignore) {
+        }
+        // bins no sample fell into take their neighbours' values (a circle when nothing was measured)
+        boolean any = false;
+        for (float v : d) {
+            any |= v > 0;
+        }
+        for (int i = 0; i < MORPH_N; i++) {
+            if (d[i] > 0) {
+                continue;
+            }
+            if (!any) {
+                d[i] = 0.5f;
+                continue;
+            }
+            int a = i, b = i;
+            int steps = 0;
+            while (d[(a + MORPH_N) % MORPH_N] <= 0 && steps++ < MORPH_N) {
+                a--;
+            }
+            steps = 0;
+            while (d[b % MORPH_N] <= 0 && steps++ < MORPH_N) {
+                b++;
+            }
+            final float va = d[(a + MORPH_N) % MORPH_N], vb = d[b % MORPH_N];
+            final float f = b == a ? 0f : (i - a) / (float) (b - a);
+            d[i] = va + (vb - va) * f;
+        }
+        synchronized (radial) {
+            radial.put(shape, d);
+        }
+        return d;
+    }
+
+    /** Distance from the centre to a rounded square (half side 0.5, corner rho) along (c, s). */
+    private static float roundedDist(float c, float s, float rho) {
+        float ac = Math.abs(c), as = Math.abs(s);
+        if (as > ac) {
+            final float t = ac;
+            ac = as;
+            as = t;
+        }
+        if (ac < 1e-6f) {
+            return 0.5f;
+        }
+        final float d = 0.5f / ac;
+        if (rho <= 0f || d * as <= 0.5f - rho) {
+            return d;
+        }
+        final float k = 0.5f - rho;
+        final float sum = ac + as;
+        final float disc = k * k * sum * sum - 2 * k * k + rho * rho;
+        return (float) (k * sum + Math.sqrt(Math.max(0f, disc)));
+    }
+
+    /**
+     * The outline between {@code shape} (t = 0) and a rectangle with corner radius {@code cornerPx} (t = 1), filling
+     * {@code r}: every direction from the centre moves from the shape's edge to the rectangle's.
+     */
+    public static void morph(int shape, RectF r, float cornerPx, float t, Path out) {
+        out.rewind();
+        t = Math.max(0f, Math.min(1f, t));
+        final float w = r.width(), h = r.height();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (t >= 0.999f) {
+            out.addRoundRect(r, cornerPx, cornerPx, Path.Direction.CW);
+            return;
+        }
+        final float[] d = radial(shape);
+        final float rho = Math.max(0f, Math.min(0.5f, cornerPx / Math.min(w, h)));
+        final float cx = r.centerX(), cy = r.centerY();
+        for (int i = 0; i < MORPH_N; i++) {
+            final float c = MORPH_COS[i], s = MORPH_SIN[i];
+            final float dist = d[i] + (roundedDist(c, s, rho) - d[i]) * t;
+            final float x = cx + c * dist * w, y = cy + s * dist * h;
+            if (i == 0) {
+                out.moveTo(x, y);
+            } else {
+                out.lineTo(x, y);
+            }
+        }
+        out.close();
+    }
+    // endregion
+
     public static boolean active() {
         return forContext(SolegramUi.SHAPE_DEFAULT) >= 0;
     }

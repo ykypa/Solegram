@@ -46,7 +46,7 @@ public final class Solegram {
             return;
         }
         try {
-            hooks.setVibrationDisabled(SolegramConfig.disableVibration);
+            hooks.setVibrationDisabled(SolegramConfig.disableVibration); // (installs the hooks when the settings need them)
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -70,8 +70,8 @@ public final class Solegram {
             MessageVault.init();
             // "hide in recent apps" follows every activity of the app
             SolegramSecurity.init();
-            if (SolegramConfig.disableVibration) {
-                applyVibrationSetting();
+            if (SolegramHaptics.needsHooks()) {
+                applyVibrationSetting(); // the vibration settings (off, style, kinds) go through in-process hooks
             }
             // the per-row caches (others' looks, shapes, name effects, cloud profiles) are parsed off the UI thread
             // before the first chat list asks for them
