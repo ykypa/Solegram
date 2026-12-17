@@ -1,19 +1,19 @@
 {
-  "salt": "e7186370039deb503810e313924c5273",
+  "salt": "dfaadafe5d9cc62d3a5a6abcc992af26",
   "iter": 120000,
-  "check": "5f518e84bb85948df57c082a1708c9f8df9d4cdc7225423033e81344ee57d12d",
-  "version": "3.6.1-beta15",
-  "build": 382,
-  "apk": "beta/Solegram-3.6.1-beta15-b382.sealed",
-  "size": 78420734,
-  "sha256": "42ba65c2114dfe66cfbc996c8f9cbe3c71a05c44169197dbcb081bbe9cd98268",
-  "sealedSize": 78420734,
-  "sealedSha256": "3b2a54fecef270bb45535ad8e81b8145d3ba300ee58e45a24d8f0436b8e18ef5",
-  "iv": "9fd876682b2815a85fdd60c506998725",
-  "mac": "aaa436b4427c7f43475d8ac9f0162441c810e93641a2db215834b342cf76c96d",
+  "check": "9d04c4d64a8576b8df4aaf8c84108a0c7e7f517518b7f2bd8b4b4e4af96d5992",
+  "version": "3.6.1-beta16",
+  "build": 383,
+  "apk": "beta/Solegram-3.6.1-beta16-b383.sealed",
+  "size": 78377140,
+  "sha256": "ac70b3a386d5110b38680701b2fe612eda51009a92e7a76fb0bf6f56feb11f0d",
+  "sealedSize": 78377140,
+  "sealedSha256": "ba8c26620d2de4cfa61c0d662413822f41442b663e5538c8769ae2fa2e1a6c29",
+  "iv": "d92655d01f3546d4a31c59ca9a744abc",
+  "mac": "2a68c5359812b75fc408f20f3ebf8ca5e80bdf11eb9a96096c1f3d6c14f461c3",
   "changelog": {
-    "iv": "a0a632d3b3a4a9d8ab918400b1b22a9f",
-    "data": "q0LNGHrYmxGdAzR1VzQYgWoRh+sx524u5PsoqbbSu/8TeaoLx+bs8dm4yHLoG0ZeiD8USR8XoYnym+bP31yzvieWMB8YrXWTMS57ug1oHyDY8ZvxrUtgQSx7W9fsks+cRjLWXr1v/+tvhShkpCpdjZLT/1xNurhNH01K5l7piaPkv8KqBfBC1cqqGO2/rODc+OROx1/hni2TCRECf9JSFnZMs9Z7EPn1PNMIXX0V5c8GZeTQdz6GqT22aNvSNjqSZWG1+4pHK3R/PtRMX5MccDJtEGogqbWlCc+W92jKIbO9BYYypYGV92sWjoX1e1Uw5kbRGPZge+nDZIsGhcPo71ygduImSVVo40MceQusq3VIDD+pC/mJfXgbpLbPVgZsG6KtrWR4May8LLmSqnllnVC51o1yzS86+4O0ZY/F237XmMhkei57dNz+qMQAOY1e2P44DPdWG641+wZr6Yrhie6+TiG1KvhCF5IxHHmfu5p5/XUtBSm2BU4+gb9QpKCWryW/oQ==",
-    "mac": "62ce625e8ca28db0edbead2fceb175275a56c2c05e1d849d5506b78d3c64bbb9"
+    "iv": "e462513a5911f7115ca2770ffa4ffee5",
+    "data": "ekjiEDxtr6L7p9NM4tBFP75zWftpAu20Pd4+UO1pqzWgIykcv61uAJYBa0fz81sKUrpbHrXdEfd9dJ+95PDQadracnxRNWF63CVyrgddfbH4S8Z6uBPBfs23O8udwXvSHVDidxbmTFIn+YJKl44oLMMljRVzmev58PV3aRe6yqWPv2BoAYXP",
+    "mac": "912d9f563ef03f638558536ce2f8de285fa8a824916a9aacec5b0a77a57c9920"
   }
 }

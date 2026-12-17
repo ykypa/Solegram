@@ -987,11 +987,7 @@ public final class SolegramNameEffect {
         private final Paint stNumFill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint stNumStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path stSlash = new Path();
-        private final Paint stKnifePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        private final Matrix stKnifeMatrix = new Matrix();
-        /** The knife picture the owner gave (res/drawable-nodpi/sg_strike_knife), decoded once; null if it can't be. */
-        private static Bitmap stKnife;
-        private static boolean stKnifeTried;
+        private final Paint stDamagePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         /** The damage number picture the owner gave (res/drawable-nodpi/sg_strike_damage), decoded once. */
         private static Bitmap stDamage;
         private static boolean stDamageTried;
@@ -1011,22 +1007,6 @@ public final class SolegramNameEffect {
                 }
             }
             return stDamage;
-        }
-
-        @Nullable
-        private static Bitmap knife() {
-            if (!stKnifeTried) {
-                stKnifeTried = true;
-                try {
-                    stKnife = android.graphics.BitmapFactory.decodeResource(
-                        org.telegram.messenger.ApplicationLoader.applicationContext.getResources(), R.drawable.sg_strike_knife);
-                    if (stKnife != null) {
-                        stKnife.setHasMipMap(true); // drawn 2–3× smaller and turning: no shimmer on the pixel edges
-                    }
-                } catch (Throwable ignore) {
-                }
-            }
-            return stKnife;
         }
 
         private static float ease3(float x) {
@@ -1084,31 +1064,14 @@ public final class SolegramNameEffect {
             }
             canvas.restore();
 
-            // the blade: the slash sprite's phases (the owner's picture, turned to lie along the name, slightly
-            // slanted down to the right through the letters' middle); the knife rides its growing end
+            // the slash: the sprite's phases (the owner's picture) as a "\\" over the name; grows in 5 phases, then
+            // shrinks the same way in 4 steps (the tail runs after the tip)
             if (t < ST_SLASH + ST_SLASH_OUT) {
-                final float head = slashHead(t); // the knife stays on the drawn phase's tip
-                // grows in 5 phases, then shrinks in 4 steps the same way (the tail runs after the tip to the right end)
                 final int phase = t < ST_SLASH ? (int) Math.min(4, t / (ST_SLASH / 5f)) : 4;
                 final int keepRows = t < ST_SLASH ? ST_SPRITE_H
                     : ST_SHRINK[(int) Math.min(ST_SHRINK.length - 1, (t - ST_SLASH) / (ST_SLASH_OUT / (float) ST_SHRINK.length))];
-                final float fade = t < ST_SLASH ? 1f : 1f - (t - ST_SLASH) / (float) ST_SLASH_OUT;
                 final float midY = base - size * 0.36f;
-                drawSlashSprite(canvas, left - AndroidUtilities.dp(6), right + AndroidUtilities.dp(6), midY, size, phase, keepRows, head, pa);
-                final Bitmap kb = knife();
-                if (kb != null) {
-                    final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(26), size * 1.6f)); // (turned, it stays inside the 24dp room past the name's ends)
-                    final float kx = stHeadX; // on the slash's growing end, kept inside the room the slash was fitted to
-                    final float ky = Math.max(stTopLimit + ks * 0.45f, Math.min(stBottomLimit - ks * 0.45f, stHeadY));
-                    final float ka = Math.min(1f, t / 60f) * fade * pa;
-                    stKnifeMatrix.reset();
-                    stKnifeMatrix.postTranslate(-kb.getWidth() / 2f, -kb.getHeight() / 2f);
-                    stKnifeMatrix.postScale(ks / kb.getWidth(), ks / kb.getHeight());
-                    stKnifeMatrix.postRotate(-35f + 70f * head);
-                    stKnifeMatrix.postTranslate(kx, ky);
-                    stKnifePaint.setAlpha((int) (255 * ka));
-                    canvas.drawBitmap(kb, stKnifeMatrix, stKnifePaint);
-                }
+                drawSlashSprite(canvas, left - AndroidUtilities.dp(6), right + AndroidUtilities.dp(6), midY, size, phase, keepRows, pa);
             }
 
             // the damage number
@@ -1160,12 +1123,8 @@ public final class SolegramNameEffect {
         private static final int ST_SLASH_COLOR = 0xFFFB7171; // the picture's own colour
         /** Per phase: lit runs of cells as {col0, row, col1} triples (a run = neighbouring cells in one row). */
         private static int[][] stRuns;
-        /** The full slash's middle column per row (phase 4), for the knife's path. */
-        private static float[] stSpine;
         /** The full slash's lit cells' box {x0, y0, x1, y1} in grid cells. */
         private static float[] stBox;
-        /** How far along (0..1, left to right) each growing phase (0–4) has reached. */
-        private static float[] stTips;
 
         private static boolean slashSprite() {
             if (stRuns != null) {
@@ -1194,41 +1153,7 @@ public final class SolegramNameEffect {
                 }
                 runs[f] = java.util.Arrays.copyOf(tmp, n);
             }
-            final float[] tips = new float[5];
-            for (int f = 0; f < 5; f++) {
-                final String s = ST_SPRITE[f];
-                int top = ST_SPRITE_H;
-                for (int i = 0; i < s.length(); i++) {
-                    if (s.charAt(i) == '#') {
-                        top = i / ST_SPRITE_W;
-                        break;
-                    }
-                }
-                tips[f] = (ST_SPRITE_H - top) / (float) ST_SPRITE_H;
-            }
-            final float[] spine = new float[ST_SPRITE_H];
             final String full = ST_SPRITE[4];
-            for (int y = 0; y < ST_SPRITE_H; y++) {
-                float sum = 0;
-                int n = 0;
-                for (int x = 0; x < ST_SPRITE_W; x++) {
-                    if (full.charAt(y * ST_SPRITE_W + x) == '#') {
-                        sum += x + 0.5f;
-                        n++;
-                    }
-                }
-                spine[y] = n > 0 ? sum / n : -1;
-            }
-            for (int y = 0; y < ST_SPRITE_H; y++) { // empty rows: from the nearest lit ones
-                if (spine[y] < 0) {
-                    final float up = y > 0 ? spine[y - 1] : -1;
-                    float down = -1;
-                    for (int k = y + 1; k < ST_SPRITE_H && down < 0; k++) {
-                        down = spine[k];
-                    }
-                    spine[y] = up >= 0 && down >= 0 ? (up + down) / 2f : up >= 0 ? up : down >= 0 ? down : 1f;
-                }
-            }
             float bx0 = ST_SPRITE_W, by0 = ST_SPRITE_H, bx1 = 0, by1 = 0;
             for (int i = 0; i < full.length(); i++) {
                 if (full.charAt(i) == '#') {
@@ -1240,52 +1165,25 @@ public final class SolegramNameEffect {
                 }
             }
             stBox = bx1 > bx0 ? new float[] {bx0, by0, bx1, by1} : new float[] {0, 0, ST_SPRITE_W, ST_SPRITE_H};
-            stSpine = spine;
-            stTips = tips;
             stRuns = runs;
             return true;
         }
 
-        /** How far the slash has grown at time t of its growing part (0..1): from one phase's tip to the next one's. */
-        private static float slashHead(long t) {
-            if (!slashSprite()) {
-                return Math.min(1f, t / (float) ST_SLASH);
-            }
-            if (t >= ST_SLASH) {
-                return 1f;
-            }
-            final float pos = t / (ST_SLASH / 5f);
-            final int p = Math.min(4, (int) pos);
-            final float from = p == 0 ? 0f : stTips[p - 1];
-            return from + (stTips[p] - from) * ease3(pos - p);
-        }
-
-        /** Where the knife is this frame (on the slash's growing end). */
-        private float stHeadX, stHeadY;
-        /** The room the slash was fitted into this frame (the knife is kept inside it too). */
-        private float stTopLimit, stBottomLimit;
         private final Paint stSpritePaint = new Paint(); // no anti-aliasing: the cells stay hard pixels
         private final Matrix stSpriteMatrix = new Matrix();
-        private final float[] stPoint = new float[2];
 
         /**
          * Draws one phase of the slash centred between x0 and x1 on midY: the picture turned right side up (it grows
          * from the top) and slanted ST_SLASH_ANGLE° as a "\\" from the top left to the bottom right, square cells.
          * The cells are drawn as rects under the matrix (crisp on every Android: a scaled bitmap would be smoothed).
-         * Sets the knife's place (the end grown so far, `head` 0..1 along the full slash's spine).
          */
-        private void drawSlashSprite(Canvas canvas, float x0, float x1, float midY, float size, int phase, int keepRows, float head, float alpha) {
-            stHeadX = x0;
-            stHeadY = midY; // (the knife's place even when nothing is drawn; the renderer is shared, never stale)
-            stTopLimit = stBottomLimit = midY;
+        private void drawSlashSprite(Canvas canvas, float x0, float x1, float midY, float size, int phase, int keepRows, float alpha) {
             if (!slashSprite()) {
                 return;
             }
             // square cells like the picture, the full slash's box centred between the room above the name (a chat row
             // has only ~5–14dp over the name's line) and the room below it, small enough to fit both
             final float up = size * 0.64f + AndroidUtilities.dp(4), down = size * 0.61f + AndroidUtilities.dp(20);
-            stTopLimit = midY - up;
-            stBottomLimit = midY + down;
             final double sinA = Math.sin(Math.toRadians(ST_SLASH_ANGLE)), cosA = Math.cos(Math.toRadians(ST_SLASH_ANGLE));
             final float boxW = stBox[2] - stBox[0], boxH = stBox[3] - stBox[1];
             final float cell = Math.max(AndroidUtilities.dp(1f), Math.min(size * 0.14f,
@@ -1296,15 +1194,6 @@ public final class SolegramNameEffect {
             m.postScale(cell, -cell);                  // the picture was upside down: it grows from the top
             m.postRotate(-(90f - ST_SLASH_ANGLE));     // upright → a "\\" slash, its top end on the left
             m.postTranslate((x0 + x1) / 2f, midY + (down - up) / 2f);
-            // the knife: along the full slash's spine, from where it starts (top left) to its tip (bottom right)
-            final float row = Math.max(0f, Math.min(ST_SPRITE_H, ST_SPRITE_H * (1f - head)));
-            final float rf = Math.max(0f, Math.min(ST_SPRITE_H - 1, row - 0.5f)); // between row centres
-            final int ra = (int) rf, rb = Math.min(ST_SPRITE_H - 1, ra + 1);
-            stPoint[0] = stSpine[ra] + (stSpine[rb] - stSpine[ra]) * (rf - ra);
-            stPoint[1] = row;
-            m.mapPoints(stPoint);
-            stHeadX = stPoint[0];
-            stHeadY = stPoint[1];
             if (alpha <= 0.01f || phase < 0 || phase >= stRuns.length) {
                 return;
             }
@@ -1341,12 +1230,12 @@ public final class SolegramNameEffect {
                     pcx = (left + right) / 2f;
                 }
                 stDamageDst.set(pcx - phalf, bottom - ph, pcx + phalf, bottom);
-                stKnifePaint.setAlpha((int) (255 * alpha));
+                stDamagePaint.setAlpha((int) (255 * alpha));
                 canvas.save();
                 canvas.scale(scale, scale, pcx, bottom - ph / 2f);
-                canvas.drawBitmap(pic, null, stDamageDst, stKnifePaint);
+                canvas.drawBitmap(pic, null, stDamageDst, stDamagePaint);
                 canvas.restore();
-                stKnifePaint.setAlpha(255);
+                stDamagePaint.setAlpha(255);
                 return;
             }
             stNumFill.setTypeface(AndroidUtilities.bold());
