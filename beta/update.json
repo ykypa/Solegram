@@ -1,19 +1,19 @@
 {
-  "salt": "7dd5783f479fa887313b33165ddbfad7",
+  "salt": "e7186370039deb503810e313924c5273",
   "iter": 120000,
-  "check": "c6acdc8b2743dcf3a52f79898b5ad7eb14783c7573c61a62744462b50769aa1d",
-  "version": "3.6.1-beta14",
-  "build": 381,
-  "apk": "beta/Solegram-3.6.1-beta14-b381.sealed",
-  "size": 78420302,
-  "sha256": "d254362c90a944de82c9fd36eaf65b7bd53e717c96eaa4ace92d31fb866f5033",
-  "sealedSize": 78420302,
-  "sealedSha256": "f129331f1bf7e2130bfa354c0cb16e63f15afefcc786526e5be95e1e47d7c14e",
-  "iv": "3b1cc265e2b0fd31ea0d06bf6d2ae017",
-  "mac": "a36630c6f63e4744317c582c9aefcb6191f25298e10129d95a58b3bc7e84542e",
+  "check": "5f518e84bb85948df57c082a1708c9f8df9d4cdc7225423033e81344ee57d12d",
+  "version": "3.6.1-beta15",
+  "build": 382,
+  "apk": "beta/Solegram-3.6.1-beta15-b382.sealed",
+  "size": 78420734,
+  "sha256": "42ba65c2114dfe66cfbc996c8f9cbe3c71a05c44169197dbcb081bbe9cd98268",
+  "sealedSize": 78420734,
+  "sealedSha256": "3b2a54fecef270bb45535ad8e81b8145d3ba300ee58e45a24d8f0436b8e18ef5",
+  "iv": "9fd876682b2815a85fdd60c506998725",
+  "mac": "aaa436b4427c7f43475d8ac9f0162441c810e93641a2db215834b342cf76c96d",
   "changelog": {
-    "iv": "05c0b3e81c8077ef44a390eeb5eafce5",
-    "data": "A3KgnXuMYlHU7dOL9uKbqGmDUersI4LnkXSh8+Hptwvc/P8y2fwOzp/GOnriCfZ+C5RZkCyszp/ZASSdBQ87SjfqRdfKginkdadNmu/0G1WTrnL8eSvIp2vByfHs/9pwTTVIVwT3sNpMTqdy3aS5yRPu/RGrB+ZxFS5Nslynfc2CD9mb+YG7wily7OCzxUqXLYcUu04serQ8xyp80gV3hCkoe3enWFI6fhNWY31pXVtW8/NRBTY+f9BesxL0dfCZ1jkXNJMWDZjTZXNGo5sTkWPimAPrjQyDw2vGIkH+zG4PXTuKC72M7FsoUlXcziLQ7hT37cNmUkUWQfFGbfI+xi/ClQm/67FdeqGZoXlFp+DrwHc6Z4Ih5ZI2MFkbvJ3mJmkK1ArQN/3XitT4HYQFCWMsXaXNSeJ8BNwuEAE2xrs4xV2LaBiPBcNgYQo1meVxKtBl/HgVwnzPucqD7HBpVfiunfXmtWAtlvFaUlZJO20zFomN2tok",
-    "mac": "a1e9ae380da0cb144258b18369ad88d36ed603a920891b1b4afcfd2d787ded07"
+    "iv": "a0a632d3b3a4a9d8ab918400b1b22a9f",
+    "data": "q0LNGHrYmxGdAzR1VzQYgWoRh+sx524u5PsoqbbSu/8TeaoLx+bs8dm4yHLoG0ZeiD8USR8XoYnym+bP31yzvieWMB8YrXWTMS57ug1oHyDY8ZvxrUtgQSx7W9fsks+cRjLWXr1v/+tvhShkpCpdjZLT/1xNurhNH01K5l7piaPkv8KqBfBC1cqqGO2/rODc+OROx1/hni2TCRECf9JSFnZMs9Z7EPn1PNMIXX0V5c8GZeTQdz6GqT22aNvSNjqSZWG1+4pHK3R/PtRMX5MccDJtEGogqbWlCc+W92jKIbO9BYYypYGV92sWjoX1e1Uw5kbRGPZge+nDZIsGhcPo71ygduImSVVo40MceQusq3VIDD+pC/mJfXgbpLbPVgZsG6KtrWR4May8LLmSqnllnVC51o1yzS86+4O0ZY/F237XmMhkei57dNz+qMQAOY1e2P44DPdWG641+wZr6Yrhie6+TiG1KvhCF5IxHHmfu5p5/XUtBSm2BU4+gb9QpKCWryW/oQ==",
+    "mac": "62ce625e8ca28db0edbead2fceb175275a56c2c05e1d849d5506b78d3c64bbb9"
   }
 }
