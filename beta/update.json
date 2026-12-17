@@ -1,19 +1,19 @@
 {
-  "salt": "9905c6cdaddfeda75e0a2ee394350fd7",
+  "salt": "5d100b7560e506e59e37423cf41b044a",
   "iter": 120000,
-  "check": "e930d66fa7a815ff9460f72888271c30d024b5b5086c9e249b0843789fc3110e",
-  "version": "3.6.1-beta12",
-  "build": 379,
-  "apk": "beta/Solegram-3.6.1-beta12-b379.sealed",
-  "size": 78412327,
-  "sha256": "81a141329b0b42aae869b3772f710aefe3c6330bf7e90cce80c2d0ec62143def",
-  "sealedSize": 78412327,
-  "sealedSha256": "ff6ce33f2ec1a6da5e783ee0e546b1bad1a698f5a363e36667559336a0a8e129",
-  "iv": "ba92ca90d69b1aafe31aa678851be4a4",
-  "mac": "95a1f61e7f07f33e7efb838987c203faac1f7e437ad3d1bf239a4aaac313943c",
+  "check": "cd5e814bcd4d76ca8a86c59f1ee4521085a780525611ee474e167dc81aa66832",
+  "version": "3.6.1-beta13",
+  "build": 380,
+  "apk": "beta/Solegram-3.6.1-beta13-b380.sealed",
+  "size": 78420303,
+  "sha256": "9cb04506bceb2c6ec0f03f48ab8bd9d089b83d69c8915ebd9453633173022fb0",
+  "sealedSize": 78420303,
+  "sealedSha256": "66f40f25084dbc22fe9f9b16d8fb1e999de3dc125b84cefa115f16c3e2b2f40b",
+  "iv": "af874013e4098cb8d1e781c4eb5b1f2d",
+  "mac": "80682e5f0dbd27d149da6838fba9c14d6b8f393a40421dd8744d98e6feedf090",
   "changelog": {
-    "iv": "69f8f35f0625cfcd629255a25f34f455",
-    "data": "q4cZW+0sZswaSPX7neFEOSP7uiipvgnCVWuAGKCDmBLGV1fWfRDth07IodDmNvyqLNy0K0C2flSIq4An+WazDMybMJMc1SR2Jbi8cL9RFyOe1Zq1M34Yh82O4CvTx0inJSwgKkkSOQYqc1vfkGTpB7peMm39obNVwUPNHR6u4Xg+Jd9qly+pt66BQIPWmBWhYiWKJd88Wzsq8BwOGZpgYfEmu3vr7/0Gv3ye5kDASkvnpzcsA1gnMSFH1/DLVzk0sSLoLWtK6+dy3qQvMcsp5ddMIcz1SYa8lw7+pK9l3js+7PdfGpMg1FqMUYqKefznuaA6wg==",
-    "mac": "62aedef42ffdc42451b33ffebff13ff1565317af5f5c39b76ecbbad2ec64f719"
+    "iv": "51954c8a9cac09cf89a779e955f58dba",
+    "data": "Lh/K6A9yIh/Fn5PhSYiGCFUu8Vb7D+0clc5VMuQZkvHZ/9kQKXK4InOWKlWHiiHz1yIDRDgluW7Mtg3yXSD/KaqF05utXkxgr7IMLe/r0Ljz0EEP9x1zDqXc/gnL+NGSOBF28yfTSA4l0t6NmB0sg1ftVOEtPlxD+ockfxmu5DiGAkF/J/uiRxBGZioGGSIzyjTpbmJXrX0zctiB+hAFyqybR37btwXcNjfCFjdjtQ==",
+    "mac": "271323522cfd51b3810812354e9237746c57f22009d0e511ce5b2ba399ee4e9a"
   }
 }

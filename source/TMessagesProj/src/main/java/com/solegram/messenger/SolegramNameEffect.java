@@ -1088,14 +1088,18 @@ public final class SolegramNameEffect {
             if (t < ST_SLASH + ST_SLASH_OUT) {
                 final float head = ease3(Math.min(1f, t / (float) ST_SLASH));
                 final float fade = t < ST_SLASH ? 1f : 1f - (t - ST_SLASH) / (float) ST_SLASH_OUT;
-                final float sx0 = left - AndroidUtilities.dp(6), sy0 = top - size * 0.35f;
-                final float sx1 = right + AndroidUtilities.dp(6), sy1 = base + size * 0.2f;
+                // straight through the name's middle: a slight downward slant, the chord set lower by the arc's bow so
+                // the arc's own middle crosses the letters' middle
+                final float midY = base - size * 0.36f;
+                final float sx0 = left - AndroidUtilities.dp(6), sx1 = right + AndroidUtilities.dp(6);
+                final float bow = slashBow(sx1 - sx0, size);
+                final float sy0 = midY - size * 0.22f + bow, sy1 = midY + size * 0.22f + bow;
                 drawSlashStroke(canvas, sx0, sy0, sx1, sy1, head, fade * pa, fx, size);
                 // the knife itself rides the blade's head, turning as it cuts
                 final Bitmap kb = knife();
                 if (kb != null) {
                     final float kx = stHeadX, ky = stHeadY; // on the arc's head
-                    final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(30), size * 1.6f));
+                    final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(26), size * 1.6f)); // (turned, it stays inside the 24dp room past the name's ends)
                     final float ka = Math.min(1f, t / 60f) * fade * pa;
                     stKnifeMatrix.reset();
                     stKnifeMatrix.postTranslate(-kb.getWidth() / 2f, -kb.getHeight() / 2f);
@@ -1136,6 +1140,11 @@ public final class SolegramNameEffect {
             }
         }
 
+        /** How far the blade's arc bows above its chord (≈ the chord length, which is nearly horizontal). */
+        private static float slashBow(float len, float size) {
+            return Math.min(len * 0.08f, size * 0.22f);
+        }
+
         /** Cells of the pixel blade this frame (grid coordinates packed in ints), reused. */
         private int[] stCells = new int[256];
         /** Where the blade's head is this frame (the knife rides it). */
@@ -1156,7 +1165,7 @@ public final class SolegramNameEffect {
             // the whole arc (fixed shape), only its part up to `head` is shown
             final float dx = x1 - x0, dy = y1 - y0, len = (float) Math.max(1, Math.hypot(dx, dy));
             final float nx = -dy / len, ny = dx / len;
-            final float bend = -Math.min(len * 0.12f, size * 0.45f); // the arc bows up, like a swing (kept inside the clips' room)
+            final float bend = -slashBow(len, size); // the arc bows up a little, like a swing
             final float cx = (x0 + x1) / 2f + nx * bend * 2f, cy = (y0 + y1) / 2f + ny * bend * 2f; // quad control point
             final float maxTh = Math.max(cell * 1.6f, size * 0.22f);
             final int steps = Math.max(8, (int) (len / (cell * 0.5f)));
