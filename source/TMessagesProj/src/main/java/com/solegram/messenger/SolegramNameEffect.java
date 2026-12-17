@@ -885,7 +885,7 @@ public final class SolegramNameEffect {
 
         // region Strike: a blade cuts across the name, a big damage number pops up, the letters crumble and come back
 
-        private static final long ST_SLASH = 230, ST_SLASH_OUT = 170, ST_SHAKE = 380, ST_NUM_IN = 260, ST_NUM_HOLD = 950,
+        private static final long ST_SLASH = 230, ST_SLASH_OUT = 180, ST_SHAKE = 380, ST_NUM_IN = 260, ST_NUM_HOLD = 950,
             ST_NUM_OUT = 360, ST_DUST_AT = 430, ST_DUST_ROW = 260, ST_DUST_FLY = 820, ST_BACK_GAP = 300,
             ST_BACK_SPREAD = 760, ST_BACK_FLY = 460, ST_CYCLE = 6800;
         private static final String ST_DAMAGE = "99999";
@@ -1084,21 +1084,19 @@ public final class SolegramNameEffect {
             }
             canvas.restore();
 
-            // the blade: a tapered crescent sweeping down across the name, then fading
+            // the blade: the slash sprite's phases (the owner's picture, turned to lie along the name, slightly
+            // slanted down to the right through the letters' middle); the knife rides its growing end
             if (t < ST_SLASH + ST_SLASH_OUT) {
-                final float head = ease3(Math.min(1f, t / (float) ST_SLASH));
+                final float head = slashHead(t); // the knife stays on the drawn phase's tip
+                final int phase = t < ST_SLASH
+                    ? (int) Math.min(4, t / (ST_SLASH / 5f))
+                    : (int) Math.min(6, 5 + (t - ST_SLASH) / (ST_SLASH_OUT / 2f));
                 final float fade = t < ST_SLASH ? 1f : 1f - (t - ST_SLASH) / (float) ST_SLASH_OUT;
-                // straight through the name's middle: a slight downward slant, the chord set lower by the arc's bow so
-                // the arc's own middle crosses the letters' middle
                 final float midY = base - size * 0.36f;
-                final float sx0 = left - AndroidUtilities.dp(6), sx1 = right + AndroidUtilities.dp(6);
-                final float bow = slashBow(sx1 - sx0, size);
-                final float sy0 = midY - size * 0.22f + bow, sy1 = midY + size * 0.22f + bow;
-                drawSlashStroke(canvas, sx0, sy0, sx1, sy1, head, fade * pa, fx, size);
-                // the knife itself rides the blade's head, turning as it cuts
+                drawSlashSprite(canvas, left - AndroidUtilities.dp(6), right + AndroidUtilities.dp(6), midY, size, phase, head, pa);
                 final Bitmap kb = knife();
                 if (kb != null) {
-                    final float kx = stHeadX, ky = stHeadY; // on the arc's head
+                    final float kx = stHeadX, ky = stHeadY; // on the slash's growing end
                     final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(26), size * 1.6f)); // (turned, it stays inside the 24dp room past the name's ends)
                     final float ka = Math.min(1f, t / 60f) * fade * pa;
                     stKnifeMatrix.reset();
@@ -1140,95 +1138,163 @@ public final class SolegramNameEffect {
             }
         }
 
-        /** How far the blade's arc bows above its chord (≈ the chord length, which is nearly horizontal). */
-        private static float slashBow(float len, float size) {
-            return Math.min(len * 0.08f, size * 0.22f);
-        }
-
-        /** Cells of the pixel blade this frame (grid coordinates packed in ints), reused. */
-        private int[] stCells = new int[256];
-        /** Where the blade's head is this frame (the knife rides it). */
-        private float stHeadX, stHeadY;
-        private final Paint stPixel = new Paint();
-
         /**
-         * The blade: a red crescent drawn in square pixels on a grid of about a tenth of the text size — a curve from the
-         * top left to the bottom right, thick in the middle and thin at the ends, revealed up to `head`; a lighter core.
+         * The slash: 7 phases cut from the owner's picture, on one grid of ST_SPRITE_W × ST_SPRITE_H cells ('#' = lit).
+         * In the picture the slash stands upright and grows from the bottom up (phases 0–4), then only its top end is
+         * left, curling (5), and breaking up (6).
          */
-        private void drawSlashStroke(Canvas canvas, float x0, float y0, float x1, float y1, float head, float alpha, int fx, float size) {
-            stHeadX = x0;
-            stHeadY = y0; // (the knife's place even when the blade isn't drawn; the renderer is shared, never stale)
-            if (alpha <= 0.01f || head <= 0.01f) {
-                return;
+        private static final String[] ST_SPRITE = {
+            "..................................................................................................................................................................................................................................#.....................",
+            "...................................................................................................................................................................................................................#......#.......#.....................",
+            "...........................................................................................................................................#.......#.......#.......#......##......##......##......##......##......#.......#.......#.....................",
+            "...........................................................................#.......#.......#......##......##......##......##......##......#......##......##......##......##......##......##.......#.......#.......#.......#.......#.....................",
+            "..#.......#.......#..............#.......#.......#.......#.......#......##......##......##......##......##......##......##......##......##......###.....###......##......##......##......##......##......##......##.......#.......#.......#........#....",
+            "..#......................#.......#.......##......##......##......##.......##......##......##......##...#...####......#..................................................................................................................................",
+            "......#.........#.........#..#...####.....##............................................................................................................................................................................................................",
+        };
+        private static final int ST_SPRITE_W = 8, ST_SPRITE_H = 31;
+        private static final int ST_SLASH_COLOR = 0xFFFB7171; // the picture's own colour
+        /** Per phase: lit runs of cells as {col0, row, col1} triples (a run = neighbouring cells in one row). */
+        private static int[][] stRuns;
+        /** The full slash's middle column per row (phase 4), for the knife's path. */
+        private static float[] stSpine;
+        /** How far along (0..1, left to right) each growing phase (0–4) has reached. */
+        private static float[] stTips;
+
+        private static boolean slashSprite() {
+            if (stRuns != null) {
+                return true;
             }
-            final float cell = Math.max(AndroidUtilities.dp(1.6f), Math.round(size * 0.1f));
-            // the whole arc (fixed shape), only its part up to `head` is shown
-            final float dx = x1 - x0, dy = y1 - y0, len = (float) Math.max(1, Math.hypot(dx, dy));
-            final float nx = -dy / len, ny = dx / len;
-            final float bend = -slashBow(len, size); // the arc bows up a little, like a swing
-            final float cx = (x0 + x1) / 2f + nx * bend * 2f, cy = (y0 + y1) / 2f + ny * bend * 2f; // quad control point
-            final float maxTh = Math.max(cell * 1.6f, size * 0.22f);
-            final int steps = Math.max(8, (int) (len / (cell * 0.5f)));
-            final int last = Math.max(1, (int) (steps * head));
-            {
-                final float t = head, u = 1f - t;
-                stHeadX = u * u * x0 + 2f * u * t * cx + t * t * x1;
-                stHeadY = u * u * y0 + 2f * u * t * cy + t * t * y1;
-            }
-            int n = 0;
-            for (int i = 0; i <= last; i++) {
-                final float t = i / (float) steps, u = 1f - t;
-                final float px = u * u * x0 + 2f * u * t * cx + t * t * x1;
-                final float py = u * u * y0 + 2f * u * t * cy + t * t * y1;
-                final float w = maxTh * (float) Math.pow(Math.sin(Math.PI * t), 0.8) + cell * 0.45f; // half-width: crescent
-                final int gx0 = (int) Math.floor((px - w) / cell), gx1 = (int) Math.floor((px + w) / cell);
-                final int gy0 = (int) Math.floor((py - w) / cell), gy1 = (int) Math.floor((py + w) / cell);
-                for (int gy = gy0; gy <= gy1; gy++) {
-                    for (int gx = gx0; gx <= gx1; gx++) {
-                        final float ccx = (gx + 0.5f) * cell - px, ccy = (gy + 0.5f) * cell - py;
-                        // inside a disc round the curve's point (their union is the blade)
-                        final float r = (ccx * ccx + ccy * ccy) / (w * w);
-                        if (r > 1f) {
+            final int[][] runs = new int[ST_SPRITE.length][];
+            for (int f = 0; f < ST_SPRITE.length; f++) {
+                final String s = ST_SPRITE[f];
+                final int[] tmp = new int[ST_SPRITE_W * ST_SPRITE_H * 3];
+                int n = 0;
+                for (int y = 0; y < ST_SPRITE_H; y++) {
+                    int x = 0;
+                    while (x < ST_SPRITE_W) {
+                        if (s.charAt(y * ST_SPRITE_W + x) != '#') {
+                            x++;
                             continue;
                         }
-                        final int key = (gx & 0xFFFF) << 16 | (gy & 0xFFFF);
-                        final int code = r < 0.2f ? 2 : 1; // 2 = core
-                        boolean found = false;
-                        // newest first: a repeat is almost always a cell a neighbouring sample just added
-                        for (int k = n - 2; k >= 0; k -= 2) {
-                            if (stCells[k] == key) {
-                                if (code > stCells[k + 1]) {
-                                    stCells[k + 1] = code;
-                                }
-                                found = true;
-                                break;
-                            }
+                        final int x0 = x;
+                        while (x < ST_SPRITE_W && s.charAt(y * ST_SPRITE_W + x) == '#') {
+                            x++;
                         }
-                        if (!found) {
-                            if (n + 2 > stCells.length) {
-                                if (stCells.length >= 8192) {
-                                    continue;
-                                }
-                                stCells = java.util.Arrays.copyOf(stCells, stCells.length * 2);
-                            }
-                            stCells[n++] = key;
-                            stCells[n++] = code;
-                        }
+                        tmp[n++] = x0;
+                        tmp[n++] = y;
+                        tmp[n++] = x;
                     }
                 }
+                runs[f] = java.util.Arrays.copyOf(tmp, n);
             }
-            final int a = (int) (255 * Math.max(0f, Math.min(1f, alpha)));
-            for (int pass = 1; pass <= 2; pass++) {
-                stPixel.setColor(pass == 1 ? 0xFFE0101E : 0xFFFF5A5A);
-                stPixel.setAlpha(a);
-                for (int k = 0; k < n; k += 2) {
-                    if (stCells[k + 1] != pass) {
-                        continue;
+            final float[] tips = new float[5];
+            for (int f = 0; f < 5; f++) {
+                final String s = ST_SPRITE[f];
+                int top = ST_SPRITE_H;
+                for (int i = 0; i < s.length(); i++) {
+                    if (s.charAt(i) == '#') {
+                        top = i / ST_SPRITE_W;
+                        break;
                     }
-                    final int gx = (short) (stCells[k] >> 16), gy = (short) (stCells[k] & 0xFFFF);
-                    canvas.drawRect(gx * cell, gy * cell, (gx + 1) * cell, (gy + 1) * cell, stPixel);
+                }
+                tips[f] = (ST_SPRITE_H - top) / (float) ST_SPRITE_H;
+            }
+            final float[] spine = new float[ST_SPRITE_H];
+            final String full = ST_SPRITE[4];
+            for (int y = 0; y < ST_SPRITE_H; y++) {
+                float sum = 0;
+                int n = 0;
+                for (int x = 0; x < ST_SPRITE_W; x++) {
+                    if (full.charAt(y * ST_SPRITE_W + x) == '#') {
+                        sum += x + 0.5f;
+                        n++;
+                    }
+                }
+                spine[y] = n > 0 ? sum / n : -1;
+            }
+            for (int y = 0; y < ST_SPRITE_H; y++) { // empty rows: from the nearest lit ones
+                if (spine[y] < 0) {
+                    final float up = y > 0 ? spine[y - 1] : -1;
+                    float down = -1;
+                    for (int k = y + 1; k < ST_SPRITE_H && down < 0; k++) {
+                        down = spine[k];
+                    }
+                    spine[y] = up >= 0 && down >= 0 ? (up + down) / 2f : up >= 0 ? up : down >= 0 ? down : 1f;
                 }
             }
+            stSpine = spine;
+            stTips = tips;
+            stRuns = runs;
+            return true;
+        }
+
+        /** How far the slash has grown at time t of its growing part (0..1): from one phase's tip to the next one's. */
+        private static float slashHead(long t) {
+            if (!slashSprite()) {
+                return Math.min(1f, t / (float) ST_SLASH);
+            }
+            if (t >= ST_SLASH) {
+                return 1f;
+            }
+            final float pos = t / (ST_SLASH / 5f);
+            final int p = Math.min(4, (int) pos);
+            final float from = p == 0 ? 0f : stTips[p - 1];
+            return from + (stTips[p] - from) * ease3(pos - p);
+        }
+
+        /** Where the knife is this frame (on the slash's growing end). */
+        private float stHeadX, stHeadY;
+        private final Paint stSpritePaint = new Paint(); // no anti-aliasing: the cells stay hard pixels
+        private final Matrix stSpriteMatrix = new Matrix();
+        private final float[] stPoint = new float[2];
+
+        /**
+         * Draws one phase of the slash between x0 and x1, its middle on midY, turned so the picture's bottom is on the
+         * left and its top on the right (it grows left to right, bowing up), slanted down to the right a little (each
+         * end at most 0.3 of the text size off the middle, and at most 12°). The cells are drawn as rects under the
+         * matrix (crisp on every Android: a scaled bitmap would be smoothed). Sets the knife's place (the end grown so
+         * far, `head` 0..1 along the full slash's spine).
+         */
+        private void drawSlashSprite(Canvas canvas, float x0, float x1, float midY, float size, int phase, float head, float alpha) {
+            stHeadX = x0;
+            stHeadY = midY; // (the knife's place even when nothing is drawn; the renderer is shared, never stale)
+            if (!slashSprite()) {
+                return;
+            }
+            final float span = Math.max(1f, x1 - x0);
+            final float lenCell = span / ST_SPRITE_H;
+            final float thickCell = Math.min(lenCell, Math.max(AndroidUtilities.dp(1.5f), size * 0.2f));
+            final double sinTilt = Math.min(Math.sin(Math.toRadians(12)), 0.3 * size / (span / 2f));
+            final float tilt = (float) Math.toDegrees(Math.asin(Math.max(0.0, sinTilt)));
+            final Matrix m = stSpriteMatrix;
+            m.reset();
+            m.postTranslate(-1f, -ST_SPRITE_H / 2f); // the full slash's middle (column 1, middle row) is the pivot
+            m.postRotate(90f);                         // upright → lying: the picture's bottom goes left
+            m.postScale(lenCell, thickCell);
+            m.postRotate(tilt);                        // a little down to the right
+            m.postTranslate((x0 + x1) / 2f, midY);
+            // the knife: along the full slash's spine, from its bottom end (left) to its top end (right)
+            final float row = Math.max(0f, Math.min(ST_SPRITE_H, ST_SPRITE_H * (1f - head)));
+            final float rf = Math.max(0f, Math.min(ST_SPRITE_H - 1, row - 0.5f)); // between row centres
+            final int ra = (int) rf, rb = Math.min(ST_SPRITE_H - 1, ra + 1);
+            stPoint[0] = stSpine[ra] + (stSpine[rb] - stSpine[ra]) * (rf - ra);
+            stPoint[1] = row;
+            m.mapPoints(stPoint);
+            stHeadX = stPoint[0];
+            stHeadY = stPoint[1];
+            if (alpha <= 0.01f || phase < 0 || phase >= stRuns.length) {
+                return;
+            }
+            stSpritePaint.setColor(ST_SLASH_COLOR);
+            stSpritePaint.setAlpha((int) (255 * Math.max(0f, Math.min(1f, alpha))));
+            final int[] runs = stRuns[phase];
+            canvas.save();
+            canvas.concat(m);
+            for (int i = 0; i + 2 < runs.length; i += 3) {
+                canvas.drawRect(runs[i], runs[i + 1], runs[i + 2], runs[i + 1] + 1, stSpritePaint);
+            }
+            canvas.restore();
         }
 
         private void drawDamage(Canvas canvas, float left, float right, float bottom, float size, float scale, float alpha) {
