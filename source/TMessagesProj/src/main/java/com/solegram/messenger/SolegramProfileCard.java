@@ -38,7 +38,9 @@ import java.util.List;
 public final class SolegramProfileCard {
 
     /** The tiles of a profile's info block that can be moved or hidden. */
-    public static final String[] TILES = {"phone", "bio", "links", "music", "posts", "streak", "username", "id", "birthday", "hours", "location", "note"};
+    // (3.6.1-beta9: "streak" removed on request — a streak with a person can no longer be pinned to the profile; a card
+    // that still names it is read without it)
+    public static final String[] TILES = {"phone", "bio", "links", "music", "posts", "username", "id", "birthday", "hours", "location", "note"};
     /** Posts of the personal channel shown in the profile, at most. */
     public static final int MAX_POSTS = 6;
     public static final String CHANNEL_TOP = "top", CHANNEL_BOTTOM = "bottom", CHANNEL_HIDDEN = "hidden";
@@ -93,7 +95,7 @@ public final class SolegramProfileCard {
 
         /** The pinned streak, unless it is more than a day older than its last check. */
         public boolean hasStreak() {
-            return streakDays >= SolegramStreak.MIN_DAYS && streakDay >= SolegramStreak.today() - 2;
+            return false; // pinned streaks were removed (3.6.1-beta9); older cards may still carry one
         }
 
         public boolean hasBanner() {
@@ -151,7 +153,7 @@ public final class SolegramProfileCard {
             if (nameCustom1 != 0) {
                 sb.append("|nx=").append(Integer.toHexString(nameCustom1)).append('.').append(Integer.toHexString(nameCustom2 != 0 ? nameCustom2 : nameCustom1));
             }
-            if (streakDays > 0) {
+            if (false && streakDays > 0) { // (pinned streaks removed: never written again)
                 sb.append("|s=").append(streakDays).append('.').append(streakColor).append('.').append(streakPartner).append('.').append(streakDay);
             }
             if (SolegramStatsFm.clean(statsFm) != null) {
@@ -1008,7 +1010,7 @@ public final class SolegramProfileCard {
 
     /** The chat whose streak is pinned to the own profile (0: none). It is kept here because the card may hide the partner. */
     public static long pinnedStreakDialog(int account) {
-        return ownPrefs().getLong("streak_" + account, 0);
+        return 0; // pinned streaks were removed (3.6.1-beta9)
     }
 
     public static void setPinnedStreakDialog(int account, long dialogId) {

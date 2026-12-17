@@ -507,7 +507,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
     }
 
     private static final int[] TILE_NAMES = {R.string.SG_TilePhone, R.string.SG_TileBio, R.string.SG_TileLinks, R.string.SG_TileMusic,
-        R.string.SG_TilePosts, R.string.SG_TileStreak, R.string.SG_TileUsername, R.string.SG_TileId, R.string.SG_TileBirthday, R.string.SG_TileHours, R.string.SG_TileLocation, R.string.SG_TileNote};
+        R.string.SG_TilePosts, R.string.SG_TileUsername, R.string.SG_TileId, R.string.SG_TileBirthday, R.string.SG_TileHours, R.string.SG_TileLocation, R.string.SG_TileNote};
 
     private String tileTitle(String t) {
         if (CHANNEL.equals(t)) {

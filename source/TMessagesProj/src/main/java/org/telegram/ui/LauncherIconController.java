@@ -15,7 +15,7 @@ import java.util.Calendar;
 
 public class LauncherIconController {
     /** Icons taken out of the picker; their launcher entries stay in the manifest so an install that has one on keeps an icon until the switch below. */
-    private static final String[] RETIRED = {"NeonIcon", "SpinIcon", "NebulaIcon", "FrostIcon", "MangaIcon", "JellyfishIcon", "DroidIcon", "RetroIcon", "AeroIcon", "CandyIcon"};
+    private static final String[] RETIRED = {"NeonIcon", "SpinIcon", "NebulaIcon", "FrostIcon", "MangaIcon", "JellyfishIcon", "DroidIcon", "RetroIcon", "AeroIcon", "CandyIcon", "SnowGlobeIcon"};
 
     public static void tryFixLauncherIconIfNeeded() {
         // Solegram: a retired icon that is still on gives way to the default one
@@ -112,6 +112,12 @@ public class LauncherIconController {
         for (LauncherIcon i : LauncherIcon.values()) {
             if (i.key.equals(key)) {
                 return i;
+            }
+        }
+        // a retired icon's key (e.g. a choice saved before it was removed) means the default one
+        for (String r : RETIRED) {
+            if (r.equals(key)) {
+                return LauncherIcon.DEFAULT;
             }
         }
         return null;
@@ -217,8 +223,6 @@ public class LauncherIconController {
         // Solegram 2.5: themed icons (raster layers in mipmap), shown in their own row of the picker
         HALLOWEEN("HalloweenIcon", R.mipmap.sg_icon_bg_halloween, R.mipmap.sg_icon_fg_halloween, R.string.SG_IconHalloween, false, true),
         NEW_YEAR("NewYearIcon", R.mipmap.sg_icon_bg_newyear, R.mipmap.sg_icon_fg_newyear, R.string.SG_IconNewYear, false, true),
-        // Solegram 3.6.1: a snow globe on the table of a cosy New Year room, the mark inside under snow
-        SNOW_GLOBE("SnowGlobeIcon", R.mipmap.sg_icon_bg_snowglobe, R.mipmap.sg_icon_fg_snowglobe, R.string.SG_IconSnowGlobe, false, true),
         SPRING("SpringIcon", R.mipmap.sg_icon_bg_spring, R.mipmap.sg_icon_fg_spring, R.string.SG_IconSpring, false, true),
         SUMMER("SummerIcon", R.mipmap.sg_icon_bg_summer, R.mipmap.sg_icon_fg_summer, R.string.SG_IconSummer, false, true),
         SPACE("SpaceIcon", R.mipmap.sg_icon_bg_space, R.mipmap.sg_icon_fg_space, R.string.SG_IconSpace, false, true),

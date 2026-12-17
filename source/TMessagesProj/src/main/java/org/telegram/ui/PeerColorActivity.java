@@ -1383,7 +1383,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 rowCount += sgSection.rows().size();
                 sgTilesEndRow = rowCount;
                 sgPostsRow = rowCount++;
-                sgStreakRow = rowCount++;
+                // (pinned streaks removed in 3.6.1-beta9: sgStreakRow stays -1)
                 sgLinksRow = rowCount++;
                 // the emoji next to the name lives here, with the rest of the profile's look (owner's request)
                 sgNameEmojiRow = rowCount++;

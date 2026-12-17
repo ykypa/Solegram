@@ -349,12 +349,13 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
+        <!-- retired (3.6.1-beta9): kept so an install that had it on keeps a launcher entry until it switches to the default -->
         <activity-alias
             android:enabled="false"
             android:name="org.telegram.messenger.SnowGlobeIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_47_launcher"
-            android:roundIcon="@mipmap/icon_47_launcher_round"
+            android:icon="@mipmap/icon_14_launcher"
+            android:roundIcon="@mipmap/icon_14_launcher_round"
             android:exported="true">
 
             <intent-filter>

@@ -97,7 +97,9 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
 
     FireworksOverlay fireworksOverlay;
     PremiumGradient.PremiumGradientTools gradientTools;
-    StarParticlesView starParticlesView;
+    protected StarParticlesView starParticlesView;
+    /** Solegram: the icon flies in a straight line and cross-fades into the big one (the name emoji sheet). */
+    protected boolean sgSmoothFlight;
     GLIconTextureView iconTextureView;
     ViewGroup iconContainer;
     BaseFragment fragment;
@@ -779,7 +781,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
             }
 
             float fromSize = startEnterFromScale * startEnterFromDrawable.getIntrinsicWidth();
-            float toSize = titleIcon.getMeasuredHeight() * 0.8f;
+            float toSize = titleIcon.getMeasuredHeight() * (sgSmoothFlight ? 1f : 0.8f);
             float toSclale = toSize / fromSize;
             float bigIconFromScale = fromSize / toSize;
 
@@ -795,7 +797,8 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
             float cy = 0;
             float cyTo = cy + titleIcon.getY() + ((View) titleIcon.getParent()).getY() + ((View) titleIcon.getParent().getParent()).getY() + titleIcon.getMeasuredHeight() / 2f;
 
-            float x = AndroidUtilities.lerp(cxFrom, cxTo, CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(enterTransitionProgress));
+            // (Solegram: both axes on the animator's own easing — easing x twice bent the path)
+            float x = AndroidUtilities.lerp(cxFrom, cxTo, sgSmoothFlight ? enterTransitionProgress : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(enterTransitionProgress));
             float y = AndroidUtilities.lerp(cyFrom, cyTo, enterTransitionProgress);
 
             if (startEnterFromDrawable != null) {
@@ -807,7 +810,8 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                         (int) y - startEnterFromDrawable.getIntrinsicHeight() / 2,
                         (int) x + startEnterFromDrawable.getIntrinsicWidth() / 2,
                         (int) y + startEnterFromDrawable.getIntrinsicHeight() / 2);
-                startEnterFromDrawable.setAlpha((int) (255 * (1f - Utilities.clamp(enterTransitionProgress, 1, 0))));
+                // (smooth: the small one stays whole until the big one, drawn over it, is mostly in — no dim between them)
+                startEnterFromDrawable.setAlpha((int) (255 * (1f - Utilities.clamp(sgSmoothFlight ? (enterTransitionProgress - 0.35f) / 0.3f : enterTransitionProgress, 1, 0))));
                 startEnterFromDrawable.draw(canvas);
                 startEnterFromDrawable.setAlpha(0);
                 canvas.restore();
@@ -815,9 +819,17 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                 s = AndroidUtilities.lerp(bigIconFromScale, 1, enterTransitionProgress);
                 canvas.scale(s, s, x, y);
                 canvas.translate(x - titleIcon.getMeasuredWidth() / 2f, y - titleIcon.getMeasuredHeight() / 2f);
-              //  canvas.saveLayerAlpha(0, 0, titleIcon.getMeasuredWidth(), titleIcon.getMeasuredHeight(), (int) (255 * enterTransitionProgress), Canvas.ALL_SAVE_FLAG);
-                titleIcon.draw(canvas);
-               // canvas.restore();
+                if (sgSmoothFlight) {
+                    // the big icon comes in while the small one goes: one emoji the whole way
+                    final float a = Utilities.clamp((enterTransitionProgress - 0.05f) / 0.4f, 1, 0);
+                    if (a > 0) {
+                        canvas.saveLayerAlpha(0, 0, titleIcon.getMeasuredWidth(), titleIcon.getMeasuredHeight(), (int) (255 * a), Canvas.ALL_SAVE_FLAG);
+                        titleIcon.draw(canvas);
+                        canvas.restore();
+                    }
+                } else {
+                    titleIcon.draw(canvas);
+                }
             }
             canvas.restore();
         }
@@ -877,7 +889,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                 super.onAnimationEnd(animation);
             }
         });
-        enterAnimator.setDuration(600);
+        enterAnimator.setDuration(sgSmoothFlight ? 520 : 600);
         enterAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         enterAnimator.start();
         return super.onCustomOpenAnimation();

@@ -7537,7 +7537,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (getParentActivity() == null || user == null) {
             return;
         }
-        final com.solegram.messenger.ui.SolegramNameEmojiSheet sheet = new com.solegram.messenger.ui.SolegramNameEmojiSheet(ProfileActivity.this, currentAccount, user, documentId, resourcesProvider);
+        final com.solegram.messenger.ui.SolegramNameEmojiSheet sheet = new com.solegram.messenger.ui.SolegramNameEmojiSheet(ProfileActivity.this, currentAccount, user, documentId, getResourceProvider()); // (the app's colours, not the tinted page's)
         sheet.startEnterFromX = textView.rightDrawableX;
         sheet.startEnterFromY = textView.rightDrawableY;
         sheet.startEnterFromScale = textView.getScaleX();
@@ -7548,7 +7548,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             sheet.startEnterFromScale *= 0.98f;
             final TLRPC.Document document = ((AnimatedEmojiDrawable) emojiStatusDrawable.getDrawable()).getDocument();
             if (document != null) {
-                final BackupImageView icon = new BackupImageView(getContext());
+                final BackupImageView icon = new com.solegram.messenger.ui.SolegramNameEmojiSheet.SoftIcon(getContext());
                 final String filter = "160_160";
                 final SvgHelper.SvgDrawable thumbDrawable = DocumentObject.getSvgThumb(document.thumbs, Theme.key_windowBackgroundWhiteGrayIcon, 0.2f);
                 final TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 90);
@@ -7575,7 +7575,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (sheet.overrideTitleIcon == null && documentId != 0) {
             // the status drawable has no document yet: the emoji by its id (never Premium's star in this sheet)
-            final BackupImageView icon = new BackupImageView(getContext());
+            final BackupImageView icon = new com.solegram.messenger.ui.SolegramNameEmojiSheet.SoftIcon(getContext());
             icon.setLayerNum(7);
             icon.setAnimatedEmojiDrawable(AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_EMOJI_STATUS, documentId));
             sheet.overrideTitleIcon = icon;
