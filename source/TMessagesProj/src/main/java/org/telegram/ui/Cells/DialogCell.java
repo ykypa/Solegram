@@ -4284,7 +4284,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                     canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
                     // Solegram: a glowing name keeps its halo at the start (the fade at the end stays)
-                    canvas.clipRect(nameLeft - (currentDialogId > 0 ? dp(14) : 0), 0, nameLeft + nameWidth, getMeasuredHeight());
+                    int sgRoom = 0;
+                    if (currentDialogId > 0) {
+                        final com.solegram.messenger.SolegramNameEffect.Renderer fx = com.solegram.messenger.SolegramNameEffect.renderer(com.solegram.messenger.SolegramNameEffect.of(currentAccount, currentDialogId));
+                        sgRoom = Math.max(dp(14), fx != null ? fx.overflow() : 0);
+                    }
+                    canvas.clipRect(nameLeft - sgRoom, 0, nameLeft + nameWidth, getMeasuredHeight());
                 }
                 if (currentDialogFolderId != 0) {
                     Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider));

@@ -5,6 +5,7 @@
 
 package com.solegram.messenger;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -39,10 +40,10 @@ import java.util.Iterator;
  */
 public final class SolegramNameEffect {
 
-    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, ERROR = 8;
+    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, ERROR = 8, BLASTER = 9;
     /** Kind 7 was «Пламя» (3.6.1-beta4), removed on request: a value with it reads as no effect. */
     static final int RETIRED_FLAME = 7;
-    public static final int KIND_COUNT = 9;
+    public static final int KIND_COUNT = 10;
 
     /** Glow modes. */
     public static final int GLOW_STEADY = 0, GLOW_PULSE = 1, GLOW_RAINBOW = 2, GLOW_FLICKER = 3;
@@ -124,6 +125,7 @@ public final class SolegramNameEffect {
             case WAVE: return R.string.SG_NameEffectWave;
             case SLASH: return R.string.SG_NameEffectSlash;
             case ERROR: return R.string.SG_NameEffectError;
+            case BLASTER: return R.string.SG_NameEffectBlaster;
             default: return R.string.SG_NameEffectNone;
         }
     }
@@ -146,7 +148,7 @@ public final class SolegramNameEffect {
 
     /** Whether the kind (in this mode) uses the chosen colour. */
     public static boolean usesColor(int kind, int mode) {
-        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH;
+        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH || kind == BLASTER;
     }
     // endregion
 
@@ -322,7 +324,7 @@ public final class SolegramNameEffect {
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
         public int overflow() {
-            return kind == GLOW ? AndroidUtilities.dp(14) : kind == ERROR ? AndroidUtilities.dp(14) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
+            return kind == GLOW ? AndroidUtilities.dp(14) : kind == ERROR ? AndroidUtilities.dp(14) : kind == BLASTER ? AndroidUtilities.dp(26) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
         }
 
         /**
@@ -611,6 +613,10 @@ public final class SolegramNameEffect {
                     drawError(view, canvas, layout, paint, animate, now);
                     return;
                 }
+                case BLASTER: {
+                    drawBlaster(view, canvas, layout, paint, animate, now, fx);
+                    return;
+                }
                 default:
                     layout.draw(canvas);
             }
@@ -876,6 +882,374 @@ public final class SolegramNameEffect {
             canvas.restore();
         }
 
+
+        // region Blaster: a pixel dragon head appears beside the name, fires a beam, the letters turn to dust and come back
+
+        // our own pixel dragon, facing the name (16 × 11 pixels): o outline, n nostril, b body, l light, h horn, e eye,
+        // p pupil, t tooth
+        private static final String[] BL_HEAD = {
+            "h...............",
+            "hh.h............",
+            ".hhhh...........",
+            "..ohhoooo.......",
+            ".obbbllllloo....",
+            "obbbooobbbblloo.",
+            "obbbeepbbbbbbbno",
+            "obbbbbbbbtbtbtbo",
+        };
+        // the lower jaw (hinged at its top left)
+        private static final String[] BL_JAW = {
+            ".obbbbbbtbtbtbo.",
+            "..obbbbbbbbboo..",
+            "...ooooooooo....",
+        };
+        private static final int BL_W = 16, BL_ROWS = 11;
+
+        private static final long BL_IN = 260, BL_CHARGE = 360, BL_SWEEP = 170, BL_BEAM = 420, BL_BEAM_OUT = 230,
+            BL_LEAVE = 300, BL_DUST_ROW = 230, BL_DUST_FLY = 720, BL_BACK_GAP = 380, BL_BACK_SPREAD = 760,
+            BL_BACK_FLY = 460, BL_CYCLE = 7200;
+
+        private final Paint blPaint = new Paint();
+        private final Paint blGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Rect blSrc = new android.graphics.Rect();
+        private final android.graphics.RectF blDst = new android.graphics.RectF();
+
+        /** The name drawn once into a picture, and the cells of it that hold ink (they fly as dust), per layout. */
+        private static final class BlasterInk {
+            Bitmap bitmap;
+            int color;
+            float left;
+            int cell;
+            int[] cells; // x, y pairs (cell coordinates)
+            int rows;
+        }
+
+        private static final java.util.WeakHashMap<Layout, BlasterInk> inkOf = new java.util.WeakHashMap<>();
+
+        @Nullable
+        private static BlasterInk ink(Layout layout, float left, float right, float textSize) {
+            final TextPaint lp = layout.getPaint();
+            // keyed by the colour without its alpha (a fading name keeps its picture; the alpha is applied when drawing)
+            final int color = lp.getColor() | 0xFF000000;
+            BlasterInk k = inkOf.get(layout);
+            if (k != null && k.color == color && k.left == left) {
+                return k; // (a failed one too: bitmap null, the plain name is drawn — never retried every frame)
+            }
+            final int w = (int) Math.ceil(right - left) + 2, h = layout.getHeight();
+            final BlasterInk failed = new BlasterInk();
+            failed.color = color;
+            failed.left = left;
+            if (w <= 2 || h <= 0 || w > 4096 || h > 1024) {
+                inkOf.put(layout, failed);
+                return failed;
+            }
+            final int wasAlpha = lp.getAlpha();
+            try {
+                final Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                final Canvas c = new Canvas(b);
+                c.translate(-left + 1, 0);
+                lp.setAlpha(255);
+                try {
+                    layout.draw(c);
+                } finally {
+                    lp.setAlpha(wasAlpha);
+                }
+                // cells about a tenth of the letters' size; never more than ~700 of them (a long name gets bigger dust)
+                int cell = Math.max(AndroidUtilities.dp(1.5f), Math.round(textSize / 10f));
+                final int[] px = new int[w * h];
+                b.getPixels(px, 0, w, 0, 0, w, h);
+                int[] cells;
+                int n;
+                while (true) {
+                    final int cw = (w + cell - 1) / cell, ch = (h + cell - 1) / cell;
+                    cells = new int[cw * ch * 2];
+                    n = 0;
+                    for (int cy = 0; cy < ch; cy++) {
+                        for (int cx = 0; cx < cw; cx++) {
+                            boolean inked = false;
+                            final int x1 = Math.min(w, (cx + 1) * cell), y1 = Math.min(h, (cy + 1) * cell);
+                            for (int y = cy * cell; y < y1 && !inked; y++) {
+                                for (int x = cx * cell; x < x1; x++) {
+                                    if ((px[y * w + x] >>> 24) > 40) {
+                                        inked = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (inked) {
+                                cells[n * 2] = cx;
+                                cells[n * 2 + 1] = cy;
+                                n++;
+                            }
+                        }
+                    }
+                    if (n <= 700 || cell > AndroidUtilities.dp(6)) {
+                        break;
+                    }
+                    cell++;
+                }
+                k = new BlasterInk();
+                k.bitmap = b;
+                k.color = color;
+                k.left = left;
+                k.cell = cell;
+                k.cells = java.util.Arrays.copyOf(cells, n * 2);
+                k.rows = Math.max(1, (h + cell - 1) / cell);
+                inkOf.put(layout, k);
+                return k;
+            } catch (Throwable e) {
+                inkOf.put(layout, failed);
+                return failed;
+            }
+        }
+
+        private static int blShade(int c, float f) {
+            // f < 0 darker, f > 0 toward white
+            final int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+            if (f < 0) {
+                final float k = 1f + f;
+                return Color.rgb((int) (r * k), (int) (g * k), (int) (b * k));
+            }
+            return Color.rgb((int) (r + (255 - r) * f), (int) (g + (255 - g) * f), (int) (b + (255 - b) * f));
+        }
+
+        private static float ease3(float x) {
+            final float y = 1f - Math.max(0f, Math.min(1f, x));
+            return 1f - y * y * y;
+        }
+
+        /**
+         * Every few seconds a pixel dragon head rises beside the name, opens its jaw, gathers light and fires a beam
+         * through the letters: they crumble into dust top first and drift away with the beam; then the dust comes back
+         * piece by piece and the name is whole again.
+         */
+        private void drawBlaster(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now, int fx) {
+            if (layout.getLineCount() != 1) {
+                layout.draw(canvas);
+                return;
+            }
+            final float left = layout.getLineLeft(0), right = layout.getLineRight(0);
+            final float width = right - left;
+            if (width <= 0) {
+                layout.draw(canvas);
+                return;
+            }
+            // the head always sits at the left and fires to the right (the right side of a name is busy: time, badges)
+            final boolean rtl = false;
+            final float size = paint.getTextSize();
+            final float base = layout.getLineBaseline(0);
+            final float mid = base - size * 0.36f;
+            final float pa = paint.getAlpha() / 255f;
+            if (pa <= 0.01f) {
+                return;
+            }
+
+            final long tIn = BL_IN, tCharge = tIn + BL_CHARGE, tSweepEnd = tCharge + BL_SWEEP;
+            final long tBeamOut = tSweepEnd + BL_BEAM, tBeamEnd = tBeamOut + BL_BEAM_OUT, tLeft = tBeamEnd + BL_LEAVE;
+            final long tDustEnd = tSweepEnd + BL_DUST_ROW + 60 + BL_DUST_FLY;
+            final long tBack = tDustEnd + BL_BACK_GAP, tBackEnd = tBack + BL_BACK_SPREAD + BL_BACK_FLY;
+            final long cycleNo = animate ? now / BL_CYCLE : 0;
+            // still (no animations): the head beside the whole name, jaw closed
+            final long t = animate ? now % BL_CYCLE : tIn;
+
+            // the letters
+            final BlasterInk k = t >= tCharge && t < tBackEnd ? ink(layout, left, right, size) : null;
+            if (k == null || k.bitmap == null) {
+                layout.draw(canvas);
+            } else {
+                drawDust(canvas, k, t, tCharge, tSweepEnd, tBack, rtl, width, fx, (int) (cycleNo % 997), size, pa);
+            }
+
+            // the head
+            if (t < tLeft) {
+                final float headH = Math.min(AndroidUtilities.dp(15), size * 0.92f);
+                // whole device pixels, but never wider than the room the clips keep (overflow): 16 px + the gap + the tilt
+                final float px = Math.max(1f, Math.min(Math.round(headH / BL_ROWS), (float) Math.floor((AndroidUtilities.dp(26) - AndroidUtilities.dp(4.5f)) / 16.5f)));
+                final float headW = px * BL_W;
+                final float appear = t < tIn ? ease3(t / (float) tIn) : t > tBeamEnd ? 1f - ease3((t - tBeamEnd) / (float) BL_LEAVE) : 1f;
+                final float slide = 0f; // (sliding in from further out would leave the clips' room)
+                float open = 0f;
+                if (t >= tIn && t < tCharge) {
+                    open = ease3((t - tIn) / (float) (BL_CHARGE * 0.6f));
+                } else if (t >= tCharge && t < tBeamOut) {
+                    open = 1f;
+                } else if (t >= tBeamOut && t < tBeamEnd + BL_LEAVE) {
+                    open = 1f - ease3((t - tBeamOut) / (float) (BL_BEAM_OUT + BL_LEAVE * 0.5f));
+                }
+                final float gap = AndroidUtilities.dp(3);
+                // the mouth's line (between rows 7 and 8) is level with the letters' middle
+                final float headTop = Math.round(mid - 8 * px);
+                final float hl = rtl ? right + gap + slide : left - gap - headW - slide;
+                canvas.save();
+                if (rtl) {
+                    canvas.scale(-1f, 1f, hl + headW / 2f, 0);
+                }
+                final int alpha = (int) (255 * pa * Math.max(0f, Math.min(1f, appear)));
+                drawHead(canvas, hl, headTop, px, open, fx, alpha, t, tIn, tCharge);
+                canvas.restore();
+
+                // the beam
+                if (t >= tCharge && t < tBeamEnd) {
+                    final float mouthX = rtl ? hl : hl + headW;
+                    final float far = rtl ? left - AndroidUtilities.dp(10) : right + AndroidUtilities.dp(10);
+                    final float sweep = Math.min(1f, (t - tCharge) / (float) BL_SWEEP);
+                    final float front = mouthX + (far - mouthX) * ease3(sweep);
+                    float thick = size * 0.62f;
+                    if (t < tCharge + 70) {
+                        thick *= (t - tCharge) / 70f;
+                    } else if (t >= tBeamOut) {
+                        final float q = (t - tBeamOut) / (float) BL_BEAM_OUT;
+                        thick *= (1f - q) * (1f - q);
+                    }
+                    thick *= 1f + 0.08f * (float) Math.sin(t / 28.0);
+                    drawBeam(canvas, Math.min(mouthX, front), Math.max(mouthX, front), mid, thick, fx, pa);
+                }
+            }
+
+            if (animate) {
+                // lists redraw at ~30 fps (a whole row is redrawn), the effect screen at the screen's rate; nothing moves
+                // between the dust's end and its return
+                final long frame = preview.containsKey(view) ? 16 : MOVING_FRAME;
+                later(view, t < tDustEnd ? frame : t < tBack ? tBack - t : t < tBackEnd ? frame : BL_CYCLE - t);
+            }
+        }
+
+        private void drawHead(Canvas canvas, float x, float y, float px, float open, int fx, int alpha, long t, long tIn, long tCharge) {
+            final int body = fx, light = blShade(fx, 0.45f), outline = blShade(fx, -0.62f), horn = blShade(fx, 0.75f);
+            canvas.save();
+            // the head tips back a little as the jaw opens
+            canvas.rotate(-7f * open, x + 2 * px, y + 8 * px);
+            for (int r = 0; r < BL_HEAD.length; r++) {
+                drawRow(canvas, BL_HEAD[r], x, y + r * px, px, body, light, outline, horn, alpha);
+            }
+            canvas.restore();
+            // the mouth's inside and the light gathering in it
+            if (open > 0.02f) {
+                final float hx = x + 2 * px, hy = y + 8 * px;
+                blPaint.setColor(outline);
+                blPaint.setAlpha(alpha);
+                canvas.save();
+                canvas.rotate(10f * open, hx, hy);
+                canvas.drawRect(hx, hy - px * 1.2f * open, x + 15 * px, hy + px * 0.4f, blPaint);
+                canvas.restore();
+                if (t >= tIn + BL_CHARGE * 0.3f) {
+                    final float g = Math.min(1f, (t - tIn - BL_CHARGE * 0.3f) / (float) (tCharge - tIn - BL_CHARGE * 0.3f));
+                    final float gr = px * (0.8f + 1.6f * g) * (1f + 0.12f * (float) Math.sin(t / 22.0)) * open;
+                    final float gx = x + 15 * px, gy = hy - px * 0.2f;
+                    blGlow.setColor(fx);
+                    blGlow.setAlpha((int) (alpha * 0.45f));
+                    canvas.drawCircle(gx, gy, gr * 1.8f, blGlow);
+                    blGlow.setColor(0xFFFFFFFF);
+                    blGlow.setAlpha(alpha);
+                    canvas.drawCircle(gx, gy, gr, blGlow);
+                }
+            }
+            // the jaw swings down from its hinge
+            canvas.save();
+            canvas.rotate(24f * open, x + 2 * px, y + 8 * px);
+            for (int r = 0; r < BL_JAW.length; r++) {
+                drawRow(canvas, BL_JAW[r], x, y + (8 + r) * px, px, body, light, outline, horn, alpha);
+            }
+            canvas.restore();
+        }
+
+        private void drawRow(Canvas canvas, String row, float x, float y, float px, int body, int light, int outline, int horn, int alpha) {
+            for (int c = 0; c < row.length(); c++) {
+                final int color;
+                switch (row.charAt(c)) {
+                    case 'o': case 'n': color = outline; break;
+                    case 'b': color = body; break;
+                    case 'l': color = light; break;
+                    case 'h': color = horn; break;
+                    case 'e': case 't': color = 0xFFFFFFFF; break;
+                    case 'p': color = 0xFF101018; break;
+                    default: continue;
+                }
+                blPaint.setColor(color);
+                blPaint.setAlpha(alpha);
+                // a hair wider than a pixel: no seams between them when the head is turned
+                canvas.drawRect(x + c * px - 0.3f, y - 0.3f, x + (c + 1) * px + 0.3f, y + px + 0.3f, blPaint);
+            }
+        }
+
+        private void drawBeam(Canvas canvas, float x0, float x1, float cy, float thick, int fx, float pa) {
+            if (thick <= 0.5f || x1 <= x0) {
+                return;
+            }
+            blGlow.setColor(fx);
+            blGlow.setAlpha((int) (80 * pa));
+            blDst.set(x0, cy - thick * 0.75f, x1, cy + thick * 0.75f);
+            canvas.drawRoundRect(blDst, thick * 0.75f, thick * 0.75f, blGlow);
+            blGlow.setAlpha((int) (255 * pa));
+            blDst.set(x0, cy - thick / 2f, x1, cy + thick / 2f);
+            canvas.drawRoundRect(blDst, thick / 2f, thick / 2f, blGlow);
+            blGlow.setColor(0xFFFFFFFF);
+            blGlow.setAlpha((int) (255 * pa));
+            blDst.set(x0, cy - thick * 0.24f, x1, cy + thick * 0.24f);
+            canvas.drawRoundRect(blDst, thick * 0.24f, thick * 0.24f, blGlow);
+        }
+
+        /** The name as cells: still in place, crumbling (top rows first, as the beam reaches them), or flying back home. */
+        private void drawDust(Canvas canvas, BlasterInk k, long t, long tCharge, long tSweepEnd, long tBack, boolean rtl,
+                              float width, int fx, int salt, float size, float pa) {
+            final int cell = k.cell, n = k.cells.length / 2;
+            final float dir = rtl ? -1f : 1f;
+            final float ox = k.left - 1;
+            final int dust = blendColors(k.color | 0xFF000000, fx, 0.35f);
+            final float drift = AndroidUtilities.dp(26), lift = AndroidUtilities.dp(14);
+            blPaint.setAlpha(255);
+            for (int i = 0; i < n; i++) {
+                final int cx = k.cells[i * 2], cy = k.cells[i * 2 + 1];
+                final float hx = ox + cx * cell, hy = cy * cell;
+                final float xf = Math.max(0f, Math.min(1f, rtl ? (k.left + width - hx) / width : (hx - k.left) / width));
+                final float rowF = cy / (float) k.rows;
+                final float j1 = jitter(i, salt * 7 + 1), j2 = jitter(i, salt * 7 + 2), j3 = jitter(i, salt * 7 + 3);
+                final long hit = tCharge + (long) (BL_SWEEP * xf) + (long) (BL_DUST_ROW * rowF) + (long) (30 + 30 * j3);
+                // where its flight ends: away with the beam, up, a little apart
+                final float ex = hx + dir * drift * (0.35f + 0.65f * Math.abs(j1)), ey = hy - lift * (0.25f + 0.75f * Math.abs(j2)) + AndroidUtilities.dp(3) * j3;
+                if (t < hit) {
+                    drawCell(canvas, k, cx, cy, hx, hy, (int) (255 * pa), 1f);
+                } else if (t < tBack) {
+                    final float q = Math.min(1f, (t - hit) / (float) BL_DUST_FLY);
+                    if (q >= 1f) {
+                        continue;
+                    }
+                    final float e = ease3(q);
+                    final float sx = hx + (ex - hx) * e, sy = hy + (ey - hy) * e + AndroidUtilities.dp(1.5f) * (float) Math.sin(q * 6 + i);
+                    final float s = cell * (1f - 0.45f * q);
+                    blPaint.setColor(dust);
+                    blPaint.setAlpha((int) (255 * pa * (1f - q) * (1f - q * 0.3f)));
+                    canvas.drawRect(sx, sy, sx + s, sy + s, blPaint);
+                } else {
+                    final long start = tBack + (long) (BL_BACK_SPREAD * (0.5f + 0.5f * jitter(i, salt * 7 + 4)));
+                    if (t < start) {
+                        continue;
+                    }
+                    final float q = Math.min(1f, (t - start) / (float) BL_BACK_FLY);
+                    final float e = ease3(q);
+                    drawCell(canvas, k, cx, cy, ex + (hx - ex) * e, ey + (hy - ey) * e, (int) (255 * pa * Math.min(1f, q * 1.6f)), 0.6f + 0.4f * e);
+                }
+            }
+            blPaint.setAlpha(255);
+        }
+
+        private void drawCell(Canvas canvas, BlasterInk k, int cx, int cy, float x, float y, int alpha, float scale) {
+            final int cell = k.cell;
+            blSrc.set(cx * cell, cy * cell, Math.min(k.bitmap.getWidth(), (cx + 1) * cell), Math.min(k.bitmap.getHeight(), (cy + 1) * cell));
+            final float w = blSrc.width() * scale, h = blSrc.height() * scale;
+            final float ix = x + (blSrc.width() - w) / 2f, iy = y + (blSrc.height() - h) / 2f;
+            blDst.set(ix, iy, ix + w, iy + h);
+            blPaint.setColor(0xFFFFFFFF);
+            blPaint.setAlpha(alpha);
+            canvas.drawBitmap(k.bitmap, blSrc, blDst, blPaint);
+        }
+
+        private static int blendColors(int a, int b, float f) {
+            return Color.rgb((int) (Color.red(a) + (Color.red(b) - Color.red(a)) * f),
+                (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * f),
+                (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f));
+        }
+        // endregion
 
         // region Error: old-style error windows pile up on the name, then vanish
 

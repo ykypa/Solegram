@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram snow globe launcher icon (themed set, raster layers from branding/themed/themes8.js) -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/sg_icon_bg_snowglobe" />
+    <foreground android:drawable="@mipmap/sg_icon_fg_snowglobe" />
+    <monochrome android:drawable="@drawable/sg_icon_fg_mono" />
+</adaptive-icon>
