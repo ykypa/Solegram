@@ -1094,7 +1094,7 @@ public final class SolegramNameEffect {
                 // the knife itself rides the blade's head, turning as it cuts
                 final Bitmap kb = knife();
                 if (kb != null) {
-                    final float kx = sx0 + (sx1 - sx0) * head, ky = sy0 + (sy1 - sy0) * head;
+                    final float kx = stHeadX, ky = stHeadY; // on the arc's head
                     final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(30), size * 1.6f));
                     final float ka = Math.min(1f, t / 60f) * fade * pa;
                     stKnifeMatrix.reset();
@@ -1136,40 +1136,90 @@ public final class SolegramNameEffect {
             }
         }
 
+        /** Cells of the pixel blade this frame (grid coordinates packed in ints), reused. */
+        private int[] stCells = new int[256];
+        /** Where the blade's head is this frame (the knife rides it). */
+        private float stHeadX, stHeadY;
+        private final Paint stPixel = new Paint();
+
+        /**
+         * The blade: a red crescent drawn in square pixels on a grid of about a tenth of the text size — a curve from the
+         * top left to the bottom right, thick in the middle and thin at the ends, revealed up to `head`; a lighter core.
+         */
         private void drawSlashStroke(Canvas canvas, float x0, float y0, float x1, float y1, float head, float alpha, int fx, float size) {
+            stHeadX = x0;
+            stHeadY = y0; // (the knife's place even when the blade isn't drawn; the renderer is shared, never stale)
             if (alpha <= 0.01f || head <= 0.01f) {
                 return;
             }
-            // a slightly curved line from the top left to the bottom right, drawn up to `head`, thick in the middle
-            final float hx = x0 + (x1 - x0) * head, hy = y0 + (y1 - y0) * head;
-            // the sag and the width grow with the stroke, so it extends along one arc instead of hanging as a hook
-            final float bend = (y1 - y0) * 0.35f * head;
-            final float th = Math.max(AndroidUtilities.dp(2.2f), size * 0.16f) * Math.min(1f, 0.35f + 0.65f * head);
-            final float mx = (x0 + hx) / 2f, my = (y0 + hy) / 2f;
-            // normal to the line, for the crescent's width
-            final float dx = hx - x0, dy = hy - y0, len = (float) Math.max(1, Math.hypot(dx, dy));
+            final float cell = Math.max(AndroidUtilities.dp(1.6f), Math.round(size * 0.1f));
+            // the whole arc (fixed shape), only its part up to `head` is shown
+            final float dx = x1 - x0, dy = y1 - y0, len = (float) Math.max(1, Math.hypot(dx, dy));
             final float nx = -dy / len, ny = dx / len;
-            stSlash.reset();
-            stSlash.moveTo(x0, y0);
-            stSlash.quadTo(mx + nx * (bend + th), my + ny * (bend + th), hx, hy);
-            stSlash.quadTo(mx + nx * (bend - th * 0.2f), my + ny * (bend - th * 0.2f), x0, y0);
-            stSlash.close();
-            blGlow.setColor(fx);
-            blGlow.setAlpha((int) (110 * alpha));
-            blGlow.setStyle(Paint.Style.STROKE);
-            blGlow.setStrokeWidth(th * 1.6f);
-            blGlow.setStrokeJoin(Paint.Join.ROUND);
-            canvas.drawPath(stSlash, blGlow);
-            blGlow.setStyle(Paint.Style.FILL);
-            blGlow.setAlpha((int) (255 * alpha));
-            canvas.drawPath(stSlash, blGlow);
-            // the white-hot edge
-            blGlow.setColor(0xFFFFFFFF);
-            blGlow.setAlpha((int) (235 * alpha));
-            blGlow.setStyle(Paint.Style.STROKE);
-            blGlow.setStrokeWidth(Math.max(1f, th * 0.35f));
-            canvas.drawPath(stSlash, blGlow);
-            blGlow.setStyle(Paint.Style.FILL);
+            final float bend = -Math.min(len * 0.12f, size * 0.45f); // the arc bows up, like a swing (kept inside the clips' room)
+            final float cx = (x0 + x1) / 2f + nx * bend * 2f, cy = (y0 + y1) / 2f + ny * bend * 2f; // quad control point
+            final float maxTh = Math.max(cell * 1.6f, size * 0.22f);
+            final int steps = Math.max(8, (int) (len / (cell * 0.5f)));
+            final int last = Math.max(1, (int) (steps * head));
+            {
+                final float t = head, u = 1f - t;
+                stHeadX = u * u * x0 + 2f * u * t * cx + t * t * x1;
+                stHeadY = u * u * y0 + 2f * u * t * cy + t * t * y1;
+            }
+            int n = 0;
+            for (int i = 0; i <= last; i++) {
+                final float t = i / (float) steps, u = 1f - t;
+                final float px = u * u * x0 + 2f * u * t * cx + t * t * x1;
+                final float py = u * u * y0 + 2f * u * t * cy + t * t * y1;
+                final float w = maxTh * (float) Math.pow(Math.sin(Math.PI * t), 0.8) + cell * 0.45f; // half-width: crescent
+                final int gx0 = (int) Math.floor((px - w) / cell), gx1 = (int) Math.floor((px + w) / cell);
+                final int gy0 = (int) Math.floor((py - w) / cell), gy1 = (int) Math.floor((py + w) / cell);
+                for (int gy = gy0; gy <= gy1; gy++) {
+                    for (int gx = gx0; gx <= gx1; gx++) {
+                        final float ccx = (gx + 0.5f) * cell - px, ccy = (gy + 0.5f) * cell - py;
+                        // inside a disc round the curve's point (their union is the blade)
+                        final float r = (ccx * ccx + ccy * ccy) / (w * w);
+                        if (r > 1f) {
+                            continue;
+                        }
+                        final int key = (gx & 0xFFFF) << 16 | (gy & 0xFFFF);
+                        final int code = r < 0.2f ? 2 : 1; // 2 = core
+                        boolean found = false;
+                        // newest first: a repeat is almost always a cell a neighbouring sample just added
+                        for (int k = n - 2; k >= 0; k -= 2) {
+                            if (stCells[k] == key) {
+                                if (code > stCells[k + 1]) {
+                                    stCells[k + 1] = code;
+                                }
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            if (n + 2 > stCells.length) {
+                                if (stCells.length >= 8192) {
+                                    continue;
+                                }
+                                stCells = java.util.Arrays.copyOf(stCells, stCells.length * 2);
+                            }
+                            stCells[n++] = key;
+                            stCells[n++] = code;
+                        }
+                    }
+                }
+            }
+            final int a = (int) (255 * Math.max(0f, Math.min(1f, alpha)));
+            for (int pass = 1; pass <= 2; pass++) {
+                stPixel.setColor(pass == 1 ? 0xFFE0101E : 0xFFFF5A5A);
+                stPixel.setAlpha(a);
+                for (int k = 0; k < n; k += 2) {
+                    if (stCells[k + 1] != pass) {
+                        continue;
+                    }
+                    final int gx = (short) (stCells[k] >> 16), gy = (short) (stCells[k] & 0xFFFF);
+                    canvas.drawRect(gx * cell, gy * cell, (gx + 1) * cell, (gy + 1) * cell, stPixel);
+                }
+            }
         }
 
         private void drawDamage(Canvas canvas, float left, float right, float bottom, float size, float scale, float alpha) {
