@@ -7538,14 +7538,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         final com.solegram.messenger.ui.SolegramNameEmojiSheet sheet = new com.solegram.messenger.ui.SolegramNameEmojiSheet(ProfileActivity.this, currentAccount, user, documentId, getResourceProvider()); // (the app's colours, not the tinted page's)
-        sheet.startEnterFromX = textView.rightDrawableX;
-        sheet.startEnterFromY = textView.rightDrawableY;
-        sheet.startEnterFromScale = textView.getScaleX();
-        sheet.startEnterFromX1 = textView.getLeft();
-        sheet.startEnterFromY1 = textView.getTop();
-        sheet.startEnterFromView = textView;
+        // (no flight from the name: the owner wants the emoji simply in the sheet when it opens)
         if (textView.getRightDrawable() == emojiStatusDrawable && emojiStatusDrawable != null && emojiStatusDrawable.getDrawable() instanceof AnimatedEmojiDrawable) {
-            sheet.startEnterFromScale *= 0.98f;
             final TLRPC.Document document = ((AnimatedEmojiDrawable) emojiStatusDrawable.getDrawable()).getDocument();
             if (document != null) {
                 final BackupImageView icon = new com.solegram.messenger.ui.SolegramNameEmojiSheet.SoftIcon(getContext());

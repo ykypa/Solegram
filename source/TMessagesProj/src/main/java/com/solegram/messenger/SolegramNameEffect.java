@@ -992,6 +992,26 @@ public final class SolegramNameEffect {
         /** The knife picture the owner gave (res/drawable-nodpi/sg_strike_knife), decoded once; null if it can't be. */
         private static Bitmap stKnife;
         private static boolean stKnifeTried;
+        /** The damage number picture the owner gave (res/drawable-nodpi/sg_strike_damage), decoded once. */
+        private static Bitmap stDamage;
+        private static boolean stDamageTried;
+        private final android.graphics.RectF stDamageDst = new android.graphics.RectF();
+
+        @Nullable
+        private static Bitmap damagePicture() {
+            if (!stDamageTried) {
+                stDamageTried = true;
+                try {
+                    stDamage = android.graphics.BitmapFactory.decodeResource(
+                        org.telegram.messenger.ApplicationLoader.applicationContext.getResources(), R.drawable.sg_strike_damage);
+                    if (stDamage != null) {
+                        stDamage.setHasMipMap(true);
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+            return stDamage;
+        }
 
         @Nullable
         private static Bitmap knife() {
@@ -1158,6 +1178,27 @@ public final class SolegramNameEffect {
             }
             // over the upper half of the letters (it stays inside the room the clips keep), never past the name's ends
             final float ts = Math.min(AndroidUtilities.dp(16), Math.max(AndroidUtilities.dp(11), size * 0.8f));
+            final Bitmap pic = damagePicture();
+            if (pic != null && pic.getHeight() > 0) {
+                // about the old text's size; a short name keeps it within the room the clips leave past its ends
+                final float aspect = pic.getWidth() / (float) pic.getHeight();
+                final float pw = Math.min(ts * 0.8f * aspect, ((right - left) + 2f * AndroidUtilities.dp(21)) / 1.07f);
+                final float ph = pw / aspect, phalf = pw / 2f;
+                float pcx = left + (right - left) * 0.62f;
+                if (right - left >= pw) {
+                    pcx = Math.max(left + phalf, Math.min(right - phalf, pcx));
+                } else {
+                    pcx = (left + right) / 2f;
+                }
+                stDamageDst.set(pcx - phalf, bottom - ph, pcx + phalf, bottom);
+                stKnifePaint.setAlpha((int) (255 * alpha));
+                canvas.save();
+                canvas.scale(scale, scale, pcx, bottom - ph / 2f);
+                canvas.drawBitmap(pic, null, stDamageDst, stKnifePaint);
+                canvas.restore();
+                stKnifePaint.setAlpha(255);
+                return;
+            }
             stNumFill.setTypeface(AndroidUtilities.bold());
             stNumFill.setTextSize(ts);
             stNumFill.setTextAlign(Paint.Align.CENTER);
