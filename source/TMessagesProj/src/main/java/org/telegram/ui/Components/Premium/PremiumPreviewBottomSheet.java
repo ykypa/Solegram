@@ -100,6 +100,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
     protected StarParticlesView starParticlesView;
     /** Solegram: the icon flies in a straight line and cross-fades into the big one (the name emoji sheet). */
     protected boolean sgSmoothFlight;
+    private final int[] sgIconLoc = new int[2], sgContLoc = new int[2];
     GLIconTextureView iconTextureView;
     ViewGroup iconContainer;
     BaseFragment fragment;
@@ -796,6 +797,14 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
             }
             float cy = 0;
             float cyTo = cy + titleIcon.getY() + ((View) titleIcon.getParent()).getY() + ((View) titleIcon.getParent().getParent()).getY() + titleIcon.getMeasuredHeight() / 2f;
+            if (sgSmoothFlight) {
+                // the big icon's place NOW (the sheet is still sliding up while the emoji flies): aiming at where it
+                // will end made the emoji wait half-way and then jump to the sheet
+                titleIcon.getLocationOnScreen(sgIconLoc);
+                container.getLocationOnScreen(sgContLoc);
+                cxTo = sgIconLoc[0] - sgContLoc[0] + titleIcon.getMeasuredWidth() / 2f;
+                cyTo = sgIconLoc[1] - sgContLoc[1] + titleIcon.getMeasuredHeight() / 2f;
+            }
 
             // (Solegram: both axes on the animator's own easing — easing x twice bent the path)
             float x = AndroidUtilities.lerp(cxFrom, cxTo, sgSmoothFlight ? enterTransitionProgress : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(enterTransitionProgress));
@@ -889,8 +898,9 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
                 super.onAnimationEnd(animation);
             }
         });
-        enterAnimator.setDuration(sgSmoothFlight ? 520 : 600);
-        enterAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        enterAnimator.setDuration(sgSmoothFlight ? 480 : 600);
+        // (smooth: a gentler curve than QUINT, which covered most of the way at once and then crawled)
+        enterAnimator.setInterpolator(sgSmoothFlight ? CubicBezierInterpolator.EASE_OUT : CubicBezierInterpolator.EASE_OUT_QUINT);
         enterAnimator.start();
         return super.onCustomOpenAnimation();
     }

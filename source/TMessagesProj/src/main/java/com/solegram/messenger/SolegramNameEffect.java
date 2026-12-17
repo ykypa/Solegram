@@ -40,7 +40,7 @@ import java.util.Iterator;
  */
 public final class SolegramNameEffect {
 
-    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, ERROR = 8, BLASTER = 9;
+    public static final int NONE = 0, GLOW = 1, TYPING = 2, SHIMMER = 3, GRADIENT = 4, WAVE = 5, SLASH = 6, ERROR = 8, STRIKE = 9; // (was the pixel «Бластер» in beta8–9; the same number, so a picked one becomes the strike)
     /** Kind 7 was «Пламя» (3.6.1-beta4), removed on request: a value with it reads as no effect. */
     static final int RETIRED_FLAME = 7;
     public static final int KIND_COUNT = 10;
@@ -125,7 +125,7 @@ public final class SolegramNameEffect {
             case WAVE: return R.string.SG_NameEffectWave;
             case SLASH: return R.string.SG_NameEffectSlash;
             case ERROR: return R.string.SG_NameEffectError;
-            case BLASTER: return R.string.SG_NameEffectBlaster;
+            case STRIKE: return R.string.SG_NameEffectStrike;
             default: return R.string.SG_NameEffectNone;
         }
     }
@@ -148,7 +148,7 @@ public final class SolegramNameEffect {
 
     /** Whether the kind (in this mode) uses the chosen colour. */
     public static boolean usesColor(int kind, int mode) {
-        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH || kind == BLASTER;
+        return kind == GLOW && mode != GLOW_RAINBOW || kind == SHIMMER || kind == GRADIENT && mode == GRADIENT_TWO || kind == TYPING || kind == SLASH || kind == STRIKE;
     }
     // endregion
 
@@ -324,7 +324,7 @@ public final class SolegramNameEffect {
 
         /** How far the effect draws outside the text (the glow's halo): clips round the name keep this much room. */
         public int overflow() {
-            return kind == GLOW ? AndroidUtilities.dp(14) : kind == ERROR ? AndroidUtilities.dp(14) : kind == BLASTER ? AndroidUtilities.dp(26) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
+            return kind == GLOW ? AndroidUtilities.dp(14) : kind == ERROR ? AndroidUtilities.dp(14) : kind == STRIKE ? AndroidUtilities.dp(24) : kind == WAVE || kind == SLASH ? AndroidUtilities.dp(8) : 0;
         }
 
         /**
@@ -613,8 +613,8 @@ public final class SolegramNameEffect {
                     drawError(view, canvas, layout, paint, animate, now);
                     return;
                 }
-                case BLASTER: {
-                    drawBlaster(view, canvas, layout, paint, animate, now, fx);
+                case STRIKE: {
+                    drawStrike(view, canvas, layout, paint, animate, now, fx);
                     return;
                 }
                 default:
@@ -883,31 +883,12 @@ public final class SolegramNameEffect {
         }
 
 
-        // region Blaster: a pixel dragon head appears beside the name, fires a beam, the letters turn to dust and come back
+        // region Strike: a blade cuts across the name, a big damage number pops up, the letters crumble and come back
 
-        // our own pixel dragon, facing the name (16 × 11 pixels): o outline, n nostril, b body, l light, h horn, e eye,
-        // p pupil, t tooth
-        private static final String[] BL_HEAD = {
-            "h...............",
-            "hh.h............",
-            ".hhhh...........",
-            "..ohhoooo.......",
-            ".obbbllllloo....",
-            "obbbooobbbblloo.",
-            "obbbeepbbbbbbbno",
-            "obbbbbbbbtbtbtbo",
-        };
-        // the lower jaw (hinged at its top left)
-        private static final String[] BL_JAW = {
-            ".obbbbbbtbtbtbo.",
-            "..obbbbbbbbboo..",
-            "...ooooooooo....",
-        };
-        private static final int BL_W = 16, BL_ROWS = 11;
-
-        private static final long BL_IN = 260, BL_CHARGE = 360, BL_SWEEP = 170, BL_BEAM = 420, BL_BEAM_OUT = 230,
-            BL_LEAVE = 300, BL_DUST_ROW = 230, BL_DUST_FLY = 720, BL_BACK_GAP = 380, BL_BACK_SPREAD = 760,
-            BL_BACK_FLY = 460, BL_CYCLE = 7200;
+        private static final long ST_SLASH = 230, ST_SLASH_OUT = 170, ST_SHAKE = 380, ST_NUM_IN = 260, ST_NUM_HOLD = 950,
+            ST_NUM_OUT = 360, ST_DUST_AT = 430, ST_DUST_ROW = 260, ST_DUST_FLY = 820, ST_BACK_GAP = 300,
+            ST_BACK_SPREAD = 760, ST_BACK_FLY = 460, ST_CYCLE = 6800;
+        private static final String ST_DAMAGE = "99999";
 
         private final Paint blPaint = new Paint();
         private final Paint blGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1003,14 +984,29 @@ public final class SolegramNameEffect {
             }
         }
 
-        private static int blShade(int c, float f) {
-            // f < 0 darker, f > 0 toward white
-            final int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
-            if (f < 0) {
-                final float k = 1f + f;
-                return Color.rgb((int) (r * k), (int) (g * k), (int) (b * k));
+        private final Paint stNumFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stNumStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path stSlash = new Path();
+        private final Paint stKnifePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        private final Matrix stKnifeMatrix = new Matrix();
+        /** The knife picture the owner gave (res/drawable-nodpi/sg_strike_knife), decoded once; null if it can't be. */
+        private static Bitmap stKnife;
+        private static boolean stKnifeTried;
+
+        @Nullable
+        private static Bitmap knife() {
+            if (!stKnifeTried) {
+                stKnifeTried = true;
+                try {
+                    stKnife = android.graphics.BitmapFactory.decodeResource(
+                        org.telegram.messenger.ApplicationLoader.applicationContext.getResources(), R.drawable.sg_strike_knife);
+                    if (stKnife != null) {
+                        stKnife.setHasMipMap(true); // drawn 2–3× smaller and turning: no shimmer on the pixel edges
+                    }
+                } catch (Throwable ignore) {
+                }
             }
-            return Color.rgb((int) (r + (255 - r) * f), (int) (g + (255 - g) * f), (int) (b + (255 - b) * f));
+            return stKnife;
         }
 
         private static float ease3(float x) {
@@ -1019,11 +1015,11 @@ public final class SolegramNameEffect {
         }
 
         /**
-         * Every few seconds a pixel dragon head rises beside the name, opens its jaw, gathers light and fires a beam
-         * through the letters: they crumble into dust top first and drift away with the beam; then the dust comes back
-         * piece by piece and the name is whole again.
+         * Every few seconds a bright blade stroke in the effect's colour cuts across the name, the name jolts, a big red
+         * damage number pops up over it, and the letters crumble into dust (top rows first) that drifts up and away;
+         * then the dust flies back piece by piece and the name is whole again.
          */
-        private void drawBlaster(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now, int fx) {
+        private void drawStrike(View view, Canvas canvas, Layout layout, TextPaint paint, boolean animate, long now, int fx) {
             if (layout.getLineCount() != 1) {
                 layout.draw(canvas);
                 return;
@@ -1034,198 +1030,196 @@ public final class SolegramNameEffect {
                 layout.draw(canvas);
                 return;
             }
-            // the head always sits at the left and fires to the right (the right side of a name is busy: time, badges)
-            final boolean rtl = false;
-            final float size = paint.getTextSize();
-            final float base = layout.getLineBaseline(0);
-            final float mid = base - size * 0.36f;
+            if (!animate) {
+                layout.draw(canvas); // still: the plain name (no number or dust left standing on it)
+                return;
+            }
             final float pa = paint.getAlpha() / 255f;
             if (pa <= 0.01f) {
                 return;
             }
+            final float size = paint.getTextSize();
+            final float base = layout.getLineBaseline(0);
+            final float top = base - size * 0.75f;
+            final long tDustEnd = ST_DUST_AT + ST_DUST_ROW + 60 + ST_DUST_FLY;
+            final long tBack = tDustEnd + ST_BACK_GAP, tBackEnd = tBack + ST_BACK_SPREAD + ST_BACK_FLY;
+            final long tNumEnd = ST_SLASH + ST_NUM_IN + ST_NUM_HOLD + ST_NUM_OUT;
+            final long cycleNo = animate ? now / ST_CYCLE : 0;
+            // still (no animations): the name whole with the number over it
+            final long t = animate ? now % ST_CYCLE : ST_SLASH + ST_NUM_IN;
 
-            final long tIn = BL_IN, tCharge = tIn + BL_CHARGE, tSweepEnd = tCharge + BL_SWEEP;
-            final long tBeamOut = tSweepEnd + BL_BEAM, tBeamEnd = tBeamOut + BL_BEAM_OUT, tLeft = tBeamEnd + BL_LEAVE;
-            final long tDustEnd = tSweepEnd + BL_DUST_ROW + 60 + BL_DUST_FLY;
-            final long tBack = tDustEnd + BL_BACK_GAP, tBackEnd = tBack + BL_BACK_SPREAD + BL_BACK_FLY;
-            final long cycleNo = animate ? now / BL_CYCLE : 0;
-            // still (no animations): the head beside the whole name, jaw closed
-            final long t = animate ? now % BL_CYCLE : tIn;
-
-            // the letters
-            final BlasterInk k = t >= tCharge && t < tBackEnd ? ink(layout, left, right, size) : null;
+            // the name jolts sideways when the blade hits
+            float shake = 0f;
+            if (animate && t >= ST_SLASH * 0.5f && t < ST_SLASH * 0.5f + ST_SHAKE) {
+                final float q = (t - ST_SLASH * 0.5f) / ST_SHAKE;
+                shake = AndroidUtilities.dp(3) * (1f - q) * (1f - q) * (float) Math.sin(q * Math.PI * 7);
+            }
+            final BlasterInk k = t >= ST_DUST_AT && t < tBackEnd ? ink(layout, left, right, size) : null;
+            canvas.save();
+            canvas.translate(shake, 0);
             if (k == null || k.bitmap == null) {
                 layout.draw(canvas);
             } else {
-                drawDust(canvas, k, t, tCharge, tSweepEnd, tBack, rtl, width, fx, (int) (cycleNo % 997), size, pa);
+                drawStrikeDust(canvas, k, t, tBack, width, fx, (int) (cycleNo % 997), pa);
+            }
+            canvas.restore();
+
+            // the blade: a tapered crescent sweeping down across the name, then fading
+            if (t < ST_SLASH + ST_SLASH_OUT) {
+                final float head = ease3(Math.min(1f, t / (float) ST_SLASH));
+                final float fade = t < ST_SLASH ? 1f : 1f - (t - ST_SLASH) / (float) ST_SLASH_OUT;
+                final float sx0 = left - AndroidUtilities.dp(6), sy0 = top - size * 0.35f;
+                final float sx1 = right + AndroidUtilities.dp(6), sy1 = base + size * 0.2f;
+                drawSlashStroke(canvas, sx0, sy0, sx1, sy1, head, fade * pa, fx, size);
+                // the knife itself rides the blade's head, turning as it cuts
+                final Bitmap kb = knife();
+                if (kb != null) {
+                    final float kx = sx0 + (sx1 - sx0) * head, ky = sy0 + (sy1 - sy0) * head;
+                    final float ks = Math.max(AndroidUtilities.dp(20), Math.min(AndroidUtilities.dp(30), size * 1.6f));
+                    final float ka = Math.min(1f, t / 60f) * fade * pa;
+                    stKnifeMatrix.reset();
+                    stKnifeMatrix.postTranslate(-kb.getWidth() / 2f, -kb.getHeight() / 2f);
+                    stKnifeMatrix.postScale(ks / kb.getWidth(), ks / kb.getHeight());
+                    stKnifeMatrix.postRotate(-35f + 70f * head);
+                    stKnifeMatrix.postTranslate(kx, ky);
+                    stKnifePaint.setAlpha((int) (255 * ka));
+                    canvas.drawBitmap(kb, stKnifeMatrix, stKnifePaint);
+                }
             }
 
-            // the head
-            if (t < tLeft) {
-                final float headH = Math.min(AndroidUtilities.dp(15), size * 0.92f);
-                // whole device pixels, but never wider than the room the clips keep (overflow): 16 px + the gap + the tilt
-                final float px = Math.max(1f, Math.min(Math.round(headH / BL_ROWS), (float) Math.floor((AndroidUtilities.dp(26) - AndroidUtilities.dp(4.5f)) / 16.5f)));
-                final float headW = px * BL_W;
-                final float appear = t < tIn ? ease3(t / (float) tIn) : t > tBeamEnd ? 1f - ease3((t - tBeamEnd) / (float) BL_LEAVE) : 1f;
-                final float slide = 0f; // (sliding in from further out would leave the clips' room)
-                float open = 0f;
-                if (t >= tIn && t < tCharge) {
-                    open = ease3((t - tIn) / (float) (BL_CHARGE * 0.6f));
-                } else if (t >= tCharge && t < tBeamOut) {
-                    open = 1f;
-                } else if (t >= tBeamOut && t < tBeamEnd + BL_LEAVE) {
-                    open = 1f - ease3((t - tBeamOut) / (float) (BL_BEAM_OUT + BL_LEAVE * 0.5f));
+            // the damage number
+            if (t >= ST_SLASH * 0.6f && t < tNumEnd) {
+                final float tn = t - ST_SLASH * 0.6f;
+                float scale, alpha, rise;
+                if (tn < ST_NUM_IN) {
+                    final float q = tn / ST_NUM_IN;
+                    scale = 0.35f + 0.65f * easeOutBack(q);
+                    alpha = Math.min(1f, q * 2.5f);
+                    rise = 0f;
+                } else if (tn < ST_NUM_IN + ST_NUM_HOLD) {
+                    scale = 1f;
+                    alpha = 1f;
+                    rise = 0f;
+                } else {
+                    final float q = Math.min(1f, (tn - ST_NUM_IN - ST_NUM_HOLD) / ST_NUM_OUT);
+                    scale = 1f;
+                    alpha = 1f - q;
+                    rise = q * AndroidUtilities.dp(8);
                 }
-                final float gap = AndroidUtilities.dp(3);
-                // the mouth's line (between rows 7 and 8) is level with the letters' middle
-                final float headTop = Math.round(mid - 8 * px);
-                final float hl = rtl ? right + gap + slide : left - gap - headW - slide;
-                canvas.save();
-                if (rtl) {
-                    canvas.scale(-1f, 1f, hl + headW / 2f, 0);
-                }
-                final int alpha = (int) (255 * pa * Math.max(0f, Math.min(1f, appear)));
-                drawHead(canvas, hl, headTop, px, open, fx, alpha, t, tIn, tCharge);
-                canvas.restore();
-
-                // the beam
-                if (t >= tCharge && t < tBeamEnd) {
-                    final float mouthX = rtl ? hl : hl + headW;
-                    final float far = rtl ? left - AndroidUtilities.dp(10) : right + AndroidUtilities.dp(10);
-                    final float sweep = Math.min(1f, (t - tCharge) / (float) BL_SWEEP);
-                    final float front = mouthX + (far - mouthX) * ease3(sweep);
-                    float thick = size * 0.62f;
-                    if (t < tCharge + 70) {
-                        thick *= (t - tCharge) / 70f;
-                    } else if (t >= tBeamOut) {
-                        final float q = (t - tBeamOut) / (float) BL_BEAM_OUT;
-                        thick *= (1f - q) * (1f - q);
-                    }
-                    thick *= 1f + 0.08f * (float) Math.sin(t / 28.0);
-                    drawBeam(canvas, Math.min(mouthX, front), Math.max(mouthX, front), mid, thick, fx, pa);
-                }
+                drawDamage(canvas, left, right, base - size * 0.5f - rise, size, scale, alpha * pa);
             }
 
             if (animate) {
-                // lists redraw at ~30 fps (a whole row is redrawn), the effect screen at the screen's rate; nothing moves
-                // between the dust's end and its return
                 final long frame = preview.containsKey(view) ? 16 : MOVING_FRAME;
-                later(view, t < tDustEnd ? frame : t < tBack ? tBack - t : t < tBackEnd ? frame : BL_CYCLE - t);
+                final long busyEnd = Math.max(tNumEnd, tDustEnd);
+                later(view, t < busyEnd ? frame : t < tBack ? tBack - t : t < tBackEnd ? frame : ST_CYCLE - t);
             }
         }
 
-        private void drawHead(Canvas canvas, float x, float y, float px, float open, int fx, int alpha, long t, long tIn, long tCharge) {
-            final int body = fx, light = blShade(fx, 0.45f), outline = blShade(fx, -0.62f), horn = blShade(fx, 0.75f);
-            canvas.save();
-            // the head tips back a little as the jaw opens
-            canvas.rotate(-7f * open, x + 2 * px, y + 8 * px);
-            for (int r = 0; r < BL_HEAD.length; r++) {
-                drawRow(canvas, BL_HEAD[r], x, y + r * px, px, body, light, outline, horn, alpha);
-            }
-            canvas.restore();
-            // the mouth's inside and the light gathering in it
-            if (open > 0.02f) {
-                final float hx = x + 2 * px, hy = y + 8 * px;
-                blPaint.setColor(outline);
-                blPaint.setAlpha(alpha);
-                canvas.save();
-                canvas.rotate(10f * open, hx, hy);
-                canvas.drawRect(hx, hy - px * 1.2f * open, x + 15 * px, hy + px * 0.4f, blPaint);
-                canvas.restore();
-                if (t >= tIn + BL_CHARGE * 0.3f) {
-                    final float g = Math.min(1f, (t - tIn - BL_CHARGE * 0.3f) / (float) (tCharge - tIn - BL_CHARGE * 0.3f));
-                    final float gr = px * (0.8f + 1.6f * g) * (1f + 0.12f * (float) Math.sin(t / 22.0)) * open;
-                    final float gx = x + 15 * px, gy = hy - px * 0.2f;
-                    blGlow.setColor(fx);
-                    blGlow.setAlpha((int) (alpha * 0.45f));
-                    canvas.drawCircle(gx, gy, gr * 1.8f, blGlow);
-                    blGlow.setColor(0xFFFFFFFF);
-                    blGlow.setAlpha(alpha);
-                    canvas.drawCircle(gx, gy, gr, blGlow);
-                }
-            }
-            // the jaw swings down from its hinge
-            canvas.save();
-            canvas.rotate(24f * open, x + 2 * px, y + 8 * px);
-            for (int r = 0; r < BL_JAW.length; r++) {
-                drawRow(canvas, BL_JAW[r], x, y + (8 + r) * px, px, body, light, outline, horn, alpha);
-            }
-            canvas.restore();
-        }
-
-        private void drawRow(Canvas canvas, String row, float x, float y, float px, int body, int light, int outline, int horn, int alpha) {
-            for (int c = 0; c < row.length(); c++) {
-                final int color;
-                switch (row.charAt(c)) {
-                    case 'o': case 'n': color = outline; break;
-                    case 'b': color = body; break;
-                    case 'l': color = light; break;
-                    case 'h': color = horn; break;
-                    case 'e': case 't': color = 0xFFFFFFFF; break;
-                    case 'p': color = 0xFF101018; break;
-                    default: continue;
-                }
-                blPaint.setColor(color);
-                blPaint.setAlpha(alpha);
-                // a hair wider than a pixel: no seams between them when the head is turned
-                canvas.drawRect(x + c * px - 0.3f, y - 0.3f, x + (c + 1) * px + 0.3f, y + px + 0.3f, blPaint);
-            }
-        }
-
-        private void drawBeam(Canvas canvas, float x0, float x1, float cy, float thick, int fx, float pa) {
-            if (thick <= 0.5f || x1 <= x0) {
+        private void drawSlashStroke(Canvas canvas, float x0, float y0, float x1, float y1, float head, float alpha, int fx, float size) {
+            if (alpha <= 0.01f || head <= 0.01f) {
                 return;
             }
+            // a slightly curved line from the top left to the bottom right, drawn up to `head`, thick in the middle
+            final float hx = x0 + (x1 - x0) * head, hy = y0 + (y1 - y0) * head;
+            // the sag and the width grow with the stroke, so it extends along one arc instead of hanging as a hook
+            final float bend = (y1 - y0) * 0.35f * head;
+            final float th = Math.max(AndroidUtilities.dp(2.2f), size * 0.16f) * Math.min(1f, 0.35f + 0.65f * head);
+            final float mx = (x0 + hx) / 2f, my = (y0 + hy) / 2f;
+            // normal to the line, for the crescent's width
+            final float dx = hx - x0, dy = hy - y0, len = (float) Math.max(1, Math.hypot(dx, dy));
+            final float nx = -dy / len, ny = dx / len;
+            stSlash.reset();
+            stSlash.moveTo(x0, y0);
+            stSlash.quadTo(mx + nx * (bend + th), my + ny * (bend + th), hx, hy);
+            stSlash.quadTo(mx + nx * (bend - th * 0.2f), my + ny * (bend - th * 0.2f), x0, y0);
+            stSlash.close();
             blGlow.setColor(fx);
-            blGlow.setAlpha((int) (80 * pa));
-            blDst.set(x0, cy - thick * 0.75f, x1, cy + thick * 0.75f);
-            canvas.drawRoundRect(blDst, thick * 0.75f, thick * 0.75f, blGlow);
-            blGlow.setAlpha((int) (255 * pa));
-            blDst.set(x0, cy - thick / 2f, x1, cy + thick / 2f);
-            canvas.drawRoundRect(blDst, thick / 2f, thick / 2f, blGlow);
+            blGlow.setAlpha((int) (110 * alpha));
+            blGlow.setStyle(Paint.Style.STROKE);
+            blGlow.setStrokeWidth(th * 1.6f);
+            blGlow.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawPath(stSlash, blGlow);
+            blGlow.setStyle(Paint.Style.FILL);
+            blGlow.setAlpha((int) (255 * alpha));
+            canvas.drawPath(stSlash, blGlow);
+            // the white-hot edge
             blGlow.setColor(0xFFFFFFFF);
-            blGlow.setAlpha((int) (255 * pa));
-            blDst.set(x0, cy - thick * 0.24f, x1, cy + thick * 0.24f);
-            canvas.drawRoundRect(blDst, thick * 0.24f, thick * 0.24f, blGlow);
+            blGlow.setAlpha((int) (235 * alpha));
+            blGlow.setStyle(Paint.Style.STROKE);
+            blGlow.setStrokeWidth(Math.max(1f, th * 0.35f));
+            canvas.drawPath(stSlash, blGlow);
+            blGlow.setStyle(Paint.Style.FILL);
         }
 
-        /** The name as cells: still in place, crumbling (top rows first, as the beam reaches them), or flying back home. */
-        private void drawDust(Canvas canvas, BlasterInk k, long t, long tCharge, long tSweepEnd, long tBack, boolean rtl,
-                              float width, int fx, int salt, float size, float pa) {
+        private void drawDamage(Canvas canvas, float left, float right, float bottom, float size, float scale, float alpha) {
+            if (alpha <= 0.01f) {
+                return;
+            }
+            // over the upper half of the letters (it stays inside the room the clips keep), never past the name's ends
+            final float ts = Math.min(AndroidUtilities.dp(16), Math.max(AndroidUtilities.dp(11), size * 0.8f));
+            stNumFill.setTypeface(AndroidUtilities.bold());
+            stNumFill.setTextSize(ts);
+            stNumFill.setTextAlign(Paint.Align.CENTER);
+            stNumStroke.setTypeface(AndroidUtilities.bold());
+            stNumStroke.setTextSize(ts);
+            stNumStroke.setTextAlign(Paint.Align.CENTER);
+            stNumStroke.setStyle(Paint.Style.STROKE);
+            stNumStroke.setStrokeJoin(Paint.Join.ROUND);
+            stNumStroke.setStrokeWidth(Math.max(AndroidUtilities.dp(2.4f), ts * 0.22f));
+            stNumStroke.setColor(0xFFFF2A2A); // red outline
+            stNumStroke.setAlpha(255);
+            stNumFill.setColor(0xFF000000); // black digits
+            stNumFill.setAlpha(255);
+            final float half = stNumFill.measureText(ST_DAMAGE) / 2f + stNumStroke.getStrokeWidth() / 2f;
+            float cx = left + (right - left) * 0.62f;
+            if (right - left >= half * 2f) {
+                cx = Math.max(left + half, Math.min(right - half, cx));
+            } else {
+                cx = (left + right) / 2f;
+            }
+            // one layer for both passes: while fading, the black digits don't let the red outline's inner half through
+            canvas.saveLayerAlpha(cx - half * 1.2f - ts, bottom - ts * 1.5f, cx + half * 1.2f + ts, bottom + ts * 0.6f, (int) (255 * alpha));
+            canvas.scale(scale, scale, cx, bottom);
+            canvas.drawText(ST_DAMAGE, cx, bottom, stNumStroke);
+            canvas.drawText(ST_DAMAGE, cx, bottom, stNumFill);
+            canvas.restore();
+        }
+
+        /** The name as cells: in place, crumbling top rows first (drifting up and apart), or flying back home. */
+        private void drawStrikeDust(Canvas canvas, BlasterInk k, long t, long tBack, float width, int fx, int salt, float pa) {
             final int cell = k.cell, n = k.cells.length / 2;
-            final float dir = rtl ? -1f : 1f;
             final float ox = k.left - 1;
-            final int dust = blendColors(k.color | 0xFF000000, fx, 0.35f);
-            final float drift = AndroidUtilities.dp(26), lift = AndroidUtilities.dp(14);
-            blPaint.setAlpha(255);
+            final int dust = blendColors(k.color | 0xFF000000, 0xFFFFFFFF, 0.25f);
+            final float drift = AndroidUtilities.dp(16), lift = AndroidUtilities.dp(18);
             for (int i = 0; i < n; i++) {
                 final int cx = k.cells[i * 2], cy = k.cells[i * 2 + 1];
                 final float hx = ox + cx * cell, hy = cy * cell;
-                final float xf = Math.max(0f, Math.min(1f, rtl ? (k.left + width - hx) / width : (hx - k.left) / width));
                 final float rowF = cy / (float) k.rows;
+                final float xf = Math.max(0f, Math.min(1f, (hx - k.left) / width));
                 final float j1 = jitter(i, salt * 7 + 1), j2 = jitter(i, salt * 7 + 2), j3 = jitter(i, salt * 7 + 3);
-                final long hit = tCharge + (long) (BL_SWEEP * xf) + (long) (BL_DUST_ROW * rowF) + (long) (30 + 30 * j3);
-                // where its flight ends: away with the beam, up, a little apart
-                final float ex = hx + dir * drift * (0.35f + 0.65f * Math.abs(j1)), ey = hy - lift * (0.25f + 0.75f * Math.abs(j2)) + AndroidUtilities.dp(3) * j3;
+                final long hit = ST_DUST_AT + (long) (ST_DUST_ROW * rowF) + (long) (60 * xf) + (long) (30 + 30 * j3);
+                final float ex = hx + drift * j1, ey = hy - lift * (0.4f + 0.6f * Math.abs(j2));
                 if (t < hit) {
                     drawCell(canvas, k, cx, cy, hx, hy, (int) (255 * pa), 1f);
                 } else if (t < tBack) {
-                    final float q = Math.min(1f, (t - hit) / (float) BL_DUST_FLY);
+                    final float q = Math.min(1f, (t - hit) / (float) ST_DUST_FLY);
                     if (q >= 1f) {
                         continue;
                     }
                     final float e = ease3(q);
-                    final float sx = hx + (ex - hx) * e, sy = hy + (ey - hy) * e + AndroidUtilities.dp(1.5f) * (float) Math.sin(q * 6 + i);
-                    final float s = cell * (1f - 0.45f * q);
+                    final float sx = hx + (ex - hx) * e + AndroidUtilities.dp(1.5f) * (float) Math.sin(q * 6 + i);
+                    final float sy = hy + (ey - hy) * e;
+                    final float sz = cell * (1f - 0.45f * q);
                     blPaint.setColor(dust);
                     blPaint.setAlpha((int) (255 * pa * (1f - q) * (1f - q * 0.3f)));
-                    canvas.drawRect(sx, sy, sx + s, sy + s, blPaint);
+                    canvas.drawRect(sx, sy, sx + sz, sy + sz, blPaint);
                 } else {
-                    final long start = tBack + (long) (BL_BACK_SPREAD * (0.5f + 0.5f * jitter(i, salt * 7 + 4)));
+                    final long start = tBack + (long) (ST_BACK_SPREAD * (0.5f + 0.5f * jitter(i, salt * 7 + 4)));
                     if (t < start) {
                         continue;
                     }
-                    final float q = Math.min(1f, (t - start) / (float) BL_BACK_FLY);
+                    final float q = Math.min(1f, (t - start) / (float) ST_BACK_FLY);
                     final float e = ease3(q);
                     drawCell(canvas, k, cx, cy, ex + (hx - ex) * e, ey + (hy - ey) * e, (int) (255 * pa * Math.min(1f, q * 1.6f)), 0.6f + 0.4f * e);
                 }

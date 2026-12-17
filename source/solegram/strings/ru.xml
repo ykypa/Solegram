@@ -2562,5 +2562,5 @@
     <string name="SG_HapticScroll">Листание настроек и чатов</string>
     <string name="SG_HapticEdge">Конец списка</string>
     <string name="SG_HapticBack">Свайп назад</string>
-    <string name="SG_NameEffectBlaster">Бластер</string>
+    <string name="SG_NameEffectStrike">Критический удар</string>
 </resources>

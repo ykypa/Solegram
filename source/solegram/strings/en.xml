@@ -2562,5 +2562,5 @@
     <string name="SG_HapticScroll">Scrolling settings and chats</string>
     <string name="SG_HapticEdge">Reaching the end of a list</string>
     <string name="SG_HapticBack">Swiping back</string>
-    <string name="SG_NameEffectBlaster">Blaster</string>
+    <string name="SG_NameEffectStrike">Critical hit</string>
 </resources>
