@@ -334,7 +334,7 @@ public final class SolegramCloud {
                             final String card = p == null ? "" : p.optString("card", "");
                             e.card = card.length() <= 4096 ? card : "";
                             final String style = p == null ? "" : p.optString("style", "");
-                            e.style = style.length() <= 2048 ? style : "";
+                            e.style = style.length() <= 4096 ? style : "";
                             if (was != e.has || !wasLook.equals(e.look) || !wasName.equals(e.name) || !wasStyle.equals(e.style)) {
                                 changed.add(id);
                             }

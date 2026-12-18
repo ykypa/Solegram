@@ -278,41 +278,155 @@ public final class SolegramSignature {
 
     // region Whose
 
-    private static volatile String ownText;
-    private static volatile Sig ownSig;
-    private static final LruCache<String, Sig> parsed = new LruCache<>(48);
+    /** How many signatures a profile can hold (own drawings and ones received in chats). */
+    public static final int MAX_OWN = 6;
+    /** The own signatures: a JSON array of {"s": encoded signature, "f": author pref ("" own drawing)}. */
+    public static final String KEY_LIST = "ownSignatures";
 
-    public static String ownText() {
-        String t = ownText;
-        if (t == null) {
-            t = SolegramConfig.prefs().getString(KEY_OWN, "");
-            ownText = t;
+    /** One of the own signatures: its text, its parsed form and who drew it (null: the person themselves). */
+    public static final class Own {
+        public final String text;
+        public final Sig sig;
+        @Nullable
+        public final Author author;
+
+        Own(String text, Sig sig, @Nullable Author author) {
+            this.text = text;
+            this.sig = sig;
+            this.author = author;
         }
-        return t;
     }
 
-    /** The settings were reloaded (an import, a reset): the own signature is read again. */
-    static void forgetOwn() {
-        ownText = null;
-        ownSig = null;
-        ownFrom = null;
+    /** A signature shown on someone's header, with who drew it (null: the profile's owner). */
+    public static final class Shown {
+        public final Sig sig;
+        @Nullable
+        public final Author author;
+
+        Shown(Sig sig, @Nullable Author author) {
+            this.sig = sig;
+            this.author = author;
+        }
     }
 
-    /** The own signature, drawn by the person themselves (forgets who a received one came from). */
-    public static void setOwn(@Nullable String text) {
-        setOwn(text, null);
+    private static volatile ArrayList<Own> ownList;
+    private static final LruCache<String, ArrayList<Shown>> parsedLists = new LruCache<>(48);
+
+    /** The own signatures, first = the one older versions show (read once; a single old signature is taken over). */
+    public static synchronized ArrayList<Own> ownAll() {
+        ArrayList<Own> l = ownList;
+        if (l != null) {
+            return l;
+        }
+        l = new ArrayList<>();
+        final android.content.SharedPreferences p = SolegramConfig.prefs();
+        final String json = p.getString(KEY_LIST, null);
+        if (json != null) {
+            try {
+                final org.json.JSONArray a = new org.json.JSONArray(json);
+                for (int i = 0; i < a.length() && l.size() < MAX_OWN; i++) {
+                    final org.json.JSONObject o = a.optJSONObject(i);
+                    if (o == null) {
+                        continue;
+                    }
+                    final String t = o.optString("s", "");
+                    final Sig sig = t.isEmpty() || t.length() > MAX_CHARS ? null : decode(t);
+                    if (sig != null) {
+                        l.add(new Own(t, sig, Author.decodePref(o.optString("f", ""))));
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+        } else {
+            // 3.6.1 – 3.6.2-beta2 kept one signature
+            final String t = p.getString(KEY_OWN, "");
+            final Sig sig = t.isEmpty() ? null : decode(t);
+            if (sig != null) {
+                l.add(new Own(t, sig, Author.decodePref(p.getString(KEY_FROM, ""))));
+            }
+        }
+        ownList = l;
+        return l;
     }
 
-    /** The own signature; {@code from} = who drew it (null: the person themselves). */
-    public static void setOwn(@Nullable String text, @Nullable Author from) {
-        ownText = text == null ? "" : text;
-        ownSig = null;
-        ownFrom = from == null || ownText.isEmpty() ? "" : from.encodePref();
-        SolegramConfig.prefs().edit().putString(KEY_OWN, ownText).putString(KEY_FROM, ownFrom).apply();
+    /** Saves the own signatures (≤ MAX_OWN) and shares them. */
+    public static void setOwnAll(java.util.List<Own> list) {
+        setOwnAllLocked(list);
         SolegramNameEmojiShare.scheduleSync(); // → the shared style on Solegram's server
     }
 
-    // region Author (a signature someone sent and the person put into their profile)
+    // (one lock with ownAll: a sync thread reading the list for the first time can't put back a stale one)
+    private static synchronized void setOwnAllLocked(java.util.List<Own> list) {
+        final ArrayList<Own> l = new ArrayList<>();
+        for (Own o : list) {
+            if (o != null && o.sig != null && !TextUtils.isEmpty(o.text) && l.size() < MAX_OWN) {
+                l.add(o);
+            }
+        }
+        final org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (Own o : l) {
+                final org.json.JSONObject j = new org.json.JSONObject();
+                j.put("s", o.text);
+                j.put("f", o.author == null ? "" : o.author.encodePref());
+                a.put(j);
+            }
+        } catch (Throwable ignore) {
+        }
+        ownList = l;
+        // the first one is also kept where older versions (and a settings export) look for it
+        SolegramConfig.prefs().edit()
+            .putString(KEY_LIST, a.toString())
+            .putString(KEY_OWN, l.isEmpty() ? "" : l.get(0).text)
+            .putString(KEY_FROM, l.isEmpty() || l.get(0).author == null ? "" : l.get(0).author.encodePref())
+            .apply();
+    }
+
+    /** Adds a signature (drawn here, or received; {@code from} null = the person's own drawing). False: the list is full. */
+    public static boolean addOwn(String text, @Nullable Author from) {
+        final Sig sig = text == null ? null : decode(text);
+        final ArrayList<Own> l = new ArrayList<>(ownAll());
+        if (sig == null || l.size() >= MAX_OWN) {
+            return false;
+        }
+        l.add(new Own(text, sig, from));
+        setOwnAll(l);
+        return true;
+    }
+
+    /** Puts a new text (moved / resized) in place of the signature at {@code index}, keeping who drew it. */
+    public static void replaceOwn(int index, String text) {
+        final Sig sig = text == null ? null : decode(text);
+        final ArrayList<Own> l = new ArrayList<>(ownAll());
+        if (sig == null || index < 0 || index >= l.size()) {
+            return;
+        }
+        l.set(index, new Own(text, sig, l.get(index).author));
+        setOwnAll(l);
+    }
+
+    public static void removeOwn(int index) {
+        final ArrayList<Own> l = new ArrayList<>(ownAll());
+        if (index >= 0 && index < l.size()) {
+            l.remove(index);
+            setOwnAll(l);
+        }
+    }
+
+    public static boolean canAddOwn() {
+        return ownAll().size() < MAX_OWN;
+    }
+
+    /** The settings were reloaded (an import, a reset): the own signatures are read again. */
+    static synchronized void forgetOwn() {
+        ownList = null;
+    }
+
+    /** The first own signature's text ("" none) — what older versions share and show. */
+    public static String ownText() {
+        final ArrayList<Own> l = ownAll();
+        return l.isEmpty() ? "" : l.get(0).text;
+    }
 
     /** Who drew a signature: a user (id + the name they had then) or nobody known (anonymous). */
     public static final class Author {
@@ -402,23 +516,125 @@ public final class SolegramSignature {
         }
     }
 
-    private static volatile String ownFrom;
+    // region Shared style
+    // The first signature goes as "|sg=…" (what older versions read), the others as "|sg1=…" … "|sg5=…"; the author of
+    // each (when someone else drew it) as "|sga[N]=<id|a>" and "|sgn[N]=<name64>". The whole style stays within
+    // `budget` characters (older readers drop a longer style): signatures past the first are simplified to fit, and one
+    // that still doesn't fit is left out (it shows only to the person).
 
-    /** Who drew the own signature (null: the person themselves). */
-    @Nullable
-    public static Author ownAuthor() {
-        String f = ownFrom;
-        if (f == null) {
-            f = SolegramConfig.prefs().getString(KEY_FROM, "");
-            ownFrom = f;
-        }
-        return ownText().isEmpty() ? null : Author.decodePref(f);
+    private static String key(String base, int i) {
+        return i == 0 ? base : base + i;
     }
 
-    /** The own author's part of the shared style ("" when the person drew it themselves). */
-    static String ownAuthorStyle() {
-        final Author a = ownAuthor();
-        return a == null ? "" : a.styleSuffix();
+    /** The own signatures' part of the shared style, within {@code budget} characters. */
+    static String ownStyleSuffix(int budget) {
+        final ArrayList<Own> l = ownAll();
+        final StringBuilder sb = new StringBuilder();
+        int slot = 0;
+        for (int i = 0; i < l.size(); i++) {
+            final Own o = l.get(i);
+            final String authorPart = o.author == null ? "" : authorSuffix(o.author, slot);
+            String text = o.text;
+            int need = 2 + key(STYLE_KEY, slot).length() + text.length() + authorPart.length();
+            if (sb.length() + need > budget && i > 0) {
+                text = shrinkToFit(o.sig, budget - sb.length() - 2 - key(STYLE_KEY, slot).length() - authorPart.length());
+                need = text == null ? Integer.MAX_VALUE : 2 + key(STYLE_KEY, slot).length() + text.length() + authorPart.length();
+            }
+            if (text == null || sb.length() + need > budget) {
+                continue;
+            }
+            sb.append('|').append(key(STYLE_KEY, slot)).append('=').append(text).append(authorPart);
+            slot++;
+        }
+        return sb.toString();
+    }
+
+    /** How many own signatures the shared style carries with the given room (the rest show only here). */
+    public static int sharedCount(int budget) {
+        final String suffix = ownStyleSuffix(budget);
+        int n = 0;
+        for (int i = 0; i < MAX_OWN; i++) {
+            if (suffix.contains("|" + key(STYLE_KEY, i) + "=")) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static String authorSuffix(Author a, int slot) {
+        return a.anonymous() ? "|" + key(STYLE_FROM, slot) + "=a"
+            : "|" + key(STYLE_FROM, slot) + "=" + a.id + (a.name.isEmpty() ? "" : "|" + key(STYLE_FROM_NAME, slot) + "=" + Author.name64(a.name));
+    }
+
+    /** A coarser copy of the signature (fewer points) whose text fits in {@code room} characters, or null. */
+    @Nullable
+    private static String shrinkToFit(Sig sig, int room) {
+        if (room < 24) {
+            return null;
+        }
+        for (int eps = 2; eps <= 12; eps += 2) {
+            final Sig c = sig.copy();
+            c.strokes.clear();
+            for (Stroke st : sig.strokes) {
+                c.strokes.add(simplified(st, eps));
+            }
+            final String t = encode(c);
+            if (t != null && t.length() <= room) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /** Ramer–Douglas–Peucker on the grid points (eps in grid units); the ends are kept. */
+    private static Stroke simplified(Stroke st, int eps) {
+        final int n = st.xs.length;
+        if (n <= 2) {
+            return st;
+        }
+        final boolean[] keep = new boolean[n];
+        keep[0] = keep[n - 1] = true;
+        rdp(st, 0, n - 1, eps, keep);
+        int m = 0;
+        for (boolean k : keep) {
+            if (k) m++;
+        }
+        final Stroke out = new Stroke();
+        out.color = st.color;
+        out.width = st.width;
+        out.xs = new int[m];
+        out.ys = new int[m];
+        for (int i = 0, j = 0; i < n; i++) {
+            if (keep[i]) {
+                out.xs[j] = st.xs[i];
+                out.ys[j] = st.ys[i];
+                j++;
+            }
+        }
+        return out;
+    }
+
+    private static void rdp(Stroke st, int a, int b, int eps, boolean[] keep) {
+        if (b <= a + 1) {
+            return;
+        }
+        final float ax = st.xs[a], ay = st.ys[a], bx = st.xs[b], by = st.ys[b];
+        final float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
+        int best = -1;
+        float bestD = -1;
+        for (int i = a + 1; i < b; i++) {
+            final float px = st.xs[i], py = st.ys[i];
+            final float d = len < 0.001f ? (float) Math.hypot(px - ax, py - ay) : Math.abs(dy * px - dx * py + bx * ay - by * ax) / len;
+            if (d > bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        if (bestD > eps) {
+            keep[best] = true;
+            rdp(st, a, best, eps, keep);
+            rdp(st, best, b, eps, keep);
+        }
     }
 
     @Nullable
@@ -435,23 +651,10 @@ public final class SolegramSignature {
         return style.substring(from, end < 0 ? style.length() : end);
     }
 
-    /** Who drew someone's signature (null: they drew it themselves / unknown / not shown). */
     @Nullable
-    public static Author authorOf(int account, long userId) {
-        if (userId == 0) {
-            return null;
-        }
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (UserConfig.getInstance(a).isClientActivated() && UserConfig.getInstance(a).getClientUserId() == userId) {
-                return a == account ? ownAuthor() : null;
-            }
-        }
-        if (!SolegramConfig.profileCards) {
-            return null;
-        }
-        final String style = SolegramCloud.styleOf(userId);
-        final String from = styleValue(style, STYLE_FROM);
-        if (TextUtils.isEmpty(from) || TextUtils.isEmpty(fromStyle(style))) {
+    private static Author styleAuthor(String style, int slot, long owner) {
+        final String from = styleValue(style, key(STYLE_FROM, slot));
+        if (TextUtils.isEmpty(from)) {
             return null;
         }
         if ("a".equals(from)) {
@@ -459,57 +662,78 @@ public final class SolegramSignature {
         }
         try {
             final long id = Long.parseLong(from);
-            if (id <= 0 || id == userId) {
+            if (id <= 0 || id == owner) {
                 return null;
             }
-            return new Author(id, Author.unname64(styleValue(style, STYLE_FROM_NAME)));
+            return new Author(id, Author.unname64(styleValue(style, key(STYLE_FROM_NAME, slot))));
         } catch (Throwable e) {
             return null;
         }
     }
     // endregion
 
-    @Nullable
-    public static Sig own() {
-        Sig s = ownSig;
-        if (s == null) {
-            final String t = ownText();
-            if (t.isEmpty()) {
-                return null;
-            }
-            s = decode(t);
-            ownSig = s;
-        }
-        return s;
-    }
+    private static final ArrayList<Shown> NONE = new ArrayList<>();
+    private static volatile Object[] ownShown;
 
-    /** Someone's signature: the own one from the settings, others' from their shared style (null: none / not shown). */
-    @Nullable
-    public static Sig of(int account, long userId) {
+    /** Someone's signatures: the own ones from the settings, others' from their shared style (empty: none / not shown). */
+    public static ArrayList<Shown> allOf(int account, long userId) {
         if (userId == 0) {
-            return null;
+            return NONE;
         }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated() && UserConfig.getInstance(a).getClientUserId() == userId) {
-                return a == account ? own() : null;
+                if (a != account) {
+                    return NONE;
+                }
+                // made once per own list (this runs on every header frame and touch)
+                final ArrayList<Own> own = ownAll();
+                final Object[] cached = ownShown;
+                if (cached != null && cached[0] == own) {
+                    //noinspection unchecked
+                    return (ArrayList<Shown>) cached[1];
+                }
+                final ArrayList<Shown> out = new ArrayList<>(own.size());
+                for (Own o : own) {
+                    out.add(new Shown(o.sig, o.author));
+                }
+                ownShown = new Object[]{own, out};
+                return out;
             }
         }
         if (!SolegramConfig.profileCards) {
-            return null;
+            return NONE;
         }
-        final String text = fromStyle(SolegramCloud.styleOf(userId));
-        if (TextUtils.isEmpty(text)) {
-            return null;
+        final String style = SolegramCloud.styleOf(userId);
+        if (TextUtils.isEmpty(style) || !style.contains("|" + STYLE_KEY)) {
+            return NONE;
         }
-        Sig s = parsed.get(text);
-        if (s == null) {
-            s = decode(text);
-            if (s == null) {
-                return null;
+        final String cacheKey = userId + "\u0000" + style;
+        ArrayList<Shown> l = parsedLists.get(cacheKey);
+        if (l == null) {
+            l = new ArrayList<>();
+            for (int i = 0; i < MAX_OWN; i++) {
+                final String text = styleValue(style, key(STYLE_KEY, i));
+                if (TextUtils.isEmpty(text) || text.length() > MAX_CHARS) {
+                    continue;
+                }
+                final Sig sig = decode(text);
+                if (sig != null) {
+                    l.add(new Shown(sig, styleAuthor(style, i, userId)));
+                }
             }
-            parsed.put(text, s);
+            parsedLists.put(cacheKey, l);
         }
-        return s;
+        return l;
+    }
+
+    /** Whether any of someone's signatures was drawn by somebody else (a tap on it tells who). */
+    public static boolean hasAuthored(int account, long userId) {
+        for (Shown s : allOf(account, userId)) {
+            if (s.author != null) {
+                return true;
+            }
+        }
+        return false;
     }
     // endregion
 

@@ -2573,9 +2573,18 @@
     <string name="SG_SignatureFromAnon">Анонимная подпись</string>
     <string name="SG_SignatureSomeone">пользователя Solegram</string>
     <string name="SG_SignatureSetMine">Поставить себе в профиль</string>
-    <string name="SG_SignatureReceivedInfo">Перетащите подпись и растяните двумя пальцами, чтобы выбрать размер. Она заменит вашу текущую подпись; при нажатии на неё в вашем профиле видно, кто её нарисовал.</string>
+    <string name="SG_SignatureReceivedInfo">Перетащите подпись и растяните двумя пальцами, чтобы выбрать размер. Она добавится к подписям в вашем профиле; при нажатии на неё видно, кто её нарисовал.</string>
     <string name="SG_SignatureSetDone">Подпись теперь в вашем профиле</string>
     <string name="SG_SignatureBroken">Не удалось открыть подпись</string>
     <string name="SG_SignatureFileName">Подпись</string>
     <string name="SG_IconSketch">Скетч</string>
+    <string name="SG_SignaturesTitle">Подписи</string>
+    <string name="SG_SignaturesHint">Ваши и те, что вам прислали. Нажмите на подпись, чтобы передвинуть её или изменить размер.</string>
+    <string name="SG_SignaturesEmpty">Подписей пока нет</string>
+    <string name="SG_SignaturesFull">Можно до %1$d подписей</string>
+    <string name="SG_SignaturesNotShared">Другие видят %1$d из %2$d подписей: остальные не помещаются в профиль. Их видите только вы.</string>
+    <string name="SG_SignatureMine">Ваша подпись</string>
+    <string name="SG_SignatureMove">Переместить и изменить размер</string>
+    <string name="SG_SignatureEditTitle">Место и размер</string>
+    <string name="SG_SignatureEditInfo">Перетащите подпись и растяните её двумя пальцами, чтобы изменить размер. Остальные подписи останутся на месте.</string>
 </resources>

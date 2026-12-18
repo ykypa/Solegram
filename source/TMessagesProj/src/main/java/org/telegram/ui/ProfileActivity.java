@@ -1939,8 +1939,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private int sgSignKey;
         /** Where the header ends now (for a tap on its free space). */
         int sgHeaderBottom;
-        /** Where the signature is drawn now (topView coordinates; empty: none / too faint to tap). */
-        final RectF sgSignRect = new RectF();
+        /** The signatures drawn now and where (topView coordinates; an empty rect: too faint / under the edge to tap). */
+        final ArrayList<com.solegram.messenger.SolegramSignature.Shown> sgSignShown = new ArrayList<>();
+        final ArrayList<RectF> sgSignRects = new ArrayList<>();
 
         /** The glass buttons read the header through their capture, which redraws only when they do: tell them. */
         private void sgSignChanged(int key) {
@@ -1955,13 +1956,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private void sgDrawSignature(Canvas canvas, int y1) {
-            sgSignRect.setEmpty();
+            sgSignShown.clear();
             if (userId == 0 || avatarContainer == null || avatarContainer2 == null) {
                 sgSignChanged(0);
                 return;
             }
-            final com.solegram.messenger.SolegramSignature.Sig sig = com.solegram.messenger.SolegramSignature.of(currentAccount, userId);
-            if (sig == null) {
+            final ArrayList<com.solegram.messenger.SolegramSignature.Shown> list = com.solegram.messenger.SolegramSignature.allOf(currentAccount, userId);
+            if (list.isEmpty()) {
                 sgSignChanged(0);
                 return;
             }
@@ -1979,21 +1980,43 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             final float ax = avatarContainer2.getX() + avatarContainer.getX() + avatarContainer.getMeasuredWidth() * avatarContainer.getScaleX() / 2f;
             final float ay = avatarContainer2.getY() + avatarContainer.getY() + avatarContainer.getMeasuredHeight() * avatarContainer.getScaleY() / 2f;
+            final int w = getMeasuredWidth();
             canvas.save();
-            canvas.clipRect(0, 0, getMeasuredWidth(), y1);
-            com.solegram.messenger.SolegramSignature.draw(canvas, sig, getMeasuredWidth(), ax, ay, alpha, sgSignPaint);
-            canvas.restore();
-            if (alpha > 0.5f) {
-                final float bw = sig.size * getMeasuredWidth(), bh = bw * sig.aspect;
-                final float l = ax + sig.dx * getMeasuredWidth() - bw / 2f, t = ay + sig.dy * getMeasuredWidth() - bh / 2f;
-                if (t >= y1) {
-                    return; // all of it under the header's edge
+            canvas.clipRect(0, 0, w, y1);
+            int key = (int) (alpha * 16) * 7;
+            for (int i = 0; i < list.size(); i++) {
+                final com.solegram.messenger.SolegramSignature.Sig sig = list.get(i).sig;
+                com.solegram.messenger.SolegramSignature.draw(canvas, sig, w, ax, ay, alpha, sgSignPaint);
+                sgSignShown.add(list.get(i));
+                while (sgSignRects.size() <= i) {
+                    sgSignRects.add(new RectF());
                 }
-                sgSignRect.set(l, t, l + bw, Math.min(y1, t + bh));
-                sgSignRect.inset(-dp(8), -dp(8));
+                final RectF r = sgSignRects.get(i);
+                r.setEmpty();
+                if (alpha > 0.5f) {
+                    final float bw = sig.size * w, bh = bw * sig.aspect;
+                    final float l = ax + sig.dx * w - bw / 2f, t = ay + sig.dy * w - bh / 2f;
+                    if (t < y1) {
+                        r.set(l, t, l + bw, Math.min(y1, t + bh));
+                        r.inset(-dp(8), -dp(8));
+                    }
+                }
+                // (only what the glass would show differently: the drawings, their places, a visible alpha step)
+                key = key * 31 + System.identityHashCode(sig) + Math.round((sig.size + sig.dx * 3 + sig.dy * 5) * 1000);
             }
-            // (only what the glass would show differently: the drawing, its place, a visible alpha step)
-            sgSignChanged(System.identityHashCode(sig) * 31 + (int) (alpha * 16) * 7 + Math.round((sig.size + sig.dx * 3 + sig.dy * 5) * 1000));
+            canvas.restore();
+            sgSignChanged(key);
+        }
+
+        /** The drawn signature under (x, y) in topView coordinates, the topmost (last drawn) first; -1: none. */
+        int sgSignatureAt(float x, float y, boolean authoredOnly) {
+            for (int i = Math.min(sgSignShown.size(), sgSignRects.size()) - 1; i >= 0; i--) {
+                final RectF r = sgSignRects.get(i);
+                if (!r.isEmpty() && r.contains(x, y) && (!authoredOnly || sgSignShown.get(i).author != null)) {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         private void sgDrawHeaderFlow(Canvas canvas, int y1) {
@@ -8008,7 +8031,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean sgHeaderFree(ViewGroup root, float x, float y) {
         // another person's profile: only a tap on a signature someone else drew (it tells who)
         final boolean own = userId != 0 && userId == getUserConfig().getClientUserId();
-        if (!own && (userId == 0 || com.solegram.messenger.SolegramSignature.authorOf(currentAccount, userId) == null)) {
+        if (!own && (userId == 0 || !com.solegram.messenger.SolegramSignature.hasAuthored(currentAccount, userId))) {
             return false;
         }
         if (userId == 0 || topView == null || isPulledDown
@@ -8040,15 +8063,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             && sgDrawnRect(giftsView, root, sgHitRect) && giftsView.sgTakesTouch(x - sgHitRect.left, y - sgHitRect.top)) {
             return false;
         }
-        return own || sgOnSignature(root, x, y);
+        if (own) {
+            return true;
+        }
+        return sgSignatureAt(root, x, y, true) >= 0;
     }
 
-    /** Whether (x, y) in root coordinates is on the drawn signature. */
-    private boolean sgOnSignature(ViewGroup root, float x, float y) {
-        if (topView == null || topView.sgSignRect.isEmpty() || !sgDrawnRect(topView, root, sgHitRect)) {
-            return false;
+    /** The drawn signature under (x, y) in root coordinates (index in the drawn list), or -1. */
+    private int sgSignatureAt(ViewGroup root, float x, float y, boolean authoredOnly) {
+        if (topView == null || !sgDrawnRect(topView, root, sgHitRect)) {
+            return -1;
         }
-        return topView.sgSignRect.contains(x - sgHitRect.left, y - sgHitRect.top);
+        return topView.sgSignatureAt(x - sgHitRect.left, y - sgHitRect.top, authoredOnly);
     }
 
     /** The rect a view is DRAWN in, in root coordinates (each view's own scale/translation and parents' scroll). */
@@ -8083,10 +8109,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         sgTapAnchor.setTranslationX(x);
         sgTapAnchor.setTranslationY(y);
         final boolean own = userId == getUserConfig().getClientUserId();
-        final boolean hasSign = own && !com.solegram.messenger.SolegramSignature.ownText().isEmpty();
-        // a signature someone else drew: who (a tap on it, or the own header's menu)
-        final com.solegram.messenger.SolegramSignature.Author author = sgOnSignature(root, x, y) || own
-            ? com.solegram.messenger.SolegramSignature.authorOf(currentAccount, userId) : null;
+        // the signature under the finger (own profile: in the same order as the own list)
+        // (another person's profile: only signatures someone else drew tell anything)
+        final int at = sgSignatureAt(root, x, y, !own);
+        final com.solegram.messenger.SolegramSignature.Author author = at >= 0 ? topView.sgSignShown.get(at).author : null;
         if (!own && author == null) {
             return;
         }
@@ -8112,19 +8138,26 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
         }
+        final Runnable redraw = () -> {
+            if (topView != null) {
+                topView.invalidate();
+            }
+        };
+        final int count = com.solegram.messenger.SolegramSignature.ownAll().size();
+        if (at >= 0 && at < count) {
+            options
+                .add(R.drawable.msg_edit, getString(R.string.SG_SignatureMove), () ->
+                    com.solegram.messenger.ui.SolegramSignatureSheet.showEdit(getParentActivity(), currentAccount, resourcesProvider, at, redraw))
+                .add(R.drawable.msg_delete, getString(R.string.SG_SignatureDelete), true, () -> {
+                    com.solegram.messenger.SolegramSignature.removeOwn(at);
+                    redraw.run();
+                });
+        }
         options
-            .add(R.drawable.msg_edit, getString(hasSign ? R.string.SG_SignatureEdit : R.string.SG_SignatureAdd), () ->
-                com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, resourcesProvider, () -> {
-                    if (topView != null) {
-                        topView.invalidate();
-                    }
-                }))
-            .addIf(hasSign, R.drawable.msg_delete, getString(R.string.SG_SignatureDelete), true, () -> {
-                com.solegram.messenger.SolegramSignature.setOwn(null);
-                if (topView != null) {
-                    topView.invalidate();
-                }
-            })
+            .addIf(com.solegram.messenger.SolegramSignature.canAddOwn(), R.drawable.msg_addbot, getString(R.string.SG_SignatureAdd), () ->
+                com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, resourcesProvider, redraw))
+            .addIf(count > 0, R.drawable.msg_list, getString(R.string.SG_SignaturesTitle), () ->
+                com.solegram.messenger.ui.SolegramSignatureListSheet.show(getParentActivity(), currentAccount, resourcesProvider, redraw))
             .add(R.drawable.msg_customize, getString(R.string.SG_ProfileLookMenu), () ->
                 presentFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(ProfileActivity.this)))
             .setDrawScrim(false)

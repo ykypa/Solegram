@@ -616,9 +616,9 @@ public class SolegramConfig {
         newPlayer = p.getBoolean("newPlayer", true);
         musicTab = p.getBoolean("musicTab", false);
         tabsLayout = p.getString("tabsLayout", "");
-        // dialogs and the sheets that slide up are Telegram's plain panels again: their glass was a frosted blur,
-        // not the liquid glass (the switches are gone)
-        glassDialogs = false;
+        // the sheets that slide up are Telegram's plain panels (their glass was a frosted blur, not the liquid glass);
+        // dialogs (3.6.2-beta3) are the menus' live glass again, with the menus' switch
+        glassDialogs = glassMenus;
         glassSheets = false;
         liquidControls = p.getBoolean("liquidControls", true);
         glassPreviewLook = p.getBoolean("glassPreviewLook", true);

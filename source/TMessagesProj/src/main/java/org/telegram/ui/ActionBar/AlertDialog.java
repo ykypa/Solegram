@@ -849,6 +849,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 final int color = getThemedColor(backgroundColorKey);
                 if (color != backgroundColor) {
                     backgroundColor = color;
+                    solegramGlassColorsChanged();
                     if (shadowDrawable != null) {
                         shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
                     }
@@ -898,7 +899,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (solegramGlass) {
             // Solegram "glass dialogs": the dialog's colour with the density of menus (blurOpacity)
             solegramLive = com.solegram.messenger.ui.SolegramLiveGlass.create(containerView, com.solegram.messenger.ui.SolegramLiveGlass.panel(resourcesProvider,
-                (r, dark) -> ColorUtils.setAlphaComponent(backgroundColor, Math.round(255 * blurOpacity)), true), com.solegram.messenger.ui.SolegramLiveGlass.FROSTED);
+                (r, dark) -> ColorUtils.setAlphaComponent(backgroundColor, Math.round(255 * blurOpacity)), true), com.solegram.messenger.ui.SolegramLiveGlass.CLEAR);
+            // (the FROSTED recipe is gone — create() gives null for it, and every dialog was a plain panel: the glass of
+            // menus, CLEAR, is what dialogs show now, also over the media viewer)
         }
         if ((blurredBackground || progressViewStyle == ALERT_TYPE_SPINNER) && progressViewStyle != ALERT_TYPE_LOADING) {
             containerView.setBackground(null);
@@ -1682,6 +1685,18 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         if (blurDrawable != null) {
             blurDrawable.updateColors();
+        }
+        solegramGlassColorsChanged();
+    }
+
+    /** Solegram: the live glass panel takes a changed dialog colour at once. */
+    private void solegramGlassColorsChanged() {
+        if (solegramLive != null) {
+            solegramLive.drawable.updateColors();
+            solegramLive.drawable.invalidateDisplayList();
+            if (containerView != null) {
+                containerView.invalidate();
+            }
         }
     }
 

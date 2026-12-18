@@ -847,21 +847,22 @@ public final class SolegramProfileCard {
     public static String ownStyle() {
         final Card c = new Card();
         applyLocalStyle(c);
-        // the profile signature rides along (older readers skip the key); the whole style must stay ≤ 2048 characters
-        final String sign = SolegramSignature.ownText();
-        final boolean hasSign = !sign.isEmpty() && sign.length() <= SolegramSignature.MAX_CHARS;
+        // the profile signatures ride along (older readers skip the keys); the whole style stays ≤ 2048 characters
+        // (older readers drop a longer one): the signatures past the first are simplified or left out to fit
+        final boolean hasSign = !SolegramSignature.ownAll().isEmpty();
         if (c.profileColor < 0 && c.profileEmoji == 0 && c.customColor1 == 0 && c.customColor2 == 0
             && c.nameColor < 0 && c.nameEmoji == 0 && c.nameCustom1 == 0 && c.nameCustom2 == 0 && !hasSign) {
             return "";
         }
         final String style = c.encode();
-        if (hasSign && style.length() + sign.length() + SolegramSignature.STYLE_KEY.length() + 2 <= 2048) {
-            final String withSign = style + "|" + SolegramSignature.STYLE_KEY + "=" + sign;
-            // who drew it, when it came from someone else (older readers skip these keys)
-            final String from = SolegramSignature.ownAuthorStyle();
-            return withSign.length() + from.length() <= 2048 ? withSign + from : withSign;
-        }
-        return style;
+        return hasSign ? style + SolegramSignature.ownStyleSuffix(2048 - style.length()) : style;
+    }
+
+    /** How many of the own signatures others see (the shared style has room for them). */
+    public static int sharedSignatureCount() {
+        final Card c = new Card();
+        applyLocalStyle(c);
+        return SolegramSignature.sharedCount(2048 - c.encode().length());
     }
 
     /** The profile colour someone published on their card (-1: none, or the card is not read yet). */

@@ -2573,9 +2573,18 @@
     <string name="SG_SignatureFromAnon">Anonymous signature</string>
     <string name="SG_SignatureSomeone">a Solegram user</string>
     <string name="SG_SignatureSetMine">Put on my profile</string>
-    <string name="SG_SignatureReceivedInfo">Drag the signature and pinch it to change its size. It replaces your current signature; anyone who taps it on your profile sees who drew it.</string>
+    <string name="SG_SignatureReceivedInfo">Drag the signature and pinch it to change its size. It is added to your profile\'s signatures; anyone who taps it there sees who drew it.</string>
     <string name="SG_SignatureSetDone">The signature is on your profile</string>
     <string name="SG_SignatureBroken">This signature can\'t be opened</string>
     <string name="SG_SignatureFileName">Signature</string>
     <string name="SG_IconSketch">Sketch</string>
+    <string name="SG_SignaturesTitle">Signatures</string>
+    <string name="SG_SignaturesHint">Your own and the ones people sent you. Tap one to move it or change its size.</string>
+    <string name="SG_SignaturesEmpty">No signatures yet</string>
+    <string name="SG_SignaturesFull">Up to %1$d signatures</string>
+    <string name="SG_SignaturesNotShared">Others see %1$d of %2$d signatures: the rest don\'t fit into your shared profile. They show only to you.</string>
+    <string name="SG_SignatureMine">Your signature</string>
+    <string name="SG_SignatureMove">Move and resize</string>
+    <string name="SG_SignatureEditTitle">Place and size</string>
+    <string name="SG_SignatureEditInfo">Drag the signature and pinch it with two fingers to change its size. The others stay where they are.</string>
 </resources>

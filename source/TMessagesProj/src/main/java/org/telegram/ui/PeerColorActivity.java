@@ -579,8 +579,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                 textCell.setTextAndValue(getString(R.string.SG_NameEmoji),
                                     getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgSignatureRow) {
-                                textCell.setTextAndValue(getString(R.string.SG_SignatureTitle),
-                                    getString(com.solegram.messenger.SolegramSignature.ownText().isEmpty() ? R.string.SG_TitleEmojiNone : R.string.SG_TitleEmojiSet), false);
+                                final int sgSigns = com.solegram.messenger.SolegramSignature.ownAll().size();
+                                textCell.setTextAndValue(getString(R.string.SG_SignaturesTitle),
+                                    sgSigns == 0 ? getString(R.string.SG_TitleEmojiNone) : String.valueOf(sgSigns), false);
                             } else if (position == sgAvatarShapeRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_OwnAvatarShape),
                                     getString(com.solegram.messenger.SolegramConfig.ownAvatarShape >= 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
@@ -797,14 +798,20 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 } else if (position == sgAvatarShapeRow) {
                     sgShowAvatarShapeSheet(position);
                 } else if (position == sgSignatureRow) {
-                    com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, getResourceProvider(), () -> {
+                    final Runnable sgChanged = () -> {
                         if (listAdapter != null) {
                             listAdapter.notifyItemChanged(position);
                         }
                         if (profilePreview != null) {
                             profilePreview.invalidate();
                         }
-                    });
+                    };
+                    // no signatures yet: straight to drawing one; otherwise the list (move, resize, remove, add)
+                    if (com.solegram.messenger.SolegramSignature.ownAll().isEmpty()) {
+                        com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, getResourceProvider(), sgChanged);
+                    } else {
+                        com.solegram.messenger.ui.SolegramSignatureListSheet.show(getParentActivity(), currentAccount, getResourceProvider(), sgChanged);
+                    }
                 } else if (position == sgNameEffectRow) {
                     presentFragment(new com.solegram.messenger.ui.SolegramNameEffectActivity());
                 } else if (position == sgPostsRow && sgSection != null) {
@@ -4279,11 +4286,13 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
             // Solegram: the own profile signature, as others see it (under the avatar and the name)
             if (!isChannel) {
-                final com.solegram.messenger.SolegramSignature.Sig sgSig = com.solegram.messenger.SolegramSignature.own();
-                if (sgSig != null) {
+                final java.util.ArrayList<com.solegram.messenger.SolegramSignature.Own> sgSigs = com.solegram.messenger.SolegramSignature.ownAll();
+                if (!sgSigs.isEmpty()) {
                     canvas.save();
                     canvas.clipRect(0, 0, getWidth(), getHeight());
-                    com.solegram.messenger.SolegramSignature.draw(canvas, sgSig, getWidth(), rectF.centerX(), rectF.centerY(), 1f, sgSignPaint);
+                    for (com.solegram.messenger.SolegramSignature.Own o : sgSigs) {
+                        com.solegram.messenger.SolegramSignature.draw(canvas, o.sig, getWidth(), rectF.centerX(), rectF.centerY(), 1f, sgSignPaint);
+                    }
                     canvas.restore();
                 }
             }
