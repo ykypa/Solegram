@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Remix Icon (Apache 2.0) «bar-chart-line» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.102" android:scaleY="1.102">
+        <path android:pathData="M3 12h2v9H3zm16-4h2v13h-2zm-8-6h2v19h-2z" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

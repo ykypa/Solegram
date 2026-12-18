@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «refresh-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.02" android:scaleY="1.02">
+        <path android:pathData="M320 146s24.36-12-64-12a160 160 0 1 0 160 160" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="miter"/>
+        <path android:pathData="m256 58l80 80l-80 80" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+</vector>

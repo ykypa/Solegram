@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Fluent UI System Icons, Microsoft (MIT) «arrow-autofit-height-24-regular» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.193" android:scaleY="1.193">
+        <path android:pathData="M16.75 14a.75.75 0 0 1 .75.75v3.69l1.22-1.22a.75.75 0 0 1 1.06 1.06l-2.5 2.5a.75.75 0 0 1-1.06 0l-2.5-2.5a.75.75 0 0 1 1.06-1.06L16 18.44v-3.69a.75.75 0 0 1 .75-.75m-5.5-10a.75.75 0 0 1 0 1.5h-5a.75.75 0 0 0-.75.75v11.5c0 .414.336.75.75.75h5a.75.75 0 0 1 0 1.5h-5A2.25 2.25 0 0 1 4 17.75V6.25A2.25 2.25 0 0 1 6.25 4zm5.026-.832a.75.75 0 0 1 1.004.052l2.5 2.5a.75.75 0 0 1-1.06 1.06L17.5 5.56v3.69a.75.75 0 0 1-1.5 0V5.56l-1.22 1.22a.75.75 0 1 1-1.06-1.06l2.5-2.5z" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

@@ -711,6 +711,23 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
+
+        <!-- Solegram 3.6.2: the mark half-built in a vector editor (branding/themed/sketch.html) -->
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.SketchIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/icon_48_launcher"
+            android:roundIcon="@mipmap/icon_48_launcher_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
         <activity-alias
             android:enabled="false"
             android:name="org.telegram.messenger.AeroIcon"

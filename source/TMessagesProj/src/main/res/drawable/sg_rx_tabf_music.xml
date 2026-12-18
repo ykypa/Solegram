@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Remix Icon (Apache 2.0) «music-fill» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.163" android:scaleY="1.163">
+        <path android:pathData="M12 13.535V3h8v3h-6v11a4 4 0 1 1-2-3.465" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

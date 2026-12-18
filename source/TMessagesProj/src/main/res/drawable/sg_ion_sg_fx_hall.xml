@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «library-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.045" android:scaleY="1.045">
+        <path android:pathData="M48 96h32a16 16 0 0 1 16 16v336a16 16 0 0 1 -16 16h-32a16 16 0 0 1 -16 -16v-336a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="M112 224h128M112 400h128" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M128 160h96a16 16 0 0 1 16 16v272a16 16 0 0 1 -16 16h-96a16 16 0 0 1 -16 -16v-272a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="M272 48h64a16 16 0 0 1 16 16v384a16 16 0 0 1 -16 16h-64a16 16 0 0 1 -16 -16v-384a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="m422.46 96.11l-40.4 4.25c-11.12 1.17-19.18 11.57-17.93 23.1l34.92 321.59c1.26 11.53 11.37 20 22.49 18.84l40.4-4.25c11.12-1.17 19.18-11.57 17.93-23.1L445 115c-1.31-11.58-11.42-20.06-22.54-18.89Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+    </group>
+</vector>

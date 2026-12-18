@@ -212,6 +212,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static final int LAYOUT_TYPE_LINK = 15;
     public static final int LAYOUT_TYPE_RICH = 16;
     public static final int LAYOUT_TYPE_MONEY = 17;
+    /** Solegram: «Подпись» (not a layout: opens the drawing sheet). */
+    public static final int LAYOUT_TYPE_SG_SIGNATURE = 18;
 
     private static final int ANIMATOR_ID_CAPTION_ABOVE = 0;
     private static final int ANIMATOR_ID_CAPTION_VISIBLE = 1;
@@ -2831,6 +2833,14 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         layouts[10] = richLayout = new ChatAttachAlertRichLayout(this, getContext(), currentAccount, resourcesProvider);
                     }
                     showLayout(richLayout);
+                } else if (num == LAYOUT_TYPE_SG_SIGNATURE) {
+                    // Solegram: the drawing sheet; the alert closes and the drawn signature goes into this chat
+                    if (baseFragment instanceof ChatActivity) {
+                        final ChatActivity chat = (ChatActivity) baseFragment;
+                        dismiss(true);
+                        com.solegram.messenger.ui.SolegramSignatureSheet.showSend(chat.getParentActivity(), currentAccount, chat.getResourceProvider(),
+                            (text, anonymous) -> com.solegram.messenger.SolegramSignatureShare.send(chat, text, anonymous));
+                    }
                 } else if (view.getTag() instanceof Integer) {
                     delegate.didPressedButton((Integer) view.getTag(), true, true, 0, 0, 0, isCaptionAbove(), false, 0);
                 }
@@ -8404,6 +8414,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         private int emojiButton;
         private int linksButton;
         private int richButton;
+        private int sgSignButton; // Solegram: «Подпись»
         private int buttonsCount;
 
         public ButtonsAdapter(Context context) {
@@ -8439,6 +8450,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             if (position == linksButton) return getString(R.string.ChatLink);
             if (position == emojiButton) return getString(R.string.ChatEmoji);
             if (position == richButton) return getString(R.string.AttachArticle);
+            if (position == sgSignButton) return getString(R.string.SG_SignatureAttach);
             return "";
         }
 
@@ -8554,6 +8566,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         attachButton.setTextAndIcon(LAYOUT_TYPE_RICH, getString(R.string.AttachArticle), GlassTabView.TabAnimation.ARTICLE);
                         attachButton.setTag(LAYOUT_TYPE_RICH);
                         needPremium = !MessagesController.getInstance(currentAccount).storyEntitiesAllowed();
+                    } else if (position == sgSignButton) {
+                        attachButton.setTextAndIcon(LAYOUT_TYPE_SG_SIGNATURE, getString(R.string.SG_SignatureAttach), GlassTabView.TabAnimation.SG_SIGNATURE);
+                        attachButton.setTag(LAYOUT_TYPE_SG_SIGNATURE);
                     }
                     naturalWidths.put(position, (int) attachButton.glassTabView.measureAttachTabWidth());
                     attachButton.glassTabView.setAdditionalWidth(getAdditionalWidth(position));
@@ -8620,6 +8635,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             stickerButton = -1;
             linksButton = -1;
             richButton = -1;
+            sgSignButton = -1;
             emojiButton = -1;
             attachBotsStartRow = -1;
             attachBotsEndRow = -1;
@@ -8691,6 +8707,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     contactButton = buttonsCount++;
                 }
                 musicButton = buttonsCount++;
+                // Solegram: draw a signature the other person can put on their profile (sent as a small file)
+                if (documentsEnabled && ((ChatActivity) baseFragment).getChatMode() != ChatActivity.MODE_QUICK_REPLIES && !((ChatActivity) baseFragment).isInScheduleMode()) {
+                    sgSignButton = buttonsCount++;
+                }
                 if (todoEnabled) {
                     todoButton = buttonsCount++;
                 }

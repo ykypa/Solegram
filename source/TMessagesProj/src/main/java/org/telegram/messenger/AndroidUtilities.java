@@ -2021,6 +2021,16 @@ public class AndroidUtilities {
             } catch (Exception ignore) {
             }
         }
+        // Solegram: a signature sent from the attach menu is written to cache/sg_signs (same rule as themes)
+        if (pathString.toLowerCase().endsWith(com.solegram.messenger.SolegramSignatureShare.EXTENSION)) {
+            try {
+                final String signs = new File(ApplicationLoader.applicationContext.getCacheDir(), com.solegram.messenger.SolegramSignatureShare.DIR).getCanonicalPath() + "/";
+                if (pathString.startsWith(signs) && pathString.indexOf('/', signs.length()) < 0 && com.solegram.messenger.SolegramOwnFiles.isAllowed(pathString)) {
+                    return false;
+                }
+            } catch (Exception ignore) {
+            }
+        }
         return pathString != null && pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName());
     }
 
@@ -4361,6 +4371,13 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(message.messageOwner);
         }
         if (f != null && f.exists()) {
+            // Solegram: a shared signature opens the sheet that puts it on the own profile
+            if (parentFragment != null && (com.solegram.messenger.SolegramSignatureShare.isSignatureFile(f.getName())
+                || com.solegram.messenger.SolegramSignatureShare.isSignatureFile(message.getDocumentName()))) {
+                if (com.solegram.messenger.SolegramSignatureShare.open(parentFragment, message, f)) {
+                    return;
+                }
+            }
             // Solegram: a theme of Solegram's look opens its preview
             if (parentFragment != null && com.solegram.messenger.SolegramThemeShare.isThemeFile(f.getName())) {
                 final com.solegram.messenger.SolegramThemeShare.Theme sgTheme = com.solegram.messenger.SolegramThemeShare.read(f);

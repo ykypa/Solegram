@@ -856,7 +856,10 @@ public final class SolegramProfileCard {
         }
         final String style = c.encode();
         if (hasSign && style.length() + sign.length() + SolegramSignature.STYLE_KEY.length() + 2 <= 2048) {
-            return style + "|" + SolegramSignature.STYLE_KEY + "=" + sign;
+            final String withSign = style + "|" + SolegramSignature.STYLE_KEY + "=" + sign;
+            // who drew it, when it came from someone else (older readers skip these keys)
+            final String from = SolegramSignature.ownAuthorStyle();
+            return withSign.length() + from.length() <= 2048 ? withSign + from : withSign;
         }
         return style;
     }

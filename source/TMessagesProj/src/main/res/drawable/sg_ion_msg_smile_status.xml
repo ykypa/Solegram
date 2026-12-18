@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «happy-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.036" android:scaleY="1.036">
+        <path android:pathData="M160 232a24 24 0 1 0 48 0a24 24 0 1 0 -48 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M256.05 384c-45.42 0-83.62-29.53-95.71-69.83a8 8 0 0 1 7.82-10.17h175.69a8 8 0 0 1 7.82 10.17c-11.99 40.3-50.2 69.83-95.62 69.83" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M304 232a24 24 0 1 0 48 0a24 24 0 1 0 -48 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M48 256a208 208 0 1 0 416 0a208 208 0 1 0 -416 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+    </group>
+</vector>

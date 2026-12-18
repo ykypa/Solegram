@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «chatbubble-ellipses-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.02" android:scaleY="1.02">
+        <path android:pathData="M87.48 380c1.2-4.38-1.43-10.47-3.94-14.86a43 43 0 0 0-2.54-3.8a199.8 199.8 0 0 1-33-110C47.64 139.09 140.72 48 255.82 48C356.2 48 440 117.54 459.57 209.85a199 199 0 0 1 4.43 41.64c0 112.41-89.49 204.93-204.59 204.93c-18.31 0-43-4.6-56.47-8.37s-26.92-8.77-30.39-10.11a31.1 31.1 0 0 0-11.13-2.07a30.7 30.7 0 0 0-12.08 2.43L81.5 462.78a16 16 0 0 1-4.66 1.22a9.61 9.61 0 0 1-9.58-9.74a16 16 0 0 1 .6-3.29Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="miter"/>
+        <path android:pathData="M128 256a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M224 256a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M320 256a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

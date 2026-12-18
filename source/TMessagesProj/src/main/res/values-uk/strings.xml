@@ -1204,7 +1204,7 @@
     <string name="SG_IconPackStandard">Standard</string>
     <string name="SG_IconPackThin">Thin</string>
     <string name="SG_IconPackFilled">Filled</string>
-    <string name="SG_IconPackInfo">Icons of menus, settings, chats and tabs from one of five open icon sets. A few icons change after a restart.</string>
+    <string name="SG_IconPackInfo">Menu, settings, chat and tab icons from one of twelve open icon sets. Some icons change after a restart.</string>
     <string name="SG_CreditsIcons">Icon packs: Phosphor Icons (MIT), Hugeicons free (MIT), MingCute (Apache 2.0), Majesticons (MIT), Solar by 480 Design (CC BY 4.0).</string>
     <string name="SG_CameraScreen">Camera screen</string>
     <string name="SG_CameraControls">Settings right in the camera</string>
@@ -2830,5 +2830,20 @@
     <string name="SG_HapticEdge">Reaching the end of a list</string>
     <string name="SG_HapticBack">Swiping back</string>
     <string name="SG_NameEffectStrike">Critical hit</string>
+    <string name="SG_SignatureAttach">Signature</string>
+    <string name="SG_SignatureSendTitle">Draw a signature</string>
+    <string name="SG_SignatureSendHint">Draw it with your finger: the person can put it on their profile</string>
+    <string name="SG_SignatureAnonymous">Send anonymously</string>
+    <string name="SG_SignatureSend">Send</string>
+    <string name="SG_SignatureSendInfo">The person chooses where it goes on their profile and how big it is. Sent anonymously, nobody who taps it on their profile will see that you drew it.</string>
+    <string name="SG_SignatureFrom">Signature from %1$s</string>
+    <string name="SG_SignatureFromAnon">Anonymous signature</string>
+    <string name="SG_SignatureSomeone">a Solegram user</string>
+    <string name="SG_SignatureSetMine">Put on my profile</string>
+    <string name="SG_SignatureReceivedInfo">Drag the signature and pinch it to change its size. It replaces your current signature; anyone who taps it on your profile sees who drew it.</string>
+    <string name="SG_SignatureSetDone">The signature is on your profile</string>
+    <string name="SG_SignatureBroken">This signature can\'t be opened</string>
+    <string name="SG_SignatureFileName">Signature</string>
+    <string name="SG_IconSketch">Sketch</string>
     <!-- SOLEGRAM END -->
 </resources>

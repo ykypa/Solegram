@@ -1191,7 +1191,7 @@
     <string name="SG_IconPackStandard">Стандартные</string>
     <string name="SG_IconPackThin">Тонкие</string>
     <string name="SG_IconPackFilled">Заливка</string>
-    <string name="SG_IconPackInfo">Иконки меню, настроек, чатов и вкладок из одного из пяти открытых наборов. Часть иконок меняется после перезапуска.</string>
+    <string name="SG_IconPackInfo">Иконки меню, настроек, чатов и вкладок из одного из двенадцати открытых наборов. Часть иконок меняется после перезапуска.</string>
     <string name="SG_CreditsIcons">Наборы иконок: Phosphor Icons (MIT), Hugeicons free (MIT), MingCute (Apache 2.0), Majesticons (MIT), Solar от 480 Design (CC BY 4.0).</string>
     <string name="SG_CameraScreen">Экран камеры</string>
     <string name="SG_CameraControls">Настройки прямо в камере</string>
@@ -2817,5 +2817,20 @@
     <string name="SG_HapticEdge">Конец списка</string>
     <string name="SG_HapticBack">Свайп назад</string>
     <string name="SG_NameEffectStrike">Критический удар</string>
+    <string name="SG_SignatureAttach">Подпись</string>
+    <string name="SG_SignatureSendTitle">Нарисуйте подпись</string>
+    <string name="SG_SignatureSendHint">Нарисуйте пальцем: собеседник сможет поставить её себе в профиль</string>
+    <string name="SG_SignatureAnonymous">Отправить анонимно</string>
+    <string name="SG_SignatureSend">Отправить</string>
+    <string name="SG_SignatureSendInfo">Собеседник сам выберет место и размер подписи в своём профиле. Если отправить анонимно, при нажатии на подпись в его профиле никто не увидит, что её нарисовали вы.</string>
+    <string name="SG_SignatureFrom">Подпись от %1$s</string>
+    <string name="SG_SignatureFromAnon">Анонимная подпись</string>
+    <string name="SG_SignatureSomeone">пользователя Solegram</string>
+    <string name="SG_SignatureSetMine">Поставить себе в профиль</string>
+    <string name="SG_SignatureReceivedInfo">Перетащите подпись и растяните двумя пальцами, чтобы выбрать размер. Она заменит вашу текущую подпись; при нажатии на неё в вашем профиле видно, кто её нарисовал.</string>
+    <string name="SG_SignatureSetDone">Подпись теперь в вашем профиле</string>
+    <string name="SG_SignatureBroken">Не удалось открыть подпись</string>
+    <string name="SG_SignatureFileName">Подпись</string>
+    <string name="SG_IconSketch">Скетч</string>
     <!-- SOLEGRAM END -->
 </resources>

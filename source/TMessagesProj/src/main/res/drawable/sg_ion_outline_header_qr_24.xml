@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «qr-code-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.822" android:scaleY="0.822">
+        <path android:pathData="M344 336h64a8 8 0 0 1 8 8v64a8 8 0 0 1 -8 8h-64a8 8 0 0 1 -8 -8v-64a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M280 272h48a8 8 0 0 1 8 8v48a8 8 0 0 1 -8 8h-48a8 8 0 0 1 -8 -8v-48a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M424 416h48a8 8 0 0 1 8 8v48a8 8 0 0 1 -8 8h-48a8 8 0 0 1 -8 -8v-48a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M440 272h32a8 8 0 0 1 8 8v32a8 8 0 0 1 -8 8h-32a8 8 0 0 1 -8 -8v-32a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M280 432h32a8 8 0 0 1 8 8v32a8 8 0 0 1 -8 8h-32a8 8 0 0 1 -8 -8v-32a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M344 96h64a8 8 0 0 1 8 8v64a8 8 0 0 1 -8 8h-64a8 8 0 0 1 -8 -8v-64a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M304 48h144a16 16 0 0 1 16 16v144a16 16 0 0 1 -16 16h-144a16 16 0 0 1 -16 -16v-144a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M104 96h64a8 8 0 0 1 8 8v64a8 8 0 0 1 -8 8h-64a8 8 0 0 1 -8 -8v-64a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M64 48h144a16 16 0 0 1 16 16v144a16 16 0 0 1 -16 16h-144a16 16 0 0 1 -16 -16v-144a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M104 336h64a8 8 0 0 1 8 8v64a8 8 0 0 1 -8 8h-64a8 8 0 0 1 -8 -8v-64a8 8 0 0 1 8 -8Z" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M64 288h144a16 16 0 0 1 16 16v144a16 16 0 0 1 -16 16h-144a16 16 0 0 1 -16 -16v-144a16 16 0 0 1 16 -16Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+</vector>

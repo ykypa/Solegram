@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «clipboard-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.967" android:scaleY="0.967">
+        <path android:pathData="M336 64h32a48 48 0 0 1 48 48v320a48 48 0 0 1-48 48H144a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48h32" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="M202.13 32h107.74a26.13 26.13 0 0 1 26.13 26.13v11.74a26.13 26.13 0 0 1 -26.13 26.13h-107.74a26.13 26.13 0 0 1 -26.13 -26.13v-11.74a26.13 26.13 0 0 1 26.13 -26.13Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+    </group>
+</vector>

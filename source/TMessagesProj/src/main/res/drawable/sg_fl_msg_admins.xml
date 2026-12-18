@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Fluent UI System Icons, Microsoft (MIT) «shield-24-regular» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.063" android:scaleY="1.063">
+        <path android:pathData="M12.01 22c-.07 0-.15-.01-.22-.03C11.43 21.86 3 19.24 3 12V5.85c0-.39.29-.71.68-.75c.04 0 3.65-.38 7.93-2.99c.24-.15.54-.15.78 0c4.28 2.62 7.89 2.99 7.93 2.99c.38.04.68.36.68.75V12c0 7.24-8.42 9.86-8.78 9.97A.8.8 0 0 1 12 22zM4.51 6.5V12c0 5.53 6.25 8.02 7.5 8.46c1.25-.44 7.5-2.93 7.5-8.46V6.5c-1.27-.22-4.15-.91-7.5-2.87C8.66 5.6 5.77 6.28 4.51 6.5" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

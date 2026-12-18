@@ -56,8 +56,20 @@ public class SolegramSignatureSheet extends BottomSheet {
     };
     private static final float[] PEN_DP = {2f, 3.5f, 6f};
 
+    /** Own signature (draw → place → save), drawing one to send in a chat, or placing one received in a chat. */
+    private static final int MODE_OWN = 0, MODE_SEND = 1, MODE_RECEIVED = 2;
+
+    /** The drawn signature to send (encoded, placed at the default place) and whether it goes anonymously. */
+    public interface SendCallback {
+        void send(String text, boolean anonymous);
+    }
+
     private final int account;
     private final Runnable onChanged;
+    private final int mode;
+    private final SolegramSignature.Author author;
+    private final SendCallback sendCallback;
+    private boolean anonymous;
     private final DrawView drawView;
     private final PlaceView placeView;
     private final LinearLayout drawTools, placeTools;
@@ -82,13 +94,27 @@ public class SolegramSignatureSheet extends BottomSheet {
     private SolegramSignature.Sig placed;
 
     public static void show(Context context, int account, Theme.ResourcesProvider rp, Runnable onChanged) {
-        new SolegramSignatureSheet(context, account, rp, onChanged).show();
+        new SolegramSignatureSheet(context, account, rp, onChanged, MODE_OWN, null, null, null).show();
     }
 
-    private SolegramSignatureSheet(Context context, int account, Theme.ResourcesProvider rp, Runnable onChanged) {
+    /** Draw a signature to send in a chat (the attach menu's «Подпись»). */
+    public static void showSend(Context context, int account, Theme.ResourcesProvider rp, SendCallback send) {
+        new SolegramSignatureSheet(context, account, rp, null, MODE_SEND, null, null, send).show();
+    }
+
+    /** A signature received in a chat: place it on the own header (where and how big is the receiver's choice). */
+    public static void showReceived(Context context, int account, Theme.ResourcesProvider rp, SolegramSignature.Sig sig, SolegramSignature.Author from) {
+        new SolegramSignatureSheet(context, account, rp, null, MODE_RECEIVED, sig, from, null).show();
+    }
+
+    private SolegramSignatureSheet(Context context, int account, Theme.ResourcesProvider rp, Runnable onChanged,
+                                   int mode, SolegramSignature.Sig received, SolegramSignature.Author author, SendCallback send) {
         super(context, false, rp);
         this.account = account;
         this.onChanged = onChanged;
+        this.mode = mode;
+        this.author = author;
+        this.sendCallback = send;
         fixNavigationBar(Theme.getColor(Theme.key_dialogBackground, rp));
         setCanDismissWithSwipe(false); // a drag over the canvas is drawing
 
@@ -97,7 +123,14 @@ public class SolegramSignatureSheet extends BottomSheet {
         box.setPadding(0, dp(16), 0, dp(12));
 
         final TextView title = new TextView(context);
-        title.setText(getString(R.string.SG_SignatureTitle));
+        if (mode == MODE_SEND) {
+            title.setText(getString(R.string.SG_SignatureSendTitle));
+        } else if (mode == MODE_RECEIVED) {
+            title.setText(author == null ? getString(R.string.SG_SignatureTitle) : author.anonymous() ? getString(R.string.SG_SignatureFromAnon)
+                : LocaleController.formatString(R.string.SG_SignatureFrom, TextUtils.isEmpty(author.name) ? getString(R.string.SG_SignatureSomeone) : author.name));
+        } else {
+            title.setText(getString(R.string.SG_SignatureTitle));
+        }
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, rp));
@@ -172,11 +205,22 @@ public class SolegramSignatureSheet extends BottomSheet {
         }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
         drawTools.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 4, 0, 0));
         box.addView(drawTools, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        if (mode == MODE_SEND) {
+            // sent anonymously: whoever puts it on their profile can't show who drew it
+            final org.telegram.ui.Cells.TextCheckCell anon = new org.telegram.ui.Cells.TextCheckCell(context, rp);
+            anon.setTextAndCheck(getString(R.string.SG_SignatureAnonymous), false, false);
+            anon.setBackground(Theme.getSelectorDrawable(false));
+            anon.setOnClickListener(v -> {
+                anonymous = !anonymous;
+                anon.setChecked(anonymous);
+            });
+            box.addView(anon, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 0, 6, 0, 0));
+        }
 
         // placing tools: back to drawing
         placeTools = new LinearLayout(context);
         placeTools.setGravity(Gravity.CENTER);
-        placeTools.setVisibility(View.GONE);
+        placeTools.setVisibility(View.GONE); // never shown for a received signature (it can't be redrawn)
         placeTools.addView(textButton(context, R.string.SG_SignatureRedraw, () -> setPlacing(false)),
             LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40));
         box.addView(placeTools, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 6, 0, 0));
@@ -191,7 +235,11 @@ public class SolegramSignatureSheet extends BottomSheet {
                     return;
                 }
                 if (prepare()) {
-                    setPlacing(true);
+                    if (mode == MODE_SEND) {
+                        send();
+                    } else {
+                        setPlacing(true);
+                    }
                 }
             } else {
                 save();
@@ -199,7 +247,7 @@ public class SolegramSignatureSheet extends BottomSheet {
         });
         box.addView(mainButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 16, 10, 16, 0));
 
-        if (!SolegramSignature.ownText().isEmpty()) {
+        if (mode == MODE_OWN && !SolegramSignature.ownText().isEmpty()) {
             box.addView(textButton(context, R.string.SG_SignatureDelete, () -> {
                 SolegramSignature.setOwn(null);
                 if (onChanged != null) {
@@ -210,16 +258,27 @@ public class SolegramSignatureSheet extends BottomSheet {
         }
 
         final TextView info = new TextView(context);
-        info.setText(getString(R.string.SG_SignatureInfo));
+        info.setText(getString(mode == MODE_SEND ? R.string.SG_SignatureSendInfo
+            : mode == MODE_RECEIVED ? R.string.SG_SignatureReceivedInfo : R.string.SG_SignatureInfo));
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         info.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, rp));
         info.setPadding(dp(22), dp(10), dp(22), 0);
         box.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         setCustomView(box);
-        // an old signature is placed the way it was if it is only moved
-        final SolegramSignature.Sig own = SolegramSignature.own();
-        placed = own != null ? own.copy() : null;
+        if (mode == MODE_RECEIVED && received != null) {
+            // placed where the receiver's own signature was (or at the default place); they move and size it
+            placed = received.copy();
+            final SolegramSignature.Sig own = SolegramSignature.own();
+            placed.dx = own != null ? own.dx : 0.27f;
+            placed.dy = own != null ? own.dy : 0.12f;
+            placed.size = own != null ? own.size : 0.42f;
+            setPlacing(true);
+        } else if (mode == MODE_OWN) {
+            // an old signature is placed the way it was if it is only moved
+            final SolegramSignature.Sig own = SolegramSignature.own();
+            placed = own != null ? own.copy() : null;
+        }
         refresh();
     }
 
@@ -248,8 +307,9 @@ public class SolegramSignatureSheet extends BottomSheet {
     }
 
     private void refresh() {
-        hint.setText(getString(placing ? R.string.SG_SignaturePlaceHint : R.string.SG_SignatureDrawHint));
-        mainButton.setText(getString(placing ? R.string.SG_SignatureSave : R.string.SG_SignatureNext), false);
+        hint.setText(getString(placing ? R.string.SG_SignaturePlaceHint : mode == MODE_SEND ? R.string.SG_SignatureSendHint : R.string.SG_SignatureDrawHint));
+        mainButton.setText(getString(mode == MODE_SEND ? R.string.SG_SignatureSend : mode == MODE_RECEIVED ? R.string.SG_SignatureSetMine
+            : placing ? R.string.SG_SignatureSave : R.string.SG_SignatureNext), false);
         final boolean can = placing || !strokes.isEmpty() || placed != null;
         mainButton.setEnabled(can);
         mainButton.setAlpha(can ? 1f : 0.5f);
@@ -260,7 +320,7 @@ public class SolegramSignatureSheet extends BottomSheet {
         drawView.setVisibility(p ? View.GONE : View.VISIBLE);
         drawTools.setVisibility(p ? View.GONE : View.VISIBLE);
         placeView.setVisibility(p ? View.VISIBLE : View.GONE);
-        placeTools.setVisibility(p ? View.VISIBLE : View.GONE);
+        placeTools.setVisibility(p && mode == MODE_OWN ? View.VISIBLE : View.GONE);
         placeView.invalidate();
         refresh();
     }
@@ -371,11 +431,28 @@ public class SolegramSignatureSheet extends BottomSheet {
         if (text == null) {
             return;
         }
-        SolegramSignature.setOwn(text);
+        if (mode == MODE_RECEIVED) {
+            SolegramSignature.setOwn(text, author); // null: the person's own drawing (sent to themselves)
+            BulletinFactory.global().createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_SignatureSetDone)).show();
+        } else if (strokes.isEmpty()) {
+            // only moved / resized: a received signature keeps who drew it
+            SolegramSignature.setOwn(text, SolegramSignature.ownAuthor());
+        } else {
+            SolegramSignature.setOwn(text);
+        }
         if (onChanged != null) {
             onChanged.run();
         }
         dismiss();
+    }
+
+    private void send() {
+        final String text = placed == null ? null : SolegramSignature.encode(placed);
+        if (text == null || sendCallback == null) {
+            return;
+        }
+        dismiss();
+        sendCallback.send(text, anonymous);
     }
     // endregion
 

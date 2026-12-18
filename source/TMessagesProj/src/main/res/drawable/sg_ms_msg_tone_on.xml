@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Material Symbols, Google (Apache 2.0) «music-note-2-outline-rounded» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.08" android:scaleY="1.08">
+        <path android:pathData="M3.175 19.825Q2 18.65 2 17t1.175-2.825T6 13q.575 0 1.063.138T8 13.55v-7.7q0-.375.238-.662t.587-.338l10-1.65q.45-.075.813.213t.362.762V15q0 1.65-1.175 2.825T16 19t-2.825-1.175T12 15t1.175-2.825T16 11q.575 0 1.063.138t.937.412V7.425L10 9v8q0 1.65-1.175 2.825T6 21t-2.825-1.175" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

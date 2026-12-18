@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «arrow-undo-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.879" android:scaleY="0.879">
+        <path android:pathData="M240 424v-96c116.4 0 159.39 33.76 208 96c0-119.23-39.57-240-208-240V88L64 256Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+    </group>
+</vector>

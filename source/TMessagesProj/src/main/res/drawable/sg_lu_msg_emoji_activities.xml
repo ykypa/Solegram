@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Lucide (ISC) «football» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="0.839" android:scaleY="0.839">
+        <path android:pathData="m12 7.055l-4.703 3.417l-2.905-.944m11.259 11.784l1.051-2.84l-1.795-2.471l1.797-5.53L12 7.056V4m4.702 14.472l3.026-.122m-3.024-7.878l2.905-.944l.819-2.915m-.819 2.915l2.376 1.877M3.573 6.612l.819 2.916l-2.376 1.877" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M7.297 10.472L9.094 16h5.813M8.35 21.312l-1.052-2.84l-3.026-.122M9.094 16l-1.796 2.472M9.48 2.32L12 4l2.52-1.68" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+</vector>

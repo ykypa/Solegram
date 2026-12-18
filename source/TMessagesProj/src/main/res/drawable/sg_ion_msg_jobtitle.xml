@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «briefcase-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.879" android:scaleY="0.879">
+        <path android:pathData="M80 128h352a48 48 0 0 1 48 48v224a48 48 0 0 1 -48 48h-352a48 48 0 0 1 -48 -48v-224a48 48 0 0 1 48 -48Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="M144 128V96a32 32 0 0 1 32-32h160a32 32 0 0 1 32 32v32m112 112H32m288 0v24a8 8 0 0 1-8 8H200a8 8 0 0 1-8-8v-24" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+</vector>

@@ -45,7 +45,9 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 public class SolegramIconPackPicker extends View {
 
     private static final int[] PACKS = {SolegramIcons.PACK_STANDARD, SolegramIcons.PACK_PHOSPHOR, SolegramIcons.PACK_HUGEICONS,
-        SolegramIcons.PACK_MINGCUTE, SolegramIcons.PACK_MAJESTICONS, SolegramIcons.PACK_SOLAR};
+        SolegramIcons.PACK_MINGCUTE, SolegramIcons.PACK_MAJESTICONS, SolegramIcons.PACK_SOLAR,
+        SolegramIcons.PACK_TABLER, SolegramIcons.PACK_LUCIDE, SolegramIcons.PACK_FLUENT, SolegramIcons.PACK_REMIX,
+        SolegramIcons.PACK_MATERIAL, SolegramIcons.PACK_BOOTSTRAP, SolegramIcons.PACK_IONICONS};
     private static final int N = PACKS.length, COLS = 3, ROWS = (N + COLS - 1) / COLS;
     /** Icons everybody knows: chat, bell, gear on top, reply, pin, delete below. */
     private static final int[] PREVIEW = {R.drawable.msg_discussion, R.drawable.msg_notifications, R.drawable.msg_settings,
@@ -86,6 +88,13 @@ public class SolegramIconPackPicker extends View {
         names[3] = "MingCute";
         names[4] = "Majesticons";
         names[5] = "Solar";
+        names[6] = "Tabler";
+        names[7] = "Lucide";
+        names[8] = "Fluent";
+        names[9] = "Remix";
+        names[10] = "Material";
+        names[11] = "Bootstrap";
+        names[12] = "Ionicons";
         for (int c = 0; c < N; c++) {
             gray[c] = new Drawable[PREVIEW.length];
             accent[c] = new Drawable[PREVIEW.length];

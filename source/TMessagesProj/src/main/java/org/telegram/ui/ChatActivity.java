@@ -45706,6 +45706,13 @@ public class ChatActivity extends BaseFragment implements
                     presentFragment(fragment);
                 }
             } else if (message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT) {
+                // Solegram: a shared signature: the sheet that puts it on the own profile (once downloaded)
+                if (com.solegram.messenger.SolegramSignatureShare.isSignatureFile(message.getDocumentName())) {
+                    final File sgSign = com.solegram.messenger.SolegramSignatureShare.fileOf(currentAccount, message);
+                    if (sgSign != null && com.solegram.messenger.SolegramSignatureShare.open(ChatActivity.this, message, sgSign)) {
+                        return;
+                    }
+                }
                 // Solegram: a theme of Solegram's look: its preview, with the button that puts it on
                 if (com.solegram.messenger.SolegramThemeShare.isThemeFile(message.getDocumentName())) {
                     File sgFile = null;

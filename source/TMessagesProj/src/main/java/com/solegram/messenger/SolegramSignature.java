@@ -34,6 +34,10 @@ public final class SolegramSignature {
 
     public static final String KEY_OWN = "ownSignature";
     static final String STYLE_KEY = "sg";
+    /** Who drew the own signature when it came from someone else: "" own drawing, "a" anonymous, "id:name64". */
+    public static final String KEY_FROM = "ownSignatureFrom";
+    /** Style keys for that author: "sga" = user id or "a" (anonymous), "sgn" = their name (base64url, ≤ 48 bytes). */
+    static final String STYLE_FROM = "sga", STYLE_FROM_NAME = "sgn";
 
     private static final int VERSION = 1;
     public static final int MAX_COLORS = 8, MAX_STROKES = 32, MAX_POINTS_STROKE = 256, MAX_POINTS = 600;
@@ -291,14 +295,179 @@ public final class SolegramSignature {
     static void forgetOwn() {
         ownText = null;
         ownSig = null;
+        ownFrom = null;
     }
 
+    /** The own signature, drawn by the person themselves (forgets who a received one came from). */
     public static void setOwn(@Nullable String text) {
+        setOwn(text, null);
+    }
+
+    /** The own signature; {@code from} = who drew it (null: the person themselves). */
+    public static void setOwn(@Nullable String text, @Nullable Author from) {
         ownText = text == null ? "" : text;
         ownSig = null;
-        SolegramConfig.prefs().edit().putString(KEY_OWN, ownText).apply();
+        ownFrom = from == null || ownText.isEmpty() ? "" : from.encodePref();
+        SolegramConfig.prefs().edit().putString(KEY_OWN, ownText).putString(KEY_FROM, ownFrom).apply();
         SolegramNameEmojiShare.scheduleSync(); // → the shared style on Solegram's server
     }
+
+    // region Author (a signature someone sent and the person put into their profile)
+
+    /** Who drew a signature: a user (id + the name they had then) or nobody known (anonymous). */
+    public static final class Author {
+        public final long id;
+        public final String name;
+
+        public Author(long id, String name) {
+            this.id = Math.max(0, id);
+            this.name = id > 0 && name != null ? clip(name) : "";
+        }
+
+        public boolean anonymous() {
+            return id <= 0;
+        }
+
+        private static String clip(String n) {
+            // no line breaks, control or text-direction characters (a name can't reorder the menu's text)
+            final StringBuilder clean = new StringBuilder(n.length());
+            for (int k = 0; k < n.length(); k++) {
+                final char ch = n.charAt(k);
+                final int type = Character.getType(ch);
+                if (type == Character.CONTROL || type == Character.FORMAT || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR) {
+                    clean.append(ch == '\n' || ch == '\t' ? ' ' : "");
+                } else {
+                    clean.append(ch);
+                }
+            }
+            n = clean.toString().trim();
+            final byte[] b = n.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (b.length <= 48) {
+                return n;
+            }
+            // cut on a character, not in the middle of one
+            int len = 0, i = 0;
+            while (i < n.length()) {
+                final int cp = n.codePointAt(i);
+                final int bytes = new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (len + bytes > 45) {
+                    break;
+                }
+                len += bytes;
+                i += Character.charCount(cp);
+            }
+            return n.substring(0, i) + "…";
+        }
+
+        private static String name64(String n) {
+            return Base64.encodeToString(n.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        }
+
+        private static String unname64(String v) {
+            if (v == null || v.isEmpty() || v.length() > 80) {
+                return "";
+            }
+            try {
+                return clip(new String(Base64.decode(v, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Throwable e) {
+                return "";
+            }
+        }
+
+        String encodePref() {
+            return anonymous() ? "a" : id + ":" + name64(name);
+        }
+
+        @Nullable
+        static Author decodePref(String v) {
+            if (v == null || v.isEmpty()) {
+                return null;
+            }
+            if ("a".equals(v)) {
+                return new Author(0, null);
+            }
+            final int c = v.indexOf(':');
+            try {
+                final long id = Long.parseLong(c < 0 ? v : v.substring(0, c));
+                return new Author(id, c < 0 ? "" : unname64(v.substring(c + 1)));
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+
+        /** "|sga=…|sgn=…" for the shared style. */
+        String styleSuffix() {
+            return anonymous() ? "|" + STYLE_FROM + "=a"
+                : "|" + STYLE_FROM + "=" + id + (name.isEmpty() ? "" : "|" + STYLE_FROM_NAME + "=" + name64(name));
+        }
+    }
+
+    private static volatile String ownFrom;
+
+    /** Who drew the own signature (null: the person themselves). */
+    @Nullable
+    public static Author ownAuthor() {
+        String f = ownFrom;
+        if (f == null) {
+            f = SolegramConfig.prefs().getString(KEY_FROM, "");
+            ownFrom = f;
+        }
+        return ownText().isEmpty() ? null : Author.decodePref(f);
+    }
+
+    /** The own author's part of the shared style ("" when the person drew it themselves). */
+    static String ownAuthorStyle() {
+        final Author a = ownAuthor();
+        return a == null ? "" : a.styleSuffix();
+    }
+
+    @Nullable
+    private static String styleValue(String style, String key) {
+        if (style == null) {
+            return null;
+        }
+        final int at = style.indexOf("|" + key + "=");
+        if (at < 0) {
+            return null;
+        }
+        final int from = at + key.length() + 2;
+        final int end = style.indexOf('|', from);
+        return style.substring(from, end < 0 ? style.length() : end);
+    }
+
+    /** Who drew someone's signature (null: they drew it themselves / unknown / not shown). */
+    @Nullable
+    public static Author authorOf(int account, long userId) {
+        if (userId == 0) {
+            return null;
+        }
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated() && UserConfig.getInstance(a).getClientUserId() == userId) {
+                return a == account ? ownAuthor() : null;
+            }
+        }
+        if (!SolegramConfig.profileCards) {
+            return null;
+        }
+        final String style = SolegramCloud.styleOf(userId);
+        final String from = styleValue(style, STYLE_FROM);
+        if (TextUtils.isEmpty(from) || TextUtils.isEmpty(fromStyle(style))) {
+            return null;
+        }
+        if ("a".equals(from)) {
+            return new Author(0, null);
+        }
+        try {
+            final long id = Long.parseLong(from);
+            if (id <= 0 || id == userId) {
+                return null;
+            }
+            return new Author(id, Author.unname64(styleValue(style, STYLE_FROM_NAME)));
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+    // endregion
 
     @Nullable
     public static Sig own() {
@@ -378,7 +547,6 @@ public final class SolegramSignature {
         return p;
     }
 
-    private static final android.graphics.Matrix pxMatrix = new android.graphics.Matrix();
 
     private static Path[] pxPaths(Sig s, float bw) {
         if (s.pxPaths != null && s.pxWidth == bw) {
@@ -386,6 +554,8 @@ public final class SolegramSignature {
         }
         final Path[] unit = paths(s);
         final Path[] px = new Path[unit.length];
+        // a matrix of its own: a chat thumbnail is drawn on the sending thread while the UI draws a header
+        final android.graphics.Matrix pxMatrix = new android.graphics.Matrix();
         pxMatrix.setScale(bw, bw);
         for (int k = 0; k < unit.length; k++) {
             px[k] = new Path();

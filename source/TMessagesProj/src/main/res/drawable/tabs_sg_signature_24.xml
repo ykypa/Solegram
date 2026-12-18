@@ -1,0 +1,7 @@
+<!-- Solegram: the attach menu's «Подпись» tab (a pen over a signature's stroke) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:height="24dp" android:viewportHeight="72" android:viewportWidth="72" android:width="24dp">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M22,42 L24.1,31.4 L49.76,5.76 L58.24,14.24 L32.6,39.9 Z M45.52,10 L54,18.48"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9,61 C14,52 20,51 23,58 S31,66 37,57 S49,50 63,59"/>
+</vector>

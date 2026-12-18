@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «dice-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.006" android:scaleY="1.006">
+        <path android:pathData="M448 341.37V170.61A32 32 0 0 0 432.11 143l-152-88.46a47.94 47.94 0 0 0-48.24 0L79.89 143A32 32 0 0 0 64 170.61v170.76A32 32 0 0 0 79.89 369l152 88.46a48 48 0 0 0 48.24 0l152-88.46A32 32 0 0 0 448 341.37" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="m69 153.99l187 110l187-110m-187 310v-200" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M232 152a24 16 0 1 0 48 0a24 16 0 1 0 -48 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M192 296a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M96 328a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M288 296a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M384 240a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M288 384a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M384 328a16 24 0 1 0 32 0a16 24 0 1 0 -32 0" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

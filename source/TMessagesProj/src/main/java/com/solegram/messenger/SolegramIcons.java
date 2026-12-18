@@ -32,7 +32,15 @@ public final class SolegramIcons {
     public static final int PACK_MINGCUTE = 3;
     public static final int PACK_MAJESTICONS = 4;
     public static final int PACK_SOLAR = 5;
-    public static final int PACK_COUNT = 6;
+    // 3.6.2-beta2: more open sets, made by solegram/tools/icon_packs
+    public static final int PACK_TABLER = 6;
+    public static final int PACK_LUCIDE = 7;
+    public static final int PACK_FLUENT = 8;
+    public static final int PACK_REMIX = 9;
+    public static final int PACK_MATERIAL = 10;
+    public static final int PACK_BOOTSTRAP = 11;
+    public static final int PACK_IONICONS = 12;
+    public static final int PACK_COUNT = 13;
 
     /** Telegram id -> pack id of the active pack; null with the standard icons. */
     private static volatile SparseIntArray active;
@@ -62,6 +70,13 @@ public final class SolegramIcons {
             case PACK_MINGCUTE: return SolegramIconMaps.mingcute();
             case PACK_MAJESTICONS: return SolegramIconMaps.majesticons();
             case PACK_SOLAR: return SolegramIconMaps.solar();
+            case PACK_TABLER: return SolegramIconMaps.tabler();
+            case PACK_LUCIDE: return SolegramIconMaps.lucide();
+            case PACK_FLUENT: return SolegramIconMaps.fluent();
+            case PACK_REMIX: return SolegramIconMaps.remix();
+            case PACK_MATERIAL: return SolegramIconMaps.material();
+            case PACK_BOOTSTRAP: return SolegramIconMaps.bootstrap();
+            case PACK_IONICONS: return SolegramIconMaps.ionicons();
             default: return null;
         }
     }
@@ -609,7 +624,10 @@ public final class SolegramIcons {
                 solarLine = solarLineMap;
             }
             final int solar = activePack == PACK_SOLAR || activePack == PACK_STANDARD ? solarLine.get(id) : 0;
-            final int own = solar != 0 ? solar : line.get(id);
+            // the newer packs draw settings rows with their own glyphs too
+            final SparseIntArray packMap = activePack >= PACK_TABLER ? map(activePack) : null;
+            final int packOwn = packMap != null ? packMap.get(id) : 0;
+            final int own = solar != 0 ? solar : packOwn != 0 ? packOwn : line.get(id);
             d = res.getDrawable(own != 0 ? own : map(id, map(PACK_PHOSPHOR)));
         } catch (Throwable e) {
             d = null;
@@ -699,6 +717,13 @@ public final class SolegramIcons {
                             case PACK_HUGEICONS: tabs[pack] = SolegramIconMaps.hugeiconsTabs(); tabsSelected[pack] = SolegramIconMaps.hugeiconsTabsSelected(); break;
                             case PACK_MINGCUTE: tabs[pack] = SolegramIconMaps.mingcuteTabs(); tabsSelected[pack] = SolegramIconMaps.mingcuteTabsSelected(); break;
                             case PACK_MAJESTICONS: tabs[pack] = SolegramIconMaps.majesticonsTabs(); tabsSelected[pack] = SolegramIconMaps.majesticonsTabsSelected(); break;
+                            case PACK_TABLER: tabs[pack] = SolegramIconMaps.tablerTabs(); tabsSelected[pack] = SolegramIconMaps.tablerTabsSelected(); break;
+                            case PACK_LUCIDE: tabs[pack] = SolegramIconMaps.lucideTabs(); tabsSelected[pack] = SolegramIconMaps.lucideTabsSelected(); break;
+                            case PACK_FLUENT: tabs[pack] = SolegramIconMaps.fluentTabs(); tabsSelected[pack] = SolegramIconMaps.fluentTabsSelected(); break;
+                            case PACK_REMIX: tabs[pack] = SolegramIconMaps.remixTabs(); tabsSelected[pack] = SolegramIconMaps.remixTabsSelected(); break;
+                            case PACK_MATERIAL: tabs[pack] = SolegramIconMaps.materialTabs(); tabsSelected[pack] = SolegramIconMaps.materialTabsSelected(); break;
+                            case PACK_BOOTSTRAP: tabs[pack] = SolegramIconMaps.bootstrapTabs(); tabsSelected[pack] = SolegramIconMaps.bootstrapTabsSelected(); break;
+                            case PACK_IONICONS: tabs[pack] = SolegramIconMaps.ioniconsTabs(); tabsSelected[pack] = SolegramIconMaps.ioniconsTabsSelected(); break;
                             default: tabs[pack] = SolegramIconMaps.solarTabs(); tabsSelected[pack] = SolegramIconMaps.solarTabsSelected(); break;
                         }
                     }

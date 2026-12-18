@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «keypad-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.878" android:scaleY="0.878">
+        <path android:pathData="M224 448a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M224 320a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M288 192a32 32 0 1 1-32-32a32 32 0 0 1 32 32Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M224 64a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M352 320a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M352 192a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M352 64a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M96 320a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M96 192a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+        <path android:pathData="M96 64a32 32 0 1 0 64 0a32 32 0 1 0 -64 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="miter"/>
+    </group>
+</vector>

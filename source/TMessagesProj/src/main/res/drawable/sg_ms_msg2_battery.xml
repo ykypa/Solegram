@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Material Symbols, Google (Apache 2.0) «battery-charging-full-outline-rounded» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.133" android:scaleY="1.133">
+        <path android:pathData="M16.5 19h-1.55q-.3 0-.437-.262t.037-.513l2.5-3.575q.125-.15.288-.1t.162.25V17h1.55q.3 0 .438.263t-.038.512l-2.5 3.575q-.125.15-.288.1t-.162-.25zM8 22q-.425 0-.712-.288T7 21V5q0-.425.288-.712T8 4h2V3q0-.425.288-.712T11 2h2q.425 0 .713.288T14 3v1h2q.425 0 .713.288T17 5v6q0 .425-.288.713T16 12t-.712-.288T15 11V6H9v14h2.525q.425 0 .713.288t.287.712t-.288.713t-.712.287z" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

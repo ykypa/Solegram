@@ -971,6 +971,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         WALLET(R.raw.tab_wallet, R.raw.tab_wallet_reverse),
         LINK(TabAnimationType.STATIC, R.drawable.tabs_link_24),
         STARS(TabAnimationType.STATIC, R.drawable.settings_stars), // Solegram
+        SG_SIGNATURE(TabAnimationType.STATIC, R.drawable.tabs_sg_signature_24), // Solegram: the attach menu's «Подпись»
         SG_MUSIC(TabAnimationType.STATIC, R.drawable.files_music), // Solegram: the Music tab (drawn by SolegramMusicTabIcon)
         ARTICLE(R.raw.tab_article, R.raw.tab_article_reverse),
         GRAM(R.raw.gram, R.raw.gram_reverse),

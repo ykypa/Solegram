@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solegram icon pack: Ionicons (MIT) «laptop-outline» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.741" android:scaleY="0.741">
+        <path android:pathData="M80.14 96h351.72a32.14 32.14 0 0 1 32.14 32.14v239.72a32.14 32.14 0 0 1 -32.14 32.14h-351.72a32.14 32.14 0 0 1 -32.14 -32.14v-239.72a32.14 32.14 0 0 1 32.14 -32.14Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="butt" android:strokeLineJoin="round"/>
+        <path android:pathData="M16 416h480" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="miter"/>
+    </group>
+</vector>

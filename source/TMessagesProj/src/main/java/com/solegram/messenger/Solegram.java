@@ -95,7 +95,7 @@ public final class Solegram {
         try {
             final java.io.File cache = ApplicationLoader.applicationContext.getCacheDir();
             final long before = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
-            for (String dir : new String[]{"sg_exports", "sg_shots", "sg_clean", "sg_themes"}) {
+            for (String dir : new String[]{"sg_exports", "sg_shots", "sg_clean", "sg_themes", com.solegram.messenger.SolegramSignatureShare.DIR}) {
                 deleteOlder(new java.io.File(cache, dir), before, 0);
             }
             // the metadata-free copies live in Telegram's media cache (usually the external app cache), not in cache/

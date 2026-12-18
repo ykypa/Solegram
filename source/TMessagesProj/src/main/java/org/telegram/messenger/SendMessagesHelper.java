@@ -9608,8 +9608,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         boolean sendNew = false;
         if (originalPath != null) {
-            if (originalPath.endsWith("attheme")) {
-                sendNew = true;
+            if (originalPath.endsWith("attheme") || com.solegram.messenger.SolegramSignatureShare.isSignatureFile(originalPath)) {
+                sendNew = true; // Solegram: every signature file is new (same name, maybe the same size)
             } else if (attributeAudio != null) {
                 originalPath += "audio" + f.length();
             } else {
@@ -9695,6 +9695,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
+                }
+            }
+            // Solegram: a shared signature shows its picture in the chat
+            if (com.solegram.messenger.SolegramSignatureShare.isSignatureFile(name)) {
+                document.mime_type = "application/x-solegram-signature";
+                final Bitmap sgSign = com.solegram.messenger.SolegramSignatureShare.thumbFor(f);
+                if (sgSign != null) {
+                    TLRPC.PhotoSize thumb = ImageLoader.scaleAndSaveImage(sgSign, 320, 320, 85, isEncrypted);
+                    if (thumb != null) {
+                        document.thumbs.add(thumb);
+                        document.flags |= 1;
+                    }
+                    sgSign.recycle();
                 }
             }
             if (cover != null) {

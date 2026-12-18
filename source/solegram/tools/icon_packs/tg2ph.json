@@ -1,0 +1,1558 @@
+{
+"menu_reply": {
+"ph": "arrow-bend-up-left",
+"scale": 0.879
+},
+"msg_copy": {
+"ph": "copy",
+"scale": 1.137
+},
+"msg_forward": {
+"ph": "arrow-bend-up-right",
+"scale": 0.845
+},
+"msg_edit": {
+"ph": "pen",
+"scale": 0.95
+},
+"msg_pin": {
+"ph": "push-pin",
+"scale": 0.913
+},
+"msg_unpin": {
+"ph": "push-pin-slash",
+"scale": 0.947
+},
+"msg_delete": {
+"ph": "trash",
+"scale": 1.065
+},
+"msg_select": {
+"ph": "check-circle",
+"scale": 1.048
+},
+"msg_translate": {
+"ph": "translate",
+"scale": 0.972
+},
+"msg_download": {
+"ph": "download-simple",
+"scale": 1.046
+},
+"msg_gallery": {
+"ph": "image",
+"scale": 1.15
+},
+"msg_shareout": {
+"ph": "share-network",
+"scale": 0.925
+},
+"msg_share": {
+"ph": "share-fat",
+"scale": 0.941
+},
+"msg_report": {
+"ph": "warning-circle",
+"scale": 1.082
+},
+"msg_fave": {
+"ph": "star",
+"scale": 0.972
+},
+"msg_sticker": {
+"ph": "smiley-sticker",
+"scale": 1.014
+},
+"msg_link": {
+"ph": "link-simple-horizontal",
+"scale": 0.965
+},
+"msg_link2": {
+"ph": "link",
+"scale": 0.941
+},
+"msg_calendar2": {
+"ph": "calendar-blank",
+"scale": 1.014
+},
+"msg_calendar": {
+"ph": "calendar-dots",
+"scale": 1.116
+},
+"msg_retry": {
+"ph": "arrows-clockwise",
+"scale": 1.137
+},
+"msg_block2": {
+"ph": "hand-palm",
+"scale": 1.019
+},
+"msg_gif": {
+"ph": "gif",
+"scale": 1.106
+},
+"msg_stats": {
+"ph": "chart-line-down",
+"scale": 0.93
+},
+"msg_send": {
+"ph": "paper-plane-right",
+"scale": 0.894
+},
+"msg_speed": {
+"ph": "gauge",
+"scale": 1.05
+},
+"msg_callback": {
+"ph": "phone",
+"scale": 0.95
+},
+"msg_viewintopic": {
+"ph": "arrow-circle-right",
+"scale": 1.133
+},
+"msg_theme": {
+"ph": "palette",
+"scale": 1.031
+},
+"msg_language": {
+"ph": "globe",
+"scale": 1.082
+},
+"msg_addcontact": {
+"ph": "user-plus",
+"scale": 0.992
+},
+"msg_cancel": {
+"ph": "x-circle",
+"scale": 1.048
+},
+"outline_revert_24": {
+"ph": "arrow-counter-clockwise",
+"scale": 1.082
+},
+"msg_addbot": {
+"ph": "plus-circle",
+"scale": 1.048
+},
+"menu_gift": {
+"ph": "gift",
+"scale": 1.133
+},
+"menu_factcheck": {
+"ph": "seal-check",
+"scale": 1.003
+},
+"msg_saved": {
+"ph": "bookmark-simple",
+"scale": 1.091
+},
+"msg_seen": {
+"ph": "checks",
+"scale": 0.877
+},
+"msg_text_check": {
+"ph": "check",
+"scale": 0.845
+},
+"msg_view_file": {
+"ph": "eye",
+"scale": 0.994
+},
+"msg_message": {
+"ph": "eye",
+"scale": 0.935
+},
+"msg_openin": {
+"ph": "arrow-square-out",
+"scale": 0.991
+},
+"msg_instant_link": {
+"ph": "arrow-square-out",
+"scale": 0.881
+},
+"msg_played": {
+"ph": "play-circle",
+"scale": 0.947
+},
+"msg_reactions": {
+"ph": "heart",
+"scale": 0.878
+},
+"msg_reactions2": {
+"ph": "heart",
+"scale": 1.035
+},
+"msg_reactions_expand": {
+"ph": "caret-down",
+"scale": 0.882
+},
+"msg_recent": {
+"ph": "clock",
+"scale": 0.981
+},
+"msg_remove": {
+"ph": "minus-circle",
+"scale": 1.048
+},
+"msg_reset": {
+"ph": "arrow-counter-clockwise",
+"scale": 1.082
+},
+"msg_report_drugs": {
+"ph": "pill",
+"scale": 1.014
+},
+"msg_report_fake": {
+"ph": "mask-sad",
+"scale": 1.082
+},
+"msg_report_other": {
+"ph": "warning-circle",
+"scale": 1.167
+},
+"msg_report_personal": {
+"ph": "identification-card",
+"scale": 1.18
+},
+"msg_list": {
+"ph": "arrows-in-line-vertical",
+"scale": 0.954
+},
+"msg_topics": {
+"ph": "list-bullets",
+"scale": 1.082
+},
+"msg_topic_close": {
+"ph": "minus-circle",
+"scale": 1.048
+},
+"msg_topic_restart": {
+"ph": "play-circle",
+"scale": 1.048
+},
+"menu_rewrite": {
+"ph": "magic-wand",
+"scale": 1.057
+},
+"menu_copy_s": {
+"ph": "copy",
+"scale": 1.046
+},
+"ic_ab_back": {
+"ph": "arrow-left",
+"scale": 0.862
+},
+"ic_ab_close": {
+"ph": "x",
+"scale": 0.879
+},
+"ic_ab_done": {
+"ph": "check",
+"scale": 0.897
+},
+"ic_ab_other": {
+"ph": "dots-three-vertical",
+"scale": 0.985
+},
+"msg_actions": {
+"ph": "dots-three-vertical",
+"scale": 0.985
+},
+"outline_header_search": {
+"ph": "magnifying-glass",
+"scale": 0.875
+},
+"msg_search": {
+"ph": "magnifying-glass",
+"scale": 0.959
+},
+"outline_header_qr_24": {
+"ph": "qr-code",
+"scale": 1.083
+},
+"outline_header_lock_24": {
+"ph": "lock-key-open",
+"scale": 1.058
+},
+"msg_qrcode": {
+"ph": "qr-code",
+"scale": 1.163
+},
+"msg_mute": {
+"ph": "speaker-slash",
+"scale": 1.013
+},
+"msg_unmute": {
+"ph": "speaker-high",
+"scale": 1.029
+},
+"msg_silent": {
+"ph": "speaker-simple-high",
+"scale": 0.992
+},
+"msg_mute_period": {
+"ph": "bell-z",
+"scale": 1.133
+},
+"msg_notifications": {
+"ph": "bell",
+"scale": 1.167
+},
+"msg_videocall": {
+"ph": "video-camera",
+"scale": 0.979
+},
+"msg_calls": {
+"ph": "phone",
+"scale": 1.003
+},
+"msg_leave": {
+"ph": "sign-out",
+"scale": 1.174
+},
+"msg_clear": {
+"ph": "broom",
+"scale": 1.003
+},
+"msg_home": {
+"ph": "house",
+"scale": 1.056
+},
+"msg_markread": {
+"ph": "checks",
+"scale": 0.965
+},
+"msg_markunread": {
+"ph": "chat-circle-dots",
+"scale": 1.099
+},
+"msg_archive": {
+"ph": "archive",
+"scale": 0.972
+},
+"msg_archive_archive": {
+"ph": "archive",
+"scale": 0.972
+},
+"msg_unarchive": {
+"ph": "box-arrow-down",
+"scale": 1.137
+},
+"msg_archive_hide": {
+"ph": "eye-slash",
+"scale": 0.994
+},
+"msg_help": {
+"ph": "question",
+"scale": 1.15
+},
+"msg_background": {
+"ph": "image",
+"scale": 1.048
+},
+"msg_autodelete": {
+"ph": "timer",
+"scale": 1.003
+},
+"msg_discussion": {
+"ph": "chat-circle",
+"scale": 1.048
+},
+"msg_discuss": {
+"ph": "chat-circle-text",
+"scale": 1.133
+},
+"msg_settings": {
+"ph": "gear-six",
+"scale": 1.097
+},
+"msg_settings_old": {
+"ph": "gear",
+"scale": 1.18
+},
+"msg_info": {
+"ph": "info",
+"scale": 1.15
+},
+"msg_openprofile": {
+"ph": "user-circle",
+"scale": 1.15
+},
+"msg_contacts": {
+"ph": "user",
+"scale": 0.947
+},
+"msg_contact_add": {
+"ph": "user-plus",
+"scale": 0.992
+},
+"msg_user_remove": {
+"ph": "user-minus",
+"scale": 0.992
+},
+"msg_requests": {
+"ph": "user-plus",
+"scale": 0.992
+},
+"msg_invited": {
+"ph": "user-check",
+"scale": 0.992
+},
+"msg_groups": {
+"ph": "users",
+"scale": 1.001
+},
+"msg_members_list2": {
+"ph": "users-three",
+"scale": 1.052
+},
+"msg_channel": {
+"ph": "megaphone",
+"scale": 1.041
+},
+"msg_admins": {
+"ph": "shield-star",
+"scale": 1.134
+},
+"msg_admin_add": {
+"ph": "shield-plus",
+"scale": 1.134
+},
+"msg_permissions": {
+"ph": "key",
+"scale": 1.041
+},
+"msg_block": {
+"ph": "prohibit",
+"scale": 0.981
+},
+"msg_disable": {
+"ph": "prohibit",
+"scale": 1.048
+},
+"msg_secret": {
+"ph": "lock",
+"scale": 1.058
+},
+"msg_pin_code": {
+"ph": "lock-key",
+"scale": 1.058
+},
+"msg_policy": {
+"ph": "shield-check",
+"scale": 1.134
+},
+"msg_addphoto": {
+"ph": "camera-plus",
+"scale": 1.18
+},
+"msg_camera": {
+"ph": "camera",
+"scale": 1.082
+},
+"msg_photos": {
+"ph": "image",
+"scale": 1.014
+},
+"msg_media": {
+"ph": "squares-four",
+"scale": 1.123
+},
+"msg_mention": {
+"ph": "at",
+"scale": 1.014
+},
+"msg_viewchats": {
+"ph": "chats",
+"scale": 1.18
+},
+"msg_msgbubble": {
+"ph": "chat-circle",
+"scale": 0.964
+},
+"msg_msgbubble3": {
+"ph": "chat-circle",
+"scale": 1.082
+},
+"msg_customize": {
+"ph": "sliders-horizontal",
+"scale": 1.064
+},
+"msg_download_settings": {
+"ph": "sliders-horizontal",
+"scale": 0.991
+},
+"msg_photo_settings": {
+"ph": "sliders-horizontal",
+"scale": 1.101
+},
+"msg_palette": {
+"ph": "palette",
+"scale": 1.014
+},
+"msg_colors": {
+"ph": "paint-brush",
+"scale": 1.058
+},
+"msg_photoeditor": {
+"ph": "paint-brush",
+"scale": 1.019
+},
+"msg_clear_recent": {
+"ph": "clock-clockwise",
+"scale": 1.18
+},
+"msg_clearcache": {
+"ph": "trash",
+"scale": 1.065
+},
+"msg_clear_input": {
+"ph": "backspace",
+"scale": 1.05
+},
+"msg_close": {
+"ph": "x",
+"scale": 0.8
+},
+"msg_panel_clear": {
+"ph": "x",
+"scale": 0.879
+},
+"msg_voiceclose": {
+"ph": "x",
+"scale": 1.142
+},
+"msg_add": {
+"ph": "plus",
+"scale": 0.881
+},
+"msg_addfolder": {
+"ph": "folder-plus",
+"scale": 1.18
+},
+"msg_removefolder": {
+"ph": "folder-minus",
+"scale": 1.18
+},
+"msg_folders": {
+"ph": "folder-simple",
+"scale": 0.999
+},
+"msg_link_folder": {
+"ph": "link",
+"scale": 0.847
+},
+"msg_log": {
+"ph": "clipboard-text",
+"scale": 1.074
+},
+"msg_work": {
+"ph": "buildings",
+"scale": 0.935
+},
+"msg_jobtitle": {
+"ph": "briefcase",
+"scale": 1.014
+},
+"msg_bot": {
+"ph": "robot",
+"scale": 1.058
+},
+"msg_bots": {
+"ph": "robot",
+"scale": 1.058
+},
+"msg_gift_premium": {
+"ph": "gift",
+"scale": 1.031
+},
+"msg_input_gift": {
+"ph": "gift",
+"scale": 1.134
+},
+"msg_input_like": {
+"ph": "heart",
+"scale": 1.097
+},
+"msg_input_attach2": {
+"ph": "paperclip",
+"scale": 1.15
+},
+"msg_go_down": {
+"ph": "caret-down",
+"scale": 0.962
+},
+"msg_go_up": {
+"ph": "caret-up",
+"scale": 0.962
+},
+"msg_expand": {
+"ph": "caret-down",
+"scale": 0.882
+},
+"msg_arrow_back": {
+"ph": "arrow-left",
+"scale": 0.844
+},
+"msg_arrow_forward": {
+"ph": "arrow-right",
+"scale": 0.862
+},
+"msg_sendfile": {
+"ph": "file-archive",
+"scale": 0.997
+},
+"msg_screencast": {
+"ph": "screencast",
+"scale": 1.082
+},
+"msg_maxvideo": {
+"ph": "corners-out",
+"scale": 1.023
+},
+"msg_minvideo": {
+"ph": "corners-in",
+"scale": 0.962
+},
+"msg_zoomin": {
+"ph": "magnifying-glass-plus",
+"scale": 0.942
+},
+"msg_zoomout": {
+"ph": "magnifying-glass-minus",
+"scale": 0.942
+},
+"msg_tone_on": {
+"ph": "music-notes",
+"scale": 0.96
+},
+"msg_tone_add": {
+"ph": "music-notes-plus",
+"scale": 1.085
+},
+"msg_noise_on": {
+"ph": "waveform",
+"scale": 1.18
+},
+"msg_noise_off": {
+"ph": "waveform",
+"scale": 1.18
+},
+"msg_mask": {
+"ph": "mask-happy",
+"scale": 1.134
+},
+"msg_smile_status": {
+"ph": "smiley",
+"scale": 1.116
+},
+"msg_brightness_high": {
+"ph": "sun",
+"scale": 0.906
+},
+"msg_brightness_low": {
+"ph": "sun-dim",
+"scale": 0.812
+},
+"msg_satellite": {
+"ph": "mountains",
+"scale": 0.958
+},
+"msg_map": {
+"ph": "map-trifold",
+"scale": 0.896
+},
+"msg_hybrid": {
+"ph": "map-trifold",
+"scale": 1.065
+},
+"msg_map_type": {
+"ph": "stack",
+"scale": 0.847
+},
+"msg_location": {
+"ph": "map-pin",
+"scale": 1.108
+},
+"msg_current_location": {
+"ph": "gps-fix",
+"scale": 0.965
+},
+"msg_payment_address": {
+"ph": "map-pin",
+"scale": 0.999
+},
+"msg_payment_card": {
+"ph": "credit-card",
+"scale": 0.941
+},
+"msg_payment_delivery": {
+"ph": "fire-truck",
+"scale": 0.95
+},
+"msg_rate_up": {
+"ph": "thumbs-up",
+"scale": 0.8
+},
+"msg_rate_down": {
+"ph": "thumbs-down",
+"scale": 0.8
+},
+"msg_endcall": {
+"ph": "phone-disconnect",
+"scale": 1.052
+},
+"msg_call_earpiece": {
+"ph": "phone-call",
+"scale": 1.073
+},
+"msg_call_speaker": {
+"ph": "speaker-high",
+"scale": 1.029
+},
+"msg_call_bluetooth": {
+"ph": "bluetooth-connected",
+"scale": 0.997
+},
+"msg_voice_bluetooth": {
+"ph": "bluetooth-connected",
+"scale": 0.964
+},
+"msg_voice_headphones": {
+"ph": "headphones",
+"scale": 0.964
+},
+"msg_voice_muted": {
+"ph": "microphone-slash",
+"scale": 0.983
+},
+"msg_voice_unmuted": {
+"ph": "microphone",
+"scale": 0.983
+},
+"msg_voice_phone": {
+"ph": "phone-call",
+"scale": 1.003
+},
+"msg_voice_speaker": {
+"ph": "speaker-high",
+"scale": 1.058
+},
+"msg_tabs_mic1": {
+"ph": "microphone",
+"scale": 0.8
+},
+"msg_tabs_mic2": {
+"ph": "microphone-slash",
+"scale": 0.8
+},
+"msg_stories_add": {
+"ph": "camera-plus",
+"scale": 1.18
+},
+"msg_stories_caption": {
+"ph": "text-align-left",
+"scale": 0.991
+},
+"msg_stories_closefriends": {
+"ph": "star",
+"scale": 0.972
+},
+"msg_stories_link": {
+"ph": "link",
+"scale": 0.941
+},
+"msg_stories_views": {
+"ph": "eye",
+"scale": 0.994
+},
+"msg_stories_stealth": {
+"ph": "eye-slash",
+"scale": 0.994
+},
+"msg_stories_stealth2": {
+"ph": "eye-slash",
+"scale": 0.994
+},
+"msg_stories_timer": {
+"ph": "timer",
+"scale": 1.05
+},
+"msg_emoji_recent": {
+"ph": "clock",
+"scale": 0.947
+},
+"msg_emoji_smiles": {
+"ph": "smiley",
+"scale": 0.947
+},
+"msg_emoji_cat": {
+"ph": "cat",
+"scale": 1.15
+},
+"msg_emoji_food": {
+"ph": "hamburger",
+"scale": 0.909
+},
+"msg_emoji_travel": {
+"ph": "car",
+"scale": 0.935
+},
+"msg_emoji_activities": {
+"ph": "soccer-ball",
+"scale": 0.947
+},
+"msg_emoji_objects": {
+"ph": "lightbulb-filament",
+"scale": 0.878
+},
+"msg_emoji_flags": {
+"ph": "flag",
+"scale": 0.933
+},
+"msg_emoji_stickers": {
+"ph": "smiley-sticker",
+"scale": 0.913
+},
+"msg_emoji_question": {
+"ph": "question",
+"scale": 0.981
+},
+"msg2_animations": {
+"ph": "play-circle",
+"scale": 1.116
+},
+"msg2_ask_question": {
+"ph": "chat-circle-dots",
+"scale": 1.133
+},
+"msg2_autodelete": {
+"ph": "timer",
+"scale": 0.972
+},
+"msg2_battery": {
+"ph": "battery-charging",
+"scale": 0.975
+},
+"msg2_block2": {
+"ph": "hand-palm",
+"scale": 1.003
+},
+"msg2_call_earpiece": {
+"ph": "phone-call",
+"scale": 1.073
+},
+"msg2_data": {
+"ph": "chart-pie-slice",
+"scale": 1.082
+},
+"msg2_devices": {
+"ph": "devices",
+"scale": 1.029
+},
+"msg2_discussion": {
+"ph": "chat-circle",
+"scale": 1.048
+},
+"msg2_email": {
+"ph": "envelope-simple",
+"scale": 1.048
+},
+"msg2_folder": {
+"ph": "folder-simple",
+"scale": 1.031
+},
+"msg2_gif": {
+"ph": "gif",
+"scale": 1.106
+},
+"msg2_help": {
+"ph": "question",
+"scale": 1.116
+},
+"msg2_language": {
+"ph": "globe",
+"scale": 1.082
+},
+"msg2_link2": {
+"ph": "link",
+"scale": 0.941
+},
+"msg2_notifications": {
+"ph": "bell",
+"scale": 1.082
+},
+"msg2_permissions": {
+"ph": "key",
+"scale": 1.009
+},
+"msg2_policy": {
+"ph": "shield-check",
+"scale": 1.134
+},
+"msg2_reactions2": {
+"ph": "heart",
+"scale": 1.003
+},
+"msg2_secret": {
+"ph": "lock",
+"scale": 1.058
+},
+"msg2_smile_status": {
+"ph": "smiley",
+"scale": 1.082
+},
+"msg2_sticker": {
+"ph": "smiley-sticker",
+"scale": 1.014
+},
+"msg2_trending": {
+"ph": "fire",
+"scale": 1.134
+},
+"msg2_videocall": {
+"ph": "video-camera",
+"scale": 0.965
+},
+"settings_account": {
+"ph": "user-circle",
+"scale": 0.879
+},
+"settings_ask": {
+"ph": "chat-circle-dots",
+"scale": 0.913
+},
+"settings_business": {
+"ph": "storefront",
+"scale": 0.879
+},
+"settings_calls": {
+"ph": "phone",
+"scale": 0.845
+},
+"settings_channel": {
+"ph": "megaphone",
+"scale": 0.8
+},
+"settings_chat": {
+"ph": "chat-circle-text",
+"scale": 0.913
+},
+"settings_data": {
+"ph": "chart-pie-slice",
+"scale": 0.879
+},
+"settings_devices": {
+"ph": "laptop",
+"scale": 0.847
+},
+"settings_faq": {
+"ph": "question",
+"scale": 0.879
+},
+"settings_features": {
+"ph": "lightbulb-filament",
+"scale": 0.925
+},
+"settings_folders": {
+"ph": "folder-simple",
+"scale": 0.8
+},
+"settings_gift": {
+"ph": "gift",
+"scale": 0.845
+},
+"settings_group": {
+"ph": "users",
+"scale": 0.8
+},
+"settings_invite": {
+"ph": "user-plus",
+"scale": 0.8
+},
+"settings_language": {
+"ph": "globe",
+"scale": 0.879
+},
+"settings_policy": {
+"ph": "shield-check",
+"scale": 1.003
+},
+"settings_power": {
+"ph": "battery-low",
+"scale": 0.82
+},
+"settings_privacy": {
+"ph": "lock-key",
+"scale": 0.8
+},
+"settings_sounds": {
+"ph": "bell-simple",
+"scale": 0.913
+},
+"settings_premium": {
+"ph": "star",
+"scale": 0.815
+},
+"menu_album_add": {
+"ph": "folder-plus",
+"scale": 1.116
+},
+"menu_birthday": {
+"ph": "cake",
+"scale": 0.992
+},
+"menu_call_create": {
+"ph": "phone-incoming",
+"scale": 1.038
+},
+"menu_call_create_2_24": {
+"ph": "phone",
+"scale": 1.038
+},
+"menu_camera_retake": {
+"ph": "camera-rotate",
+"scale": 1.116
+},
+"menu_cashtag": {
+"ph": "currency-dollar",
+"scale": 0.815
+},
+"menu_clear_cache": {
+"ph": "broom",
+"scale": 1.035
+},
+"menu_clear_cookies": {
+"ph": "cookie",
+"scale": 1.18
+},
+"menu_clear_recent": {
+"ph": "clock-clockwise",
+"scale": 1.18
+},
+"menu_comments": {
+"ph": "chat-circle",
+"scale": 1.082
+},
+"menu_day_mode_24": {
+"ph": "sun",
+"scale": 0.906
+},
+"menu_night_mode_24": {
+"ph": "moon-stars",
+"scale": 0.981
+},
+"menu_delete_old": {
+"ph": "trash",
+"scale": 1.099
+},
+"menu_devices": {
+"ph": "devices",
+"scale": 0.882
+},
+"menu_download_round": {
+"ph": "arrow-circle-down",
+"scale": 1.116
+},
+"menu_edit_appearance": {
+"ph": "palette",
+"scale": 1.15
+},
+"menu_profile_colors": {
+"ph": "palette",
+"scale": 1.082
+},
+"menu_face": {
+"ph": "scan-smiley",
+"scale": 1.174
+},
+"menu_folder_add": {
+"ph": "folder-plus",
+"scale": 1.099
+},
+"menu_hashtag": {
+"ph": "hash",
+"scale": 0.828
+},
+"menu_lightbulb": {
+"ph": "lightbulb-filament",
+"scale": 0.925
+},
+"menu_link_revoke": {
+"ph": "link-break",
+"scale": 1.101
+},
+"menu_phone": {
+"ph": "phone",
+"scale": 1.038
+},
+"menu_photo_off_24": {
+"ph": "camera-slash",
+"scale": 1.082
+},
+"menu_privacy": {
+"ph": "lock",
+"scale": 1.058
+},
+"menu_privacy_policy": {
+"ph": "shield-check",
+"scale": 1.134
+},
+"menu_2sv_on": {
+"ph": "shield-check",
+"scale": 1.134
+},
+"menu_quality_hd": {
+"ph": "high-definition",
+"scale": 1.116
+},
+"menu_quality_sd": {
+"ph": "standard-definition",
+"scale": 1.116
+},
+"menu_random": {
+"ph": "dice-five",
+"scale": 1.174
+},
+"menu_shop": {
+"ph": "storefront",
+"scale": 1.116
+},
+"menu_unlock": {
+"ph": "lock-key-open",
+"scale": 1.058
+},
+"menu_username_change": {
+"ph": "at",
+"scale": 1.082
+},
+"menu_verification": {
+"ph": "seal-check",
+"scale": 1.082
+},
+"menu_video_chromecast": {
+"ph": "screencast",
+"scale": 0.896
+},
+"menu_video_loop": {
+"ph": "repeat",
+"scale": 1.031
+},
+"menu_video_pip": {
+"ph": "picture-in-picture",
+"scale": 1.014
+},
+"menu_views_reactions": {
+"ph": "heart",
+"scale": 0.972
+},
+"menu_views_recent": {
+"ph": "clock",
+"scale": 1.082
+},
+"menu_views_reposts": {
+"ph": "repeat",
+"scale": 1.048
+},
+"menu_website": {
+"ph": "sidebar-simple",
+"scale": 1.014
+},
+"menu_welcome_messages": {
+"ph": "hand-waving",
+"scale": 0.992
+},
+"menu_hide_gift": {
+"ph": "eye-slash",
+"scale": 0.935
+},
+"menu_transfer": {
+"ph": "arrow-circle-right",
+"scale": 1.116
+},
+"menu_videocall": {
+"ph": "video-camera",
+"scale": 0.979
+},
+"notifications_on": {
+"ph": "speaker-high",
+"scale": 1.044
+},
+"notifications_off": {
+"ph": "speaker-slash",
+"scale": 0.968
+},
+"notifications_settings": {
+"ph": "gear-six",
+"scale": 1.113
+},
+"outline_profile_call_24": {
+"ph": "phone",
+"scale": 1.003
+},
+"outline_profile_edit_24": {
+"ph": "pen",
+"scale": 0.968
+},
+"outline_profile_member_24": {
+"ph": "user-plus",
+"scale": 0.906
+},
+"outline_profile_message_24": {
+"ph": "chat-circle",
+"scale": 1.014
+},
+"outline_profile_mute_24": {
+"ph": "bell",
+"scale": 1.014
+},
+"outline_profile_unmute_24": {
+"ph": "bell-slash",
+"scale": 1.014
+},
+"outline_profile_photo": {
+"ph": "camera-plus",
+"scale": 1.116
+},
+"outline_profile_settings": {
+"ph": "gear-six",
+"scale": 0.988
+},
+"outline_profile_stop_24": {
+"ph": "minus-circle",
+"scale": 1.014
+},
+"outline_profile_video_24": {
+"ph": "video-camera",
+"scale": 0.979
+},
+"filled_profile_call_24": {
+"ph": "phone",
+"scale": 0.95
+},
+"filled_profile_edit_24": {
+"ph": "pen",
+"scale": 0.897
+},
+"filled_profile_member_24": {
+"ph": "user-plus",
+"scale": 0.848
+},
+"filled_profile_message_24": {
+"ph": "chat-circle",
+"scale": 0.981
+},
+"filled_profile_mute_24": {
+"ph": "bell",
+"scale": 0.981
+},
+"filled_profile_unmute_24": {
+"ph": "bell-slash",
+"scale": 0.981
+},
+"filled_profile_photo": {
+"ph": "camera-plus",
+"scale": 1.133
+},
+"filled_profile_settings": {
+"ph": "gear-six",
+"scale": 0.941
+},
+"filled_profile_stop_24": {
+"ph": "minus-circle",
+"scale": 0.913
+},
+"filled_profile_video_24": {
+"ph": "video-camera",
+"scale": 0.965
+},
+"outline_add_account": {
+"ph": "user-circle-plus",
+"scale": 1.18
+},
+"outline_ai_translate2": {
+"ph": "translate",
+"scale": 1.003
+},
+"outline_attach_camera_24": {
+"ph": "camera",
+"scale": 0.981
+},
+"outline_fab_story_24": {
+"ph": "camera",
+"scale": 0.981
+},
+"outline_groups_24": {
+"ph": "users",
+"scale": 0.946
+},
+"outline_message_time_24": {
+"ph": "clock",
+"scale": 0.845
+},
+"outline_poll_add_24": {
+"ph": "plus",
+"scale": 0.807
+},
+"outline_poll_attach_24": {
+"ph": "paperclip",
+"scale": 0.964
+},
+"outline_poll_emoji_24": {
+"ph": "smiley",
+"scale": 0.981
+},
+"outline_question_mark": {
+"ph": "question-mark",
+"scale": 0.824
+},
+"outline_saved_24": {
+"ph": "bookmark-simple",
+"scale": 1.003
+},
+"outline_shield_check": {
+"ph": "shield-check",
+"scale": 1.134
+},
+"outline_shield_plain_24": {
+"ph": "shield",
+"scale": 1.134
+},
+"filled_fab_compose_32": {
+"ph": "pen",
+"scale": 0.858
+},
+"input_attach": {
+"ph": "paperclip",
+"scale": 0.985
+},
+"input_smile": {
+"ph": "smiley",
+"scale": 1.0
+},
+"input_keyboard": {
+"ph": "keyboard",
+"scale": 0.941
+},
+"input_mic": {
+"ph": "microphone",
+"scale": 0.934
+},
+"input_notify_on": {
+"ph": "bell",
+"scale": 0.971
+},
+"input_notify_off": {
+"ph": "bell-slash",
+"scale": 0.971
+},
+"input_clear": {
+"ph": "x",
+"scale": 0.8
+},
+"input_done": {
+"ph": "check",
+"scale": 0.8
+},
+"input_forward": {
+"ph": "arrow-bend-up-right",
+"scale": 0.8
+},
+"input_reply": {
+"ph": "arrow-bend-up-left",
+"scale": 0.8
+},
+"input_message": {
+"ph": "chat-circle",
+"scale": 1.082
+},
+"chats_pin": {
+"ph": "push-pin",
+"scale": 1.031
+},
+"chats_unpin": {
+"ph": "push-pin-slash",
+"scale": 1.065
+},
+"tabs_link_24": {
+"ph": "link",
+"scale": 0.909
+},
+"sg_plugin": {
+"ph": "puzzle-piece",
+"scale": 1.058
+},
+"sg_fx_chipmunk": {
+"ph": "balloon",
+"scale": 1.058
+},
+"sg_fx_deep": {
+"ph": "speaker-low",
+"scale": 1.058
+},
+"sg_fx_echo": {
+"ph": "mountains",
+"scale": 1.058
+},
+"sg_fx_radio": {
+"ph": "radio",
+"scale": 1.058
+},
+"sg_fx_hall": {
+"ph": "bank",
+"scale": 1.058
+},
+"sg_fx_alien": {
+"ph": "alien",
+"scale": 1.058
+},
+"sg_fx_underwater": {
+"ph": "fish",
+"scale": 1.058
+},
+"tab_article": {
+"ph": "article",
+"scale": 1.072
+},
+"tab_calls": {
+"ph": "phone",
+"scale": 1.116
+},
+"tab_chats": {
+"ph": "chat-circle",
+"scale": 1.072
+},
+"tab_checklist": {
+"ph": "list-checks",
+"scale": 1.163
+},
+"tab_colors": {
+"ph": "palette",
+"scale": 1.072
+},
+"tab_contacts": {
+"ph": "user-circle",
+"scale": 1.072
+},
+"tab_emoji": {
+"ph": "smiley",
+"scale": 1.072
+},
+"tab_feed": {
+"ph": "newspaper",
+"scale": 0.994
+},
+"tab_files": {
+"ph": "file",
+"scale": 1.072
+},
+"tab_gallery": {
+"ph": "image",
+"scale": 1.072
+},
+"tab_gift": {
+"ph": "gift",
+"scale": 1.072
+},
+"tab_location": {
+"ph": "map-pin",
+"scale": 0.989
+},
+"tab_music": {
+"ph": "music-note",
+"scale": 1.116
+},
+"tab_poll": {
+"ph": "chart-bar-horizontal",
+"scale": 1.163
+},
+"tab_replies": {
+"ph": "arrow-bend-up-left",
+"scale": 1.072
+},
+"tab_settings": {
+"ph": "gear-six",
+"scale": 0.994
+},
+"tab_sticker": {
+"ph": "smiley-sticker",
+"scale": 1.072
+},
+"tab_wallet": {
+"ph": "wallet",
+"scale": 1.116
+},
+"tabf_article": {
+"ph": "article-fill",
+"scale": 1.072
+},
+"tabf_calls": {
+"ph": "phone-fill",
+"scale": 1.116
+},
+"tabf_chats": {
+"ph": "chat-circle-fill",
+"scale": 1.072
+},
+"tabf_checklist": {
+"ph": "list-checks-fill",
+"scale": 1.163
+},
+"tabf_colors": {
+"ph": "palette-fill",
+"scale": 1.072
+},
+"tabf_contacts": {
+"ph": "user-circle-fill",
+"scale": 1.072
+},
+"tabf_emoji": {
+"ph": "smiley-fill",
+"scale": 1.072
+},
+"tabf_feed": {
+"ph": "newspaper-fill",
+"scale": 0.994
+},
+"tabf_files": {
+"ph": "file-fill",
+"scale": 1.072
+},
+"tabf_gallery": {
+"ph": "image-fill",
+"scale": 1.072
+},
+"tabf_gift": {
+"ph": "gift-fill",
+"scale": 1.072
+},
+"tabf_location": {
+"ph": "map-pin-fill",
+"scale": 0.989
+},
+"tabf_music": {
+"ph": "music-note-fill",
+"scale": 1.116
+},
+"tabf_poll": {
+"ph": "chart-bar-horizontal-fill",
+"scale": 1.163
+},
+"tabf_replies": {
+"ph": "arrow-bend-up-left-fill",
+"scale": 1.072
+},
+"tabf_settings": {
+"ph": "gear-six-fill",
+"scale": 0.994
+},
+"tabf_sticker": {
+"ph": "smiley-sticker-fill",
+"scale": 1.072
+},
+"tabf_wallet": {
+"ph": "wallet-fill",
+"scale": 1.116
+}
+}
