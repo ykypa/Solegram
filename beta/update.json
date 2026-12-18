@@ -1,19 +1,19 @@
 {
-  "salt": "dfaadafe5d9cc62d3a5a6abcc992af26",
+  "salt": "ef45a7be1ead2f6cfdc41ebd6883c194",
   "iter": 120000,
-  "check": "9d04c4d64a8576b8df4aaf8c84108a0c7e7f517518b7f2bd8b4b4e4af96d5992",
-  "version": "3.6.1-beta16",
-  "build": 383,
-  "apk": "beta/Solegram-3.6.1-beta16-b383.sealed",
-  "size": 78377140,
-  "sha256": "ac70b3a386d5110b38680701b2fe612eda51009a92e7a76fb0bf6f56feb11f0d",
-  "sealedSize": 78377140,
-  "sealedSha256": "ba8c26620d2de4cfa61c0d662413822f41442b663e5538c8769ae2fa2e1a6c29",
-  "iv": "d92655d01f3546d4a31c59ca9a744abc",
-  "mac": "2a68c5359812b75fc408f20f3ebf8ca5e80bdf11eb9a96096c1f3d6c14f461c3",
+  "check": "3a6bc6632104934df00463eccd2111ba0c4d965f6d852ca7591ace4866f6fdd3",
+  "version": "3.6.2-beta1",
+  "build": 385,
+  "apk": "beta/Solegram-3.6.2-beta1-b385.sealed",
+  "size": 78698991,
+  "sha256": "ed97e7272f6665cd0f9b849f83b6c8c159448c826071b380d962c3540fc55df4",
+  "sealedSize": 78698991,
+  "sealedSha256": "0848f9fe1889057e83a5287cc2f2bcbabca96c22aa0652f3ccdac565876e5d5a",
+  "iv": "6cb15edfc3cbc0f5068d4768a5046ef5",
+  "mac": "8ca0bdfb0fe614fed2c0f39afdd11700deee7f387089ab6ad509c9e7f6ffebc5",
   "changelog": {
-    "iv": "e462513a5911f7115ca2770ffa4ffee5",
-    "data": "ekjiEDxtr6L7p9NM4tBFP75zWftpAu20Pd4+UO1pqzWgIykcv61uAJYBa0fz81sKUrpbHrXdEfd9dJ+95PDQadracnxRNWF63CVyrgddfbH4S8Z6uBPBfs23O8udwXvSHVDidxbmTFIn+YJKl44oLMMljRVzmev58PV3aRe6yqWPv2BoAYXP",
-    "mac": "912d9f563ef03f638558536ce2f8de285fa8a824916a9aacec5b0a77a57c9920"
+    "iv": "b878a678f31813b73c6c5fb3011d4562",
+    "data": "lXaKUm8rQU+8dyD2mfnQA0d/qPNoCNmw7/7b8gIIuTrS8p1smH9Bv52qHuNgQYXxVsxr5luNagejVyz4jQMLGhO0577n2Dk6dr33XddH8b5onJobjbosSEc3+D686rb9V0cGZZLdWknEfA7YOU4K3EM6tfapST0JMur1lC4qut+RZ/PxKTpmYDELGYuTct2I/O/wu/aTSlP4gYmJ09/ZQQdYsgMGEPCheYhEJz91RvjbIyhLrHuR3v+qmjC0YkYLrxMOarX2cD3DrlWJ8T+pmqF6ZHbXKpQiJB5i/iFSQ1/70RUsnT+ynhdc/HmHIDNi7u3k3mxdy8n8ueRwGAR7ath1wxEoumNE3EnZ2Fuc5g3mML3UuvRsPDTiIwpoikACCbyo/WghowRsseOTr50AoumTo7igo6c=",
+    "mac": "7a21daa4ef5ea0a87e826adb162b3f5abd945a39a04c6044185da445db8002fe"
   }
 }

@@ -69,7 +69,6 @@ import org.telegram.ui.Components.EllipsizeSpanAnimator;
 import org.telegram.ui.Components.FireworksEffect;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SectionsScrollView;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.SnowflakesEffect;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -176,7 +175,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private View.OnTouchListener interceptTouchEventListener;
     private final Theme.ResourcesProvider resourcesProvider;
 
-    SizeNotifierFrameLayout contentView;
+    /** Draws the frosted background under the action bar and its action mode. */
+    public interface BlurredBackgroundDrawer {
+        void drawBlurRect(Canvas canvas, float y, Rect rect, Paint scrimPaint);
+    }
+
+    private BlurredBackgroundDrawer blurredBackgroundDrawer;
     boolean blurredBackground;
     public Paint blurScrimPaint = new Paint();
     Rect rectTmp = new Rect();
@@ -451,7 +455,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int p = dp(6);
         final int s = dp(46);
         // the row of buttons in the bar, in the menu's coordinates
-        final int t = (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + (getCurrentActionBarHeight() - s) / 2 - p - (int) menu.getY();
+        final int t = (occupyStatusBar ? getStatusBarInset() : 0) + (getCurrentActionBarHeight() - s) / 2 - p - (int) menu.getY();
         final int shape;
         int boundsLeft, boundsRight;
         if (searchShape) {
@@ -557,7 +561,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int s = dp(46);
         final float ox = actionMode.getX();
         final float oy = actionMode.getY();
-        final int t = (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + (getCurrentActionBarHeight() - s) / 2 - p - (int) oy;
+        final int t = (occupyStatusBar ? getStatusBarInset() : 0) + (getCurrentActionBarHeight() - s) / 2 - p - (int) oy;
         final int b = t + s + p * 2;
         if (backButtonImageView != null && backButtonImageView.getVisibility() == VISIBLE && backButtonImageView.getAlpha() > 0.02f) {
             if (solegramActionBackGlass == null) {
@@ -895,7 +899,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final float half = s / 2f;
             final View itemMenu = (View) item.getParent();
             final float cx = (itemMenu != null ? itemMenu.getX() : 0) + item.getX() + item.getWidth() / 2f;
-            final float cy = (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + getCurrentActionBarHeight() / 2f;
+            final float cy = (occupyStatusBar ? getStatusBarInset() : 0) + getCurrentActionBarHeight() / 2f;
             out.set(cx - half, cy - half, cx + half, cy + half);
             return false;
         }
@@ -1156,7 +1160,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         boolean clip = shouldClipChild(child);
         if (clip) {
             canvas.save();
-            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0), getMeasuredWidth(), getMeasuredHeight());
+            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
@@ -1550,7 +1554,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 if (blurredBackground && drawBlur && actionModeColor != 0) {
                     rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
                     blurScrimPaint.setColor(actionModeColor);
-                    contentView.drawBlurRect(canvas, 0, rectTmp, blurScrimPaint, true);
+                    blurredBackgroundDrawer.drawBlurRect(canvas, 0, rectTmp, blurScrimPaint);
                 }
                 super.dispatchDraw(canvas);
             }
@@ -1563,22 +1567,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     doOnActionModeFactorChanged.run();
                 }
             }
-
-            @Override
-            protected void onAttachedToWindow() {
-                super.onAttachedToWindow();
-                if (contentView != null) {
-                    contentView.blurBehindViews.add(this);
-                }
-            }
-
-            @Override
-            protected void onDetachedFromWindow() {
-                super.onDetachedFromWindow();
-                if (contentView != null) {
-                    contentView.blurBehindViews.remove(this);
-                }
-            }
         };
         actionMode.setTranslationX(glassMode ? -dp(10) : 0);
         actionMode.setGlassMode(glassMode);
@@ -1588,7 +1576,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionMode, Theme.key_actionBarActionModeDefault, resourcesProvider);
         }
         addView(actionMode, indexOfChild(backButtonImageView));
-        actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+        actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionMode.getLayoutParams();
         layoutParams.height = LayoutHelper.MATCH_PARENT;
         layoutParams.width = LayoutHelper.MATCH_PARENT;
@@ -1921,7 +1909,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionModeTop, Theme.key_actionBarActionModeDefaultTop, resourcesProvider);
             addView(actionModeTop);
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getStatusBarInset();
             layoutParams.width = LayoutHelper.MATCH_PARENT;
             layoutParams.gravity = Gravity.TOP | Gravity.LEFT;
             actionModeTop.setLayoutParams(layoutParams);
@@ -2228,14 +2216,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         ignoreLayoutRequest = true;
         if (actionModeTop != null) {
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getStatusBarInset();
         }
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }
         ignoreLayoutRequest = false;
 
-        setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + extraHeight);
+        setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? getStatusBarInset() : 0) + extraHeight);
 
         int textLeft;
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
@@ -2356,7 +2344,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        int additionalTop = occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        int additionalTop = occupyStatusBar ? getStatusBarInset() : 0;
         if (prevWidth != getMeasuredWidth()) {
             prevWidth = getMeasuredWidth();
             checkAvatarContainerWidth(animatorAvatarContainerWidth.isAnimating());
@@ -2613,10 +2601,27 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return isSearchFieldVisible;
     }
 
+    /** The status bar's height of the bar's own window (a sheet's) when it has insets of its own; -1: the app's. */
+    private int statusBarInsetOverride = -1;
+
+    public void setStatusBarInsetOverride(int inset) {
+        if (statusBarInsetOverride != inset) {
+            statusBarInsetOverride = inset;
+            if (actionMode != null) {
+                actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
+            }
+            requestLayout();
+        }
+    }
+
+    protected int getStatusBarInset() {
+        return statusBarInsetOverride >= 0 ? statusBarInsetOverride : AndroidUtilities.statusBarHeight;
+    }
+
     public void setOccupyStatusBar(boolean value) {
         occupyStatusBar = value;
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }
     }
 
@@ -2982,10 +2987,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return Theme.getColor(key, resourcesProvider);
     }
 
-    public void setDrawBlurBackground(SizeNotifierFrameLayout contentView) {
+    public void setDrawBlurBackground(BlurredBackgroundDrawer drawer) {
         blurredBackground = true;
-        this.contentView = contentView;
-        contentView.blurBehindViews.add(this);
+        blurredBackgroundDrawer = drawer;
         setBackground(null);
     }
 
@@ -3354,7 +3358,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         // Solegram: the bubbles of an ordinary header stay on its row of buttons, also when the bar is taller (tabs under it)
         final int t = solegramButtonsGlass
-            ? (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + (getCurrentActionBarHeight() - s) / 2 - p
+            ? (occupyStatusBar ? getStatusBarInset() : 0) + (getCurrentActionBarHeight() - s) / 2 - p
             : getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
         final int b = t + s + p * 2;
 
@@ -3412,11 +3416,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (blurredBackground && actionBarColor != Color.TRANSPARENT) {
             rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             blurScrimPaint.setColor(actionBarColor);
-            if (adaptiveBackground) {
-                contentView.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint, true, 1.0f - adaptive_backgroundFactor());
-            } else {
-                contentView.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint, true);
-            }
+            blurredBackgroundDrawer.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint);
         }
 
         // Solegram: the back button's bubble, over the header's own panel; it gives way to the selection bar
@@ -3546,6 +3546,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean adaptiveBackground, adaptiveBackgroundHideTitle;
     // on tablets background stays in its top (gray) state regardless of scroll
     private boolean adaptiveBackgroundStatic;
+    /**
+     * Solegram: how frosted a blurred header is now: with an adaptive background it turns frosted as the list slides
+     * under it (Telegram up to 13.4.1 passed this to its blur drawer; 13.4.6 dropped the argument).
+     */
+    public float solegramFrostedAmount() {
+        // (the selection bar is always fully frosted, as before)
+        return adaptiveBackground && !isActionModeShowed() ? 1.0f - adaptive_backgroundFactor() : 1f;
+    }
+
     private float adaptive_backgroundFactor() {
         return adaptiveBackgroundStatic ? 1.0f : onTopAnimated;
     }

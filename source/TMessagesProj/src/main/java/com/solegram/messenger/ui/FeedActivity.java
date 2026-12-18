@@ -75,6 +75,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
 
     private boolean hasMainTabs;
     private SizeNotifierFrameLayout contentView;
+    private org.telegram.ui.ActionBar.ActionBar.BlurredBackgroundDrawer sgBlurDrawer;
     private RecyclerListView listView;
     private LinearLayoutManager layoutManager;
     private Adapter adapter;
@@ -253,15 +254,10 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 return super.drawChild(canvas, child, drawingTime);
             }
 
-            @Override
-            public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
-                drawFrostedHeader(canvas, y, rectTmp, blurScrimPaint, 1f);
-            }
-
-            @Override
-            public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top, float alpha) {
-                // the header is solid while the feed sits at the top and turns frosted once posts slide under it
-                drawFrostedHeader(canvas, y, rectTmp, blurScrimPaint, alpha);
+            {
+                // Solegram: the header's blur drawer (13.4.6's ActionBar.BlurredBackgroundDrawer); the header is solid while
+                // the list sits at the top and turns frosted once it slides under it
+                sgBlurDrawer = (canvas, y, rectTmp, blurScrimPaint) -> drawFrostedHeader(canvas, y, rectTmp, blurScrimPaint, actionBar != null ? actionBar.solegramFrostedAmount() : 1f);
             }
 
             private void drawFrostedHeader(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, float frosted) {
@@ -345,7 +341,7 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
                 SolegramFloatingHeader.factory(iBlur3SourceGlass, getThemedColor(Theme.key_windowBackgroundGray), contentView), resourceProvider);
         } else {
             actionBar.setAdaptiveBackground(listView);
-            actionBar.setDrawBlurBackground(contentView);
+            actionBar.setDrawBlurBackground(sgBlurDrawer);
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);

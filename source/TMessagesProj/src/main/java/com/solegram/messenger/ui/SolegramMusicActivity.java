@@ -87,6 +87,7 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
     private org.telegram.ui.Components.blur3.capture.IBlur3Capture iBlur3Capture;
     private SolegramFloatingHeader headerFade;
     private org.telegram.ui.Components.SizeNotifierFrameLayout contentView;
+    private org.telegram.ui.ActionBar.ActionBar.BlurredBackgroundDrawer sgBlurDrawer;
     private final ArrayList<android.graphics.RectF> iBlur3Positions = new ArrayList<>();
     private final android.graphics.RectF iBlur3PositionActionBar = new android.graphics.RectF();
     private final android.graphics.RectF iBlur3PositionMainTabs = new android.graphics.RectF();
@@ -230,14 +231,10 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
                 return super.drawChild(canvas, child, drawingTime);
             }
 
-            @Override
-            public void drawBlurRect(android.graphics.Canvas canvas, float y, android.graphics.Rect rectTmp, android.graphics.Paint blurScrimPaint, boolean top) {
-                frosted(canvas, y, rectTmp, blurScrimPaint, 1f);
-            }
-
-            @Override
-            public void drawBlurRect(android.graphics.Canvas canvas, float y, android.graphics.Rect rectTmp, android.graphics.Paint blurScrimPaint, boolean top, float alpha) {
-                frosted(canvas, y, rectTmp, blurScrimPaint, alpha);
+            {
+                // Solegram: the header's blur drawer (13.4.6's ActionBar.BlurredBackgroundDrawer); the header is solid while
+                // the list sits at the top and turns frosted once it slides under it
+                sgBlurDrawer = (canvas, y, rectTmp, blurScrimPaint) -> frosted(canvas, y, rectTmp, blurScrimPaint, actionBar != null ? actionBar.solegramFrostedAmount() : 1f);
             }
 
             private void frosted(android.graphics.Canvas canvas, float y, android.graphics.Rect rectTmp, android.graphics.Paint blurScrimPaint, float amount) {
@@ -301,7 +298,7 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
             SolegramFloatingHeader.setupButtons(actionBar, SolegramFloatingHeader.factory(iBlur3SourceGlass, bg, contentView), getResourceProvider());
         } else {
             actionBar.setAdaptiveBackground(listView);
-            actionBar.setDrawBlurBackground(contentView);
+            actionBar.setDrawBlurBackground(sgBlurDrawer);
         }
         updatePadding();
         rebuild();
