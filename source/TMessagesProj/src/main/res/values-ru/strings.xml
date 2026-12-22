@@ -2842,20 +2842,5 @@
     <string name="SG_SignatureEditTitle">Место и размер</string>
     <string name="SG_SignatureEditInfo">Перетащите подпись и растяните её двумя пальцами, чтобы изменить размер. Остальные подписи останутся на месте.</string>
     <string name="SG_SignatureCardOpen">Нажмите, чтобы посмотреть</string>
-    <string name="SG_TreeHelloText">🎄 Давайте вместе украсим ёлку! В Solegram она видна в этом чате слева сверху</string>
-    <string name="SG_TreeUpdateText">🎄 Новые игрушки на ёлке</string>
-    <string name="SG_TreeRemoveText">🎄 С ёлки сняли игрушку</string>
-    <string name="SG_TreePhotoText">🎄 Фото на ёлку</string>
-    <string name="SG_TreeDialogPreview">🎄 Ёлка украшена</string>
-    <string name="SG_TreeMenu">Украсить ёлку</string>
-    <string name="SG_TreeTitle">Новогодняя ёлка</string>
-    <string name="SG_TreeHint">Перетаскивайте игрушки, двумя пальцами меняйте размер и поворот. Чтобы снять игрушку, бросьте её в корзину.</string>
-    <string name="SG_TreeHintNew">Повесьте первые игрушки и пригласите собеседников: ёлка будет видна в этом чате до 17 января.</string>
-    <string name="SG_TreeAddSticker">Стикеры и эмодзи</string>
-    <string name="SG_TreeAddPhoto">Фото</string>
-    <string name="SG_TreeInvite">Пригласить украшать</string>
-    <string name="SG_TreeDone">Готово</string>
-    <string name="SG_TreeFull">На ёлке уже %1$d игрушек</string>
-    <string name="SG_TreeCantUse">Этот стикер нельзя повесить на ёлку</string>
     <!-- SOLEGRAM END -->
 </resources>

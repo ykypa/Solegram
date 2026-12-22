@@ -407,8 +407,6 @@ public class MessageObject {
     public boolean forceAvatar;
     public Drawable customAvatarDrawable;
     public boolean isSaved;
-    /** Solegram: a change of the chat's New Year tree (hidden in the chat; SolegramTree reads it). */
-    public boolean sgTreeAction;
     public boolean isSavedFiltered;
     public String quick_reply_shortcut;
     public int searchType;
@@ -2079,7 +2077,6 @@ public class MessageObject {
 
         currentAccount = accountNum;
         com.solegram.messenger.SolegramPremiumStickers.transform(accountNum, message); // Solegram: a Premium sticker sent by a Solegram user without Premium
-        sgTreeAction = message != null && com.solegram.messenger.SolegramTree.isAction(message.message);
         messageOwner = message;
         replyMessageObject = replyToMessage;
         eventId = eid;

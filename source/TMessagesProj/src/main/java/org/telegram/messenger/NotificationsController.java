@@ -1096,14 +1096,6 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         if (messageObjects != null) {
-            // Solegram: changes of a chat's New Year tree are quiet (they are hidden in the chat too)
-            for (int i = messageObjects.size() - 1; i >= 0; i--) {
-                final MessageObject m = messageObjects.get(i);
-                if (m != null && (m.sgTreeAction || com.solegram.messenger.SolegramTree.looksLikeAction(m.messageText)
-                    || m.messageOwner != null && (com.solegram.messenger.SolegramTree.isAction(m.messageOwner.message) || com.solegram.messenger.SolegramTree.looksLikeAction(m.messageOwner.message)))) {
-                    messageObjects.remove(i);
-                }
-            }
             for (int i = 0; i < messageObjects.size(); ++i) {
                 final MessageObject messageObject = messageObjects.get(i);
                 if (messageObject != null && messageObject.messageOwner != null&& !messageObject.isOutOwner() && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {

@@ -2588,19 +2588,4 @@
     <string name="SG_SignatureEditTitle">Place and size</string>
     <string name="SG_SignatureEditInfo">Drag the signature and pinch it with two fingers to change its size. The others stay where they are.</string>
     <string name="SG_SignatureCardOpen">Tap to look at it</string>
-    <string name="SG_TreeHelloText">🎄 Let\'s decorate a tree together! In Solegram it is at the top left of this chat</string>
-    <string name="SG_TreeUpdateText">🎄 New ornaments on the tree</string>
-    <string name="SG_TreeRemoveText">🎄 An ornament was taken off the tree</string>
-    <string name="SG_TreePhotoText">🎄 A photo for the tree</string>
-    <string name="SG_TreeDialogPreview">🎄 The tree was decorated</string>
-    <string name="SG_TreeMenu">Decorate a tree</string>
-    <string name="SG_TreeTitle">New Year tree</string>
-    <string name="SG_TreeHint">Drag the ornaments; pinch with two fingers to resize and turn them. To take one off, drop it on the bin.</string>
-    <string name="SG_TreeHintNew">Hang the first ornaments and invite the others: the tree stays in this chat until 17 January.</string>
-    <string name="SG_TreeAddSticker">Stickers and emoji</string>
-    <string name="SG_TreeAddPhoto">Photo</string>
-    <string name="SG_TreeInvite">Invite to decorate</string>
-    <string name="SG_TreeDone">Done</string>
-    <string name="SG_TreeFull">The tree already has %1$d ornaments</string>
-    <string name="SG_TreeCantUse">This sticker can\'t go on the tree</string>
 </resources>
