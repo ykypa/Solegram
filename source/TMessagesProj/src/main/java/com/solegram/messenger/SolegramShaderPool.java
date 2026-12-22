@@ -120,7 +120,7 @@ public final class SolegramShaderPool {
         }
         keep(R.raw.solegram_glass_shader, 10);
         keep(R.raw.liquid_glass_arrow_shader, 2);
-        keep(R.raw.solegram_tab_lens_shader, 1);
+        keep(R.raw.solegram_tab_lens_shader, 4);
         keep(R.raw.solegram_lens_shader, 3);
     }
 }

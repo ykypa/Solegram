@@ -640,7 +640,9 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             final float lensTop = top, lensBottom = bottom, lensLeft = left, lensRight = right;
             final int lensThumbX = thumbX;
             com.solegram.messenger.ui.LiquidControls.drawSliderThumb(canvas, solegramCx, centerY, solegramTw, solegramTh, solegramActiveValue, c -> {
-                // the same track as above (it is left out under the glass): background, buffered part, fill
+                // what lies under the control (its surface, the labels over it), then the same track as above (it is
+                // left out under the glass): background, buffered part, fill
+                com.solegram.messenger.ui.LiquidControls.drawBehind(SeekBarView.this, c, resourcesProvider);
                 innerPaint1.setColor(getThemedColor(Theme.key_player_progressBackground));
                 drawProgressBar(c, solegramTrackRect, innerPaint1);
                 if (bufferedProgress > 0) {

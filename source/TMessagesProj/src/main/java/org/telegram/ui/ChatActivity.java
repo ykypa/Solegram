@@ -14194,6 +14194,13 @@ public class ChatActivity extends BaseFragment implements
     }
 
     /** The glass of the hints over the chat, e.g. those of its input. */
+    /** Solegram: a glass made with the chat's factory went away before the chat (the send ring). */
+    public void solegramForgetGlass(org.telegram.utils.glass.GlassDrawable glass) {
+        if (glass != null) {
+            getGlassEngine().unregisterDrawable(glass);
+        }
+    }
+
     public BlurredBackgroundDrawableViewFactory getGlassHintFactory() {
         return glassBackgroundDrawableFactory;
     }
@@ -19772,6 +19779,7 @@ public class ChatActivity extends BaseFragment implements
                 || child == topicsPanel // its dim over the cutout too, the panel under the navigation bar
                 || child instanceof SimpleActionBarMenuOverlay // over the header too: the menus grow out of its buttons
                 || child instanceof com.solegram.messenger.ui.SolegramSnowView // New Year snow over the wallpaper
+                || child instanceof com.solegram.messenger.ui.SolegramSendRing // the send ring: the button's place is measured from the top left
             );
         }
 
@@ -31935,6 +31943,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onPause() {
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+        if (chatActivityEnterView != null) {
+            chatActivityEnterView.closeSendRing(); // Solegram send ring
+        }
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();
         solegramWatchScreenshots(false);
@@ -38589,6 +38600,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public boolean onBackPressed(boolean invoked) {
         if (chatActivityEnterView != null && (invoked ? chatActivityEnterView.closeVoiceLangMenu() : chatActivityEnterView.hasVoiceLangMenu())) return false; // [LANG-MENU-BACK]
+        if (chatActivityEnterView != null && (invoked ? chatActivityEnterView.closeSendRing() : chatActivityEnterView.hasSendRing())) return false; // Solegram send ring
         // the chat's menu is opened over the topics panel: it closes first
         if (actionBar != null && actionBar.getOpenMenuOverlay() != null) {
             if (invoked) actionBar.closeMenuOverlay(true);

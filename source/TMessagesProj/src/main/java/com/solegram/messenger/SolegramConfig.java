@@ -292,6 +292,8 @@ public class SolegramConfig {
     public static boolean showMessageId;
     public static boolean showUserId = true;
     public static boolean sendSilently;
+    /** The send button's long press opens the actions as a ring round it (SolegramSendRing). */
+    public static boolean sendRing = true;
     public static boolean disableLinkPreviews;
     public static boolean voiceOnlyRecord;
     public static boolean disableSwipeToReply;
@@ -337,6 +339,16 @@ public class SolegramConfig {
     public static boolean feedSkipMuted;
     /** Posts from channels similar to the followed ones, now and then between the followed posts. */
     public static boolean feedRecommendations = true;
+    // feed amounts (FeedSettingsActivity): a recommended post after every N own ones, how many similar channels,
+    // posts per similar channel, posts per own channel; per kind of post: all / about half / none
+    public static final int FEED_ALL = 0, FEED_HALF = 1, FEED_NONE = 2;
+    public static int feedRecEvery = 3;
+    public static int feedRecChannels = 24;
+    public static int feedRecPosts = 3;
+    public static int feedPostsPerChannel = 10;
+    public static int feedMediaPosts = FEED_ALL;
+    public static int feedTextPosts = FEED_ALL;
+    public static int feedReposts = FEED_ALL;
     /** Chat translation (the banner in foreign chats) without Premium, through Google Translate. */
     public static boolean freeTranslate = true;
     /** Chats in other languages open already translated. */
@@ -722,6 +734,7 @@ public class SolegramConfig {
         showMessageId = p.getBoolean("showMessageId", false);
         showUserId = p.getBoolean("showUserId", true);
         sendSilently = p.getBoolean("sendSilently", false);
+        sendRing = p.getBoolean("sendRing", true);
         disableLinkPreviews = p.getBoolean("disableLinkPreviews", false);
         voiceOnlyRecord = p.getBoolean("voiceOnlyRecord", false);
         disableSwipeToReply = p.getBoolean("disableSwipeToReply", false);
@@ -750,6 +763,13 @@ public class SolegramConfig {
         contactsSwipe = p.getBoolean("contactsSwipe", true);
         feedSkipMuted = p.getBoolean("feedSkipMuted", false);
         feedRecommendations = p.getBoolean("feedRecommendations", true);
+        feedRecEvery = clamp(p.getInt("feedRecEvery", 3), 1, 10);
+        feedRecChannels = clamp(p.getInt("feedRecChannels", 24), 4, 40);
+        feedRecPosts = clamp(p.getInt("feedRecPosts", 3), 1, 6);
+        feedPostsPerChannel = clamp(p.getInt("feedPostsPerChannel", 10), 3, 20);
+        feedMediaPosts = clamp(p.getInt("feedMediaPosts", FEED_ALL), FEED_ALL, FEED_NONE);
+        feedTextPosts = clamp(p.getInt("feedTextPosts", FEED_ALL), FEED_ALL, FEED_NONE);
+        feedReposts = clamp(p.getInt("feedReposts", FEED_ALL), FEED_ALL, FEED_NONE);
         freeTranslate = p.getBoolean("freeTranslate", true);
         autoTranslate = p.getBoolean("autoTranslate", false);
 
@@ -974,6 +994,7 @@ public class SolegramConfig {
 
     private static boolean defaultBoolean(String key) {
         switch (key) {
+            case "sendRing":
             case "hapticTaps":
             case "hapticLong":
             case "hapticTicks":

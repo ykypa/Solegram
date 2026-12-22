@@ -215,6 +215,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SHOW_ID = 208;
     private static final int ID_SHOW_MESSAGE_ID = 209;
     private static final int ID_SEND_SILENTLY = 210;
+    private static final int ID_SEND_RING = 4521;
     private static final int ID_NO_LINK_PREVIEWS = 211;
     private static final int ID_VOICE_ONLY = 212;
     private static final int ID_NO_SWIPE_REPLY = 213;
@@ -312,6 +313,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_CONTACTS_SWIPE = 415;
     private static final int ID_FEED_SKIP_MUTED = 416;
     private static final int ID_FEED_RECOMMENDED = 4482;
+    private static final int ID_FEED_SETTINGS = 4520;
     private static final int ID_CLOUD = 4484;
     private static final int ID_OPEN_FEED = 417;
     private static final int ID_ADD_ACCOUNT = 418;
@@ -1141,6 +1143,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asHeader(getString(R.string.SG_Sending)));
         items.add(UItem.asButtonCheck(ID_IOS_INPUT_BAR, getString(R.string.SG_IosInputBar), getString(R.string.SG_IosInputBarInfo)).setChecked(SolegramConfig.iosInputBar));
         items.add(UItem.asButtonCheck(ID_SEND_SILENTLY, getString(R.string.SG_SendSilently), getString(R.string.SG_SendSilentlyInfo)).setChecked(SolegramConfig.sendSilently));
+        items.add(UItem.asButtonCheck(ID_SEND_RING, getString(R.string.SG_SendRing), getString(R.string.SG_SendRingInfo)).setChecked(SolegramConfig.sendRing));
         items.add(UItem.asButtonCheck(ID_NO_LINK_PREVIEWS, getString(R.string.SG_NoLinkPreviews), getString(R.string.SG_NoLinkPreviewsInfo)).setChecked(SolegramConfig.disableLinkPreviews));
         items.add(UItem.asButtonCheck(ID_VOICE_ONLY, getString(R.string.SG_VoiceOnly), getString(R.string.SG_VoiceOnlyInfo)).setChecked(SolegramConfig.voiceOnlyRecord));
         items.add(UItem.asButtonCheck(ID_FORWARD_NO_AUTHOR, getString(R.string.SG_ForwardNoAuthor), getString(R.string.SG_ForwardNoAuthorInfo)).setChecked(SolegramConfig.forwardWithoutAuthor));
@@ -2558,6 +2561,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asButtonCheck(ID_CONTACTS_SWIPE, getString(R.string.SG_ContactsSwipe), getString(R.string.SG_ContactsSwipeInfo)).setChecked(SolegramConfig.contactsSwipe));
         items.add(UItem.asCheck(ID_FEED_SKIP_MUTED, getString(R.string.SG_FeedSkipMuted)).setChecked(SolegramConfig.feedSkipMuted));
         items.add(UItem.asButtonCheck(ID_FEED_RECOMMENDED, getString(R.string.SG_FeedRecommendations), getString(R.string.SG_FeedRecommendationsInfo)).setChecked(SolegramConfig.feedRecommendations));
+        items.add(UItem.asButton(ID_FEED_SETTINGS, R.drawable.msg_settings, getString(R.string.SG_FeedSettings)));
         items.add(tile(UItem.asButton(ID_OPEN_FEED, R.drawable.msg_channel, getString(R.string.SG_OpenFeed)), TILE_BLUE));
         items.add(UItem.asShadow(getString(R.string.SG_FeedInfo)));
 
@@ -3387,6 +3391,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_SEND_SILENTLY:
                 toggleCheck(view, "sendSilently");
                 return;
+            case ID_SEND_RING:
+                toggleCheck(view, "sendRing");
+                return;
             case ID_NO_LINK_PREVIEWS:
                 toggleCheck(view, "disableLinkPreviews");
                 return;
@@ -3477,6 +3484,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_FEED_SKIP_MUTED:
                 toggleCheck(view, "feedSkipMuted");
                 com.solegram.messenger.FeedController.getInstance(currentAccount).reload();
+                return;
+            case ID_FEED_SETTINGS:
+                presentFragment(new FeedSettingsActivity());
                 return;
             case ID_OPEN_FEED:
                 presentFragment(new FeedActivity(new android.os.Bundle()));

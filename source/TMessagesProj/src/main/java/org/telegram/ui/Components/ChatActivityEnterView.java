@@ -4995,7 +4995,23 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public boolean isOpen() {
-                return messageSendPreview != null && messageSendPreview.isShowing() || super.isOpen();
+                return messageSendPreview != null && messageSendPreview.isShowing() || hasSendRing() || super.isOpen();
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                if (solegramRingTouch(this, event)) {
+                    final int action = event.getActionMasked();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        // the button forgets the press (no click after the long press)
+                        final MotionEvent cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.onTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    return true;
+                }
+                return super.onTouchEvent(event);
             }
 
             @Override
@@ -5033,7 +5049,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         sendButton.setAlpha(0.0f);
         sendButtonContainer.addView(sendButton, LayoutHelper.createFrame(100, DEFAULT_HEIGHT, Gravity.RIGHT | Gravity.BOTTOM));
         sendButton.setOnClickListener(view -> {
-            if ((messageSendPreview != null && messageSendPreview.isShowing()) || (runningAnimationAudio != null && runningAnimationAudio.isRunning()) || moveToSendStateRunnable != null) {
+            if (hasSendRing() || (messageSendPreview != null && messageSendPreview.isShowing()) || (runningAnimationAudio != null && runningAnimationAudio.isRunning()) || moveToSendStateRunnable != null) {
                 return;
             }
             sendMessage();
@@ -7589,6 +7605,180 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private ActionBarMenuSubItem actionScheduleButton;
+
+    // region Solegram send ring
+
+    private com.solegram.messenger.ui.SolegramSendRing solegramRing;
+    private boolean solegramNoRing;
+
+    public boolean hasSendRing() {
+        return solegramRing != null && !solegramRing.isClosing();
+    }
+
+    public boolean closeSendRing() {
+        if (!hasSendRing()) {
+            return false;
+        }
+        solegramRing.close();
+        return true;
+    }
+
+    /** The finger that long-pressed the send button drives the ring (button coordinates → the ring's). */
+    private boolean solegramRingTouch(View button, MotionEvent event) {
+        if (solegramRing == null || !solegramRing.isDragging()) {
+            return false;
+        }
+        final int[] a = new int[2], b = new int[2];
+        button.getLocationInWindow(a);
+        solegramRing.getLocationInWindow(b);
+        final float x = event.getX() + a[0] - b[0], y = event.getY() + a[1] - b[1];
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_MOVE) {
+            solegramRing.dragTo(x, y);
+        } else if (action == MotionEvent.ACTION_UP) {
+            solegramRing.dragTo(x, y);
+            solegramRing.release();
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            solegramRing.cancelDrag(); // a cancelled gesture picks nothing
+        }
+        return true;
+    }
+
+    /**
+     * Opens the send actions as a ring round the send button: the same actions the long-press menu has (schedule, when
+     * online, without / with sound, offer, AI) and «preview and effects», which opens Telegram's preview with the
+     * message effects. @return false when the ring is off or not for this place (the usual menu opens)
+     */
+    private boolean solegramShowSendRing(View view) {
+        if (solegramNoRing || !com.solegram.messenger.SolegramConfig.sendRing || parentFragment == null || isStories
+                || sizeNotifierLayout == null || sendButton == null || getContext() == null || isInScheduleMode()
+                || AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
+            return false; // (with a screen reader Telegram's menu, which it can read)
+        }
+        if (solegramRing != null) {
+            final com.solegram.messenger.ui.SolegramSendRing old = solegramRing;
+            solegramRing = null;
+            AndroidUtilities.removeFromParent(old);
+            parentFragment.solegramForgetGlass(old.getGlass());
+        }
+        final ArrayList<com.solegram.messenger.ui.SolegramSendRing.Item> items = new ArrayList<>();
+        final boolean self = UserObject.isUserSelf(parentFragment.getCurrentUser());
+        final boolean schedule = parentFragment.canScheduleMessage();
+        final boolean withoutSound = !(self || slowModeTimer > 0 && !isInScheduleMode());
+        final boolean hasText = messageEditText != null && messageEditText.length() > 0;
+
+        if (withoutSound) {
+            // with "send silently" on, this sends with sound instead
+            final boolean silentNow = com.solegram.messenger.SolegramConfig.sendSilently;
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(silentNow ? R.drawable.input_notify_on : R.drawable.input_notify_off,
+                getString(silentNow ? R.string.SG_SendWithSound : R.string.SendWithoutSound), () -> {
+                    if (silentNow) {
+                        com.solegram.messenger.SolegramHooks.allowSoundOnce(dialog_id);
+                    }
+                    sendMessageInternal(silentNow, 0, 0, 0, true);
+                }));
+        }
+        if (schedule) {
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(R.drawable.msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () ->
+                AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), new AlertsCreator.ScheduleDatePickerDelegate() {
+                    @Override
+                    public void didSelectDate(boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+                        sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, 0, true);
+                    }
+                }, resourcesProvider)));
+            final TLRPC.User user = parentFragment.getCurrentUser();
+            if (!self && dialog_id > 0 && user != null && !user.bot && !(user.status instanceof TLRPC.TL_userStatusEmpty) && !(user.status instanceof TLRPC.TL_userStatusOnline)
+                    && !(user.status instanceof TLRPC.TL_userStatusRecently) && !(user.status instanceof TLRPC.TL_userStatusLastMonth) && !(user.status instanceof TLRPC.TL_userStatusLastWeek)) {
+                items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(R.drawable.msg_online, getString(R.string.SendWhenOnline), () ->
+                    sendMessageInternal(true, 0x7FFFFFFE, 0, 0, true)));
+            }
+        }
+        if (delegate != null && ChatObject.isMonoForum(parentFragment.getCurrentChat())) {
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(R.drawable.input_suggest_paid_24, getString(R.string.PostSuggestionsSendWithOffer), () ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (delegate != null) {
+                        delegate.didPressSuggestionButton();
+                    }
+                }, 300)));
+        }
+        if (com.solegram.messenger.SolegramConfig.aiWriter && parentFragment.getCurrentEncryptedChat() == null && messageEditText != null && messageEditText.length() > 1) {
+            final String text = messageEditText.getText().toString();
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(R.drawable.sg_ai_spark, getString(R.string.SG_AiImprove), () ->
+                AndroidUtilities.runOnUIThread(() -> com.solegram.messenger.ui.SolegramAiSheet.showWriter(parentFragment, text), 200)));
+        }
+        final boolean autoRewriteOn = canAutoRewrite() && AiAlways.get(currentAccount, aiDialogId()) != null;
+        if (!autoRewriteOn && canOpenAiEditor()) {
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(menuAiIcon(), getString(R.string.AIRewriteWithAI), () ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!destroyed && canOpenAiEditor()) {
+                        openAiEditor();
+                    }
+                }, 120)));
+        }
+        // Telegram's preview with the message effects (and the rest of its menu) stays one step away
+        if (hasText || audioToSend != null || richDraftMessage != null
+                || parentFragment.instantCameraView != null && parentFragment.instantCameraView.getTextureView() != null) {
+            items.add(new com.solegram.messenger.ui.SolegramSendRing.Item(R.drawable.menu_premium_effects, getString(R.string.SG_SendRingPreview), () -> {
+                solegramNoRing = true;
+                try {
+                    onSendLongClick(sendButton);
+                } finally {
+                    solegramNoRing = false;
+                }
+            }));
+        }
+        if (items.isEmpty()) {
+            return false;
+        }
+
+        // the button's circle centre in the chat's coordinates
+        final RectF bounds = new RectF();
+        sendButton.getBounds(bounds);
+        final int[] a = new int[2], b = new int[2];
+        sendButton.getLocationInWindow(a);
+        sizeNotifierLayout.getLocationInWindow(b);
+        final float cx = a[0] - b[0] + bounds.centerX(), cy = a[1] - b[1] + bounds.centerY();
+        final com.solegram.messenger.ui.SolegramSendRing[] made = new com.solegram.messenger.ui.SolegramSendRing[1];
+        made[0] = new com.solegram.messenger.ui.SolegramSendRing(getContext(), items, cx, cy, owner -> {
+            final org.telegram.ui.Components.chat.ChatInputViewsContainer c = findInputViewsContainer();
+            if (newVoiceGlassFactory == null || c == null || c.blurredBackgroundDrawable == null || c.blurredBackgroundDrawable.getColorProvider() == null) {
+                return null;
+            }
+            return newVoiceGlassFactory.create(owner, c.blurredBackgroundDrawable.getColorProvider());
+        }, resourcesProvider, () -> {
+            if (parentFragment != null) {
+                parentFragment.solegramForgetGlass(made[0].getGlass());
+            }
+            if (solegramRing == made[0]) {
+                solegramRing = null;
+            }
+            if (sendButton != null) {
+                sendButton.invalidate();
+            }
+        });
+        made[0].onCloseStart = () -> {
+            if (sendButton != null) {
+                sendButton.invalidate();
+            }
+        };
+        solegramRing = made[0];
+        sizeNotifierLayout.addView(solegramRing, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        // the ring follows a finger only when one is on the send button (dictation opens it from the record circle)
+        if (view == sendButton && sendButton.isPressed() && sendButton.getParent() != null) {
+            sendButton.getParent().requestDisallowInterceptTouchEvent(true);
+        } else {
+            solegramRing.release(); // opened without a finger on the button (dictation, accessibility): taps pick
+        }
+        if (delegate != null) {
+            delegate.onSendLongClick();
+        }
+        SharedConfig.removeScheduledOrNoSoundHint();
+        SharedConfig.removeScheduledHint();
+        return true;
+    }
+
+    // endregion
+
     private boolean onSendLongClick(View view) {
         if (isInScheduleMode() || parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES || animatorEphemeralMessageVisibility.getValue()) {
             return false;
@@ -7730,6 +7920,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             return true;
         }
 
+        if (solegramShowSendRing(view)) {
+            return true; // Solegram: the send actions as a ring round the button
+        }
         if (messageSendPreview != null) {
             messageSendPreview.dismiss(false);
         }

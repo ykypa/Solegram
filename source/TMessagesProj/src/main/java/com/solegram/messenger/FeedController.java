@@ -56,7 +56,6 @@ public class FeedController {
     }
 
     private static final int CHANNELS_LIMIT = 60;
-    private static final int POSTS_PER_CHANNEL = 10;
     private static final int PARALLEL = 3;
     private static final long FRESH_MS = 3 * 60 * 1000L;
     /** While a message is being sent the next request waits (in steps of YIELD_STEP), but never longer than YIELD_MAX. */
@@ -269,7 +268,7 @@ public class FeedController {
         final TLRPC.Chat chat = queue.remove(0);
         final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         req.peer = MessagesController.getInputPeer(chat);
-        req.limit = POSTS_PER_CHANNEL;
+        req.limit = postsPerChannel();
         pendingRequests++;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (gen != generation) {
@@ -410,13 +409,60 @@ public class FeedController {
         }
     }
 
+    /** A post's kind for the feed's settings. */
+    public static final int KIND_MEDIA = 0, KIND_TEXT = 1, KIND_REPOST = 2;
+
+    public static int kindOf(Post p) {
+        final TLRPC.Message m = p.message != null ? p.message.messageOwner : null;
+        if (m == null) {
+            return KIND_TEXT;
+        }
+        if (m.fwd_from != null) {
+            return KIND_REPOST;
+        }
+        final boolean media = m.media != null && !(m.media instanceof TLRPC.TL_messageMediaEmpty) && !(m.media instanceof TLRPC.TL_messageMediaWebPage);
+        return media ? KIND_MEDIA : KIND_TEXT;
+    }
+
+    /** The amount the settings give the post's kind: all, about half (the same half every time), or none. */
+    private static boolean wanted(Post p) {
+        final int kind = kindOf(p);
+        final int amount = kind == KIND_MEDIA ? SolegramConfig.feedMediaPosts : kind == KIND_TEXT ? SolegramConfig.feedTextPosts : SolegramConfig.feedReposts;
+        if (amount == SolegramConfig.FEED_ALL) {
+            return true;
+        }
+        if (amount == SolegramConfig.FEED_NONE) {
+            return false;
+        }
+        final int h = p.key != null ? p.key.hashCode() * 0x9E3779B1 : 0;
+        return ((h >>> 16) & 1) == 0;
+    }
+
+    /** The feed's settings changed: the list is put together again; counts that need new loads load them. */
+    public void applySettings(boolean followedCount, boolean recCount) {
+        if (followedCount) {
+            reload();
+        }
+        if (recCount && SolegramConfig.feedRecommendations) {
+            recGeneration++;
+            recsLoading = false;
+            recsLoadedAt = 0;
+            if (savedTargets().size() < recChannels()) {
+                recPrefs().edit().remove("peersAt").apply(); // more channels wanted: find them anew
+            }
+            aiMayAsk = true;
+            maybeLoadRecommendations();
+        }
+        rebuild();
+    }
+
     /** Merges all loaded channels into one list, newest first; recommended posts go in between, one every few. */
     private void rebuild() {
         final ArrayList<Post> result = new ArrayList<>();
         final java.util.HashSet<String> hiddenKeys = hidden();
         for (ArrayList<Post> list : byChannel.values()) {
             for (Post p : list) {
-                if (p.key == null || !hiddenKeys.contains(p.key)) {
+                if ((p.key == null || !hiddenKeys.contains(p.key)) && wanted(p)) {
                     result.add(p);
                 }
             }
@@ -426,7 +472,7 @@ public class FeedController {
         if (SolegramConfig.feedRecommendations) {
             for (ArrayList<Post> list : recommendedByChannel.values()) {
                 for (Post p : list) {
-                    if (p.key == null || !hiddenKeys.contains(p.key)) {
+                    if ((p.key == null || !hiddenKeys.contains(p.key)) && wanted(p)) {
                         recs.add(p);
                     }
                 }
@@ -437,12 +483,12 @@ public class FeedController {
         if (recs.isEmpty()) {
             posts.addAll(result);
         } else {
-            // one recommended post after every REC_EVERY followed ones (two channels in a row never repeat)
+            // one recommended post after every recEvery() followed ones (two channels in a row never repeat)
             int r = 0;
             long lastRecChannel = 0;
             for (int i = 0; i < result.size(); i++) {
                 posts.add(result.get(i));
-                if ((i + 1) % REC_EVERY == 0 && r < recs.size()) {
+                if ((i + 1) % recEvery() == 0 && r < recs.size()) {
                     int pick = r;
                     while (pick < recs.size() - 1 && recs.get(pick).channelId == lastRecChannel) {
                         pick++;
@@ -452,7 +498,7 @@ public class FeedController {
                     posts.add(rec);
                 }
             }
-            if (result.size() < REC_EVERY) {
+            if (result.size() < recEvery()) {
                 posts.addAll(recs); // few followed channels: the recommendations follow them
             }
         }
@@ -461,26 +507,28 @@ public class FeedController {
 
     // region Recommended posts: channels similar to the followed ones, the user doesn't follow
     //
-    // Where they come from, in order, until REC_CHANNELS are found: Telegram's own «similar channels» (skipped for a day
+    // Where they come from, in order, until recChannels() are found: Telegram's own «similar channels» (skipped for a day
     // when it answered nothing — for some accounts it always does), Solegram AI (names channels like the followed ones),
     // then the channels the followed ones repost and mention. Every candidate is checked (public, big enough, not
     // followed, not restricted). The found channels are kept for a day (id + access hash), so the next opening loads
     // their posts at once, even before the followed channels; names looked up are kept too, so none is asked twice.
     // Requests go a few at a time and the posts show up as they come.
 
-    private static final int REC_EVERY = 4;
-    private static final int REC_CHANNELS = 12;
-    private static final int REC_POSTS = 2;
+    // amounts from the feed's settings (FeedSettingsActivity)
+    private static int recEvery() { return SolegramConfig.feedRecEvery; }
+    private static int recChannels() { return SolegramConfig.feedRecChannels; }
+    private static int recPosts() { return SolegramConfig.feedRecPosts; }
+    private static int postsPerChannel() { return SolegramConfig.feedPostsPerChannel; }
     private static final int REC_MIN_SUBSCRIBERS = 5000;
     private static final int REC_MAX_AGE = 7 * 24 * 60 * 60;
     private static final long REC_FRESH_MS = 3 * 60 * 60 * 1000L;
     /** Nothing came (no answer, nothing fit): try again this soon, not in REC_FRESH_MS. */
     private static final long REC_RETRY_MS = 30 * 60 * 1000L;
     private static final long REC_DAY_MS = 24 * 60 * 60 * 1000L;
-    private static final int REC_SEEDS = 6;
+    private static final int REC_SEEDS = 10;
     private static final int REC_PARALLEL = 3;
-    private static final int MAX_AI_RESOLVES = 16;
-    private static final int MAX_POST_RESOLVES = 6;
+    private static int maxAiResolves() { return Math.max(16, recChannels() + 10); }
+    private static final int MAX_POST_RESOLVES = 10;
     private final HashMap<Long, ArrayList<Post>> recommendedByChannel = new HashMap<>();
     private long recsLoadedAt;
     private boolean recsLoading;
@@ -619,7 +667,10 @@ public class FeedController {
             return;
         }
         final ArrayList<Target> saved = savedTargets();
-        if (saved.size() >= REC_CHANNELS / 2) {
+        while (saved.size() > recChannels()) {
+            saved.remove(saved.size() - 1); // fewer similar channels wanted than were found
+        }
+        if (saved.size() >= recChannels() / 2) {
             // found within the day: their posts at once, nothing asked anew
             recsLoading = true;
             final int gen = ++recGeneration;
@@ -719,7 +770,7 @@ public class FeedController {
                     });
                     final ArrayList<Target> picked = new ArrayList<>();
                     for (TLRPC.Chat chat : good) {
-                        if (picked.size() >= REC_CHANNELS) {
+                        if (picked.size() >= recChannels()) {
                             break;
                         }
                         picked.add(new Target(chat.id, chat.access_hash, chat));
@@ -734,7 +785,7 @@ public class FeedController {
         if (gen != recGeneration) {
             return;
         }
-        if (picked.size() >= REC_CHANNELS) {
+        if (picked.size() >= recChannels()) {
             finishDiscovery(gen, picked);
         } else {
             askAi(gen, picked);
@@ -752,7 +803,7 @@ public class FeedController {
         final String cached = p.getString("names", "");
         if (!TextUtils.isEmpty(cached) && System.currentTimeMillis() - p.getLong("at", 0) < REC_DAY_MS) {
             aiStatus = "cached";
-            resolveNames(gen, picked, namesToList(cached), MAX_AI_RESOLVES, () -> afterAi(gen, picked));
+            resolveNames(gen, picked, namesToList(cached), maxAiResolves(), () -> afterAi(gen, picked));
             return;
         }
         // the followed channels as the model reads them
@@ -805,7 +856,7 @@ public class FeedController {
             }
             final java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
             final java.util.regex.Matcher m = AI_NAME.matcher(answer);
-            while (m.find() && names.size() < 30) {
+            while (m.find() && names.size() < 40) {
                 names.add(m.group(1).toLowerCase(java.util.Locale.ROOT));
             }
             aiStatus = "answered " + names.size();
@@ -813,7 +864,7 @@ public class FeedController {
             if (!names.isEmpty()) {
                 recPrefs().edit().putString("names", joined).putLong("at", System.currentTimeMillis()).apply();
             }
-            resolveNames(gen, picked, namesToList(joined), MAX_AI_RESOLVES, () -> afterAi(gen, picked));
+            resolveNames(gen, picked, namesToList(joined), maxAiResolves(), () -> afterAi(gen, picked));
         });
     }
 
@@ -831,7 +882,7 @@ public class FeedController {
         if (gen != recGeneration) {
             return;
         }
-        if (picked.size() >= REC_CHANNELS) {
+        if (picked.size() >= recChannels()) {
             finishDiscovery(gen, picked);
         } else {
             fromPosts(gen, picked);
@@ -863,7 +914,7 @@ public class FeedController {
             // looked up before: a channel that passed the check (id:hash), or nothing usable ("0")
             recCachedHits++;
             final String[] f = known.split(":");
-            if (f.length == 2 && picked.size() < REC_CHANNELS) {
+            if (f.length == 2 && picked.size() < recChannels()) {
                 try {
                     final long id = Long.parseLong(f[0]), hash = Long.parseLong(f[1]);
                     if (!skip.contains(id)) {
@@ -881,7 +932,7 @@ public class FeedController {
             if (gen != recGeneration) {
                 return;
             }
-            while (state[0] < REC_PARALLEL && state[1] > 0 && !queue.isEmpty() && picked.size() < REC_CHANNELS) {
+            while (state[0] < REC_PARALLEL && state[1] > 0 && !queue.isEmpty() && picked.size() < recChannels()) {
                 final String name = queue.poll();
                 state[0]++;
                 state[1]--;
@@ -905,7 +956,7 @@ public class FeedController {
                             }
                             if (chat != null && chat.access_hash != 0 && goodRecommendation(chat, SolegramHiddenChats.idsFor(account))) {
                                 keep = chat.id + ":" + chat.access_hash;
-                                if (gen == recGeneration && !skip.contains(chat.id) && picked.size() < REC_CHANNELS) {
+                                if (gen == recGeneration && !skip.contains(chat.id) && picked.size() < recChannels()) {
                                     picked.add(new Target(chat.id, chat.access_hash, chat));
                                     skip.add(chat.id);
                                 }
@@ -925,7 +976,7 @@ public class FeedController {
                     pump[0].run();
                 }));
             }
-            if (state[0] == 0 && (queue.isEmpty() || state[1] <= 0 || picked.size() >= REC_CHANNELS)) {
+            if (state[0] == 0 && (queue.isEmpty() || state[1] <= 0 || picked.size() >= recChannels())) {
                 recPicked = picked.size();
                 done.run();
             }
@@ -1018,7 +1069,7 @@ public class FeedController {
                 continue;
             }
             if (!c.min && c.access_hash != 0) {
-                if (picked.size() < REC_CHANNELS && goodRecommendation(c, hiddenIds)) {
+                if (picked.size() < recChannels() && goodRecommendation(c, hiddenIds)) {
                     picked.add(new Target(c.id, c.access_hash, c));
                     skip.add(c.id);
                 }
@@ -1032,7 +1083,7 @@ public class FeedController {
         }
         final ArrayList<String> names = new ArrayList<>(byName.keySet());
         Collections.sort(names, (a, b) -> Integer.compare(byName.get(b), byName.get(a)));
-        if (picked.size() >= REC_CHANNELS || names.isEmpty()) {
+        if (picked.size() >= recChannels() || names.isEmpty()) {
             finishDiscovery(gen, picked);
             return;
         }
@@ -1077,7 +1128,7 @@ public class FeedController {
                 peer.channel_id = t.id;
                 peer.access_hash = t.hash;
                 req.peer = peer;
-                req.limit = 6;
+                req.limit = Math.min(20, Math.max(6, recPosts() * 2 + 2));
                 ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     inFlight[0]--;
                     if (gen != recGeneration) {
@@ -1108,7 +1159,7 @@ public class FeedController {
                                 }
                             }
                             final ArrayList<Post> posts = buildChannelPosts(chat, list);
-                            while (posts.size() > REC_POSTS) {
+                            while (posts.size() > recPosts()) {
                                 posts.remove(posts.size() - 1);
                             }
                             for (Post p : posts) {

@@ -27,6 +27,7 @@ import com.solegram.messenger.SolegramConfig;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.Theme;
 
 /**
  * Liquid glass switches and sliders, after the "liquid-glass-demo" by winaviation (kube.io):
@@ -119,7 +120,12 @@ public final class LiquidControls {
     @RequiresApi(33)
     private static final class ShaderLens {
         private final RenderNode node = new RenderNode("solegramLens");
-        private final RuntimeShader shader = com.solegram.messenger.SolegramShaderPool.take(R.raw.solegram_lens_shader);
+        private RuntimeShader shader;
+        // a slider's thumb uses the tab bar's lens: the picture under it is taken from INSIDE the outline (a converging
+        // lens), so the flat middle magnifies and the curved rim draws things out to the edge and bends them along it
+        private RuntimeShader tabShader;
+        private RenderEffect tabEffect;
+        private final float[] tabLast = new float[12];
 
         void draw(Canvas canvas, int viewW, int viewH, float cx, float cy, float w, float h, float a, LensContent content) {
             node.setPosition(0, 0, viewW, viewH);
@@ -128,6 +134,13 @@ public final class LiquidControls {
                 content.draw(rc);
             } finally {
                 node.endRecording();
+            }
+            if (sliderLens) {
+                drawSlider(canvas, viewW, viewH, cx, cy, w, h, a);
+                return;
+            }
+            if (shader == null) {
+                shader = com.solegram.messenger.SolegramShaderPool.take(R.raw.solegram_lens_shader);
             }
             shader.setFloatUniform("center", cx, cy);
             shader.setFloatUniform("halfSize", w / 2f, h / 2f);
@@ -148,6 +161,92 @@ public final class LiquidControls {
             shader.setFloatUniform("tint", body, body, body, body);
             node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "img"));
             canvas.drawRenderNode(node);
+        }
+
+        private void drawSlider(Canvas canvas, int viewW, int viewH, float cx, float cy, float w, float h, float a) {
+            if (tabShader == null) {
+                tabShader = com.solegram.messenger.SolegramShaderPool.take(R.raw.solegram_tab_lens_shader);
+            }
+            final float r = Math.min(w, h) / 2f;
+            final float band = r * 0.62f;                       // the flat glass in the middle, the bevel round it
+            final float magnify = 1f + 0.5f * a;                // the track and what is under it read bigger inside
+            final float bend = band * 0.64f * a;                // the rim draws the picture out to the edge
+            final float dispersion = (0.6f + 0.6f * SolegramConfig.glassDispersion / 100f) * a;
+            final float dark = Theme.isCurrentThemeDark() ? 1f : 0f;
+            final float body = (dark > 0 ? 0.035f : 0.045f) * a;
+            final float[] now = {cx, cy, w, h, magnify, band, bend, dispersion, a, dark, viewW, viewH};
+            if (tabEffect == null || !java.util.Arrays.equals(now, tabLast)) {
+                System.arraycopy(now, 0, tabLast, 0, now.length);
+                tabShader.setFloatUniform("center", cx, cy);
+                tabShader.setFloatUniform("halfSize", w / 2f, h / 2f);
+                tabShader.setFloatUniform("magnify", magnify);
+                tabShader.setFloatUniform("band", band);
+                tabShader.setFloatUniform("bend", bend);
+                tabShader.setFloatUniform("dispersion", dispersion);
+                tabShader.setFloatUniform("light", 0.9f * a);
+                tabShader.setFloatUniform("shade", 0.12f * a);
+                tabShader.setFloatUniform("dp", org.telegram.messenger.AndroidUtilities.density);
+                // the picture fills the whole control (the backdrop is drawn under the track): samples may come
+                // from anywhere in it, also a little past the thumb
+                tabShader.setFloatUniform("barCenter", viewW / 2f, viewH / 2f);
+                tabShader.setFloatUniform("barHalf", viewW / 2f + h, viewH / 2f + h);
+                tabShader.setFloatUniform("dark", dark);
+                tabShader.setFloatUniform("tint", body, body, body, body);
+                tabEffect = RenderEffect.createRuntimeShaderEffect(tabShader, "img");
+            }
+            node.setRenderEffect(tabEffect);
+            canvas.drawRenderNode(node);
+        }
+    }
+
+    /**
+     * What lies under a control, for its lens: the surface colour (the first opaque background up the parents, else
+     * the theme's) and the views drawn before it in its parent (labels, values) where they overlap it, so the glass
+     * refracts the real picture and nothing shows through it unrefracted.
+     */
+    public static void drawBehind(android.view.View self, Canvas c, Theme.ResourcesProvider resources) {
+        int color = 0;
+        for (android.view.ViewParent p = self.getParent(); p instanceof android.view.View; p = p.getParent()) {
+            final android.graphics.drawable.Drawable bg = ((android.view.View) p).getBackground();
+            if (bg instanceof android.graphics.drawable.ColorDrawable && (((android.graphics.drawable.ColorDrawable) bg).getColor() >>> 24) == 0xFF) {
+                color = ((android.graphics.drawable.ColorDrawable) bg).getColor();
+                break;
+            }
+        }
+        if (color == 0) {
+            // settings lists draw their cards themselves (no background to read): the card is the theme's white;
+            // elsewhere (sheets, glass, pictures) the real background is unknown and nothing is filled
+            for (android.view.ViewParent p = self.getParent(); p != null; p = p.getParent()) {
+                if (p instanceof androidx.recyclerview.widget.RecyclerView) {
+                    color = Theme.getColor(Theme.key_windowBackgroundWhite, resources);
+                    break;
+                }
+            }
+        }
+        if (color != 0) {
+            c.drawColor(color | 0xFF000000);
+        }
+        if (!(self.getParent() instanceof android.view.ViewGroup)) {
+            return;
+        }
+        final android.view.ViewGroup parent = (android.view.ViewGroup) self.getParent();
+        final int at = parent.indexOfChild(self);
+        for (int i = 0; i < at; i++) {
+            final android.view.View child = parent.getChildAt(i);
+            if (child.getVisibility() != android.view.View.VISIBLE || child.getAlpha() <= 0f || child instanceof android.view.ViewGroup && ((android.view.ViewGroup) child).indexOfChild(self) >= 0) {
+                continue;
+            }
+            final float dx = child.getX() - self.getX(), dy = child.getY() - self.getY();
+            if (dx >= self.getWidth() || dy >= self.getHeight() || dx + child.getWidth() <= 0 || dy + child.getHeight() <= 0) {
+                continue; // not over this control
+            }
+            final int saved = c.save();
+            c.translate(dx, dy);
+            if (child.getAlpha() < 1f) {
+                c.saveLayerAlpha(0, 0, child.getWidth(), child.getHeight(), (int) (255 * child.getAlpha()));
+            }
+            child.draw(c);
+            c.restoreToCount(saved);
         }
     }
 
@@ -180,11 +279,12 @@ public final class LiquidControls {
      */
     public static void drawSliderThumb(Canvas canvas, float cx, float cy, float width, float height, float active, LensContent lens,
                                        Lens glass, int viewWidth, int viewHeight) {
+        final boolean was = sliderLens;
         sliderLens = true;
         try {
             drawThumb(canvas, cx, cy, width, height, active, lens, glass, viewWidth, viewHeight);
         } finally {
-            sliderLens = false;
+            sliderLens = was;
         }
     }
 
@@ -231,7 +331,7 @@ public final class LiquidControls {
                 path.rewind();
                 path.addRoundRect(rect, r, r, Path.Direction.CW);
                 canvas.clipPath(path);
-                final float magnify = 1f + (sliderLens ? 0.3f : 0.24f) * a;
+                final float magnify = 1f + (sliderLens ? 0.45f : 0.24f) * a;
                 canvas.scale(magnify, magnify, cx, cy);
                 lens.draw(canvas);
                 canvas.restore();
@@ -240,7 +340,7 @@ public final class LiquidControls {
         }
 
         // white body fades to a faint tint (demo: background opacity 1 -> 0.1)
-        fillPaint.setColor(((int) (255 * (1f - (sliderLens ? 0.94f : 0.9f) * a)) << 24) | 0xFFFFFF);
+        fillPaint.setColor(((int) (255 * (1f - (sliderLens ? (shaderLens ? 0.97f : 0.94f) : 0.9f) * a)) << 24) | 0xFFFFFF);
         canvas.drawRoundRect(rect, r, r, fillPaint);
 
         if (Build.VERSION.SDK_INT < 28) {

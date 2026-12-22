@@ -2855,5 +2855,37 @@
     <string name="SG_SignatureEditTitle">Place and size</string>
     <string name="SG_SignatureEditInfo">Drag the signature and pinch it with two fingers to change its size. The others stay where they are.</string>
     <string name="SG_SignatureCardOpen">Tap to look at it</string>
+    <string name="SG_FeedSettings">Feed settings</string>
+    <string name="SG_FeedStyle">Feed style</string>
+    <string name="SG_FeedPresetMine">Only my channels</string>
+    <string name="SG_FeedPresetMineInfo">No posts from similar channels</string>
+    <string name="SG_FeedPresetBalanced">Balanced</string>
+    <string name="SG_FeedPresetBalancedInfo">A similar channel\'s post after every 3 of yours</string>
+    <string name="SG_FeedPresetDiscover">More new things</string>
+    <string name="SG_FeedPresetDiscoverInfo">Many similar channels, every other post</string>
+    <string name="SG_FeedPresetCustom">Your own mix: change the amounts below</string>
+    <string name="SG_FeedRecHeader">Similar channels</string>
+    <string name="SG_FeedRecOften">How often</string>
+    <string name="SG_FeedOftenRare">Rarely</string>
+    <string name="SG_FeedOftenSometimes">Sometimes</string>
+    <string name="SG_FeedOftenOften">Often</string>
+    <string name="SG_FeedOftenVery">Very often</string>
+    <string name="SG_FeedOftenEvery">Every other</string>
+    <string name="SG_FeedRecChannels">How many similar channels</string>
+    <string name="SG_FeedRecPosts">Posts from each similar channel</string>
+    <string name="SG_FeedOwnPosts">Posts from each of your channels</string>
+    <string name="SG_FeedOwnPostsInfo">How many of the newest posts of every channel you follow get into the feed</string>
+    <string name="SG_FeedKindMedia">Photos and videos</string>
+    <string name="SG_FeedKindText">Text posts</string>
+    <string name="SG_FeedKindReposts">Reposts</string>
+    <string name="SG_FeedAmountAll">All</string>
+    <string name="SG_FeedAmountHalf">Fewer</string>
+    <string name="SG_FeedAmountNone">Hide</string>
+    <string name="SG_FeedKindsInfo">«Fewer» keeps about half of such posts, the same ones every time</string>
+    <string name="SG_FeedPreviewOwn">Your channels</string>
+    <string name="SG_FeedPreviewRec">Similar</string>
+    <string name="SG_SendRing">Send actions in a ring</string>
+    <string name="SG_SendRingInfo">Hold the send button: the actions open as a ring round it, slide to one and let go</string>
+    <string name="SG_SendRingPreview">Preview and effects</string>
     <!-- SOLEGRAM END -->
 </resources>
