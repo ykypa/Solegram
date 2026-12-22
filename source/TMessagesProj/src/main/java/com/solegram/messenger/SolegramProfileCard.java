@@ -855,14 +855,24 @@ public final class SolegramProfileCard {
             return "";
         }
         final String style = c.encode();
-        return hasSign ? style + SolegramSignature.ownStyleSuffix(2048 - style.length()) : style;
+        if (!hasSign) {
+            return style;
+        }
+        // within 2048 when everything fits (every version reads it); with more signatures than that holds, up to the
+        // server's limit (3.6.2-beta4+ read it; older versions then skip this style — colours included — for this person)
+        final String small = SolegramSignature.ownStyleSuffix(SMALL_STYLE - style.length());
+        if (SolegramSignature.countIn(small) >= SolegramSignature.ownAll().size()) {
+            return style + small;
+        }
+        return style + SolegramSignature.ownStyleSuffix(BIG_STYLE - style.length());
     }
+
+    /** The style every version reads / the most the server keeps (the app never sends a field over 4000). */
+    private static final int SMALL_STYLE = 2048, BIG_STYLE = 3990;
 
     /** How many of the own signatures others see (the shared style has room for them). */
     public static int sharedSignatureCount() {
-        final Card c = new Card();
-        applyLocalStyle(c);
-        return SolegramSignature.sharedCount(2048 - c.encode().length());
+        return SolegramSignature.countIn(ownStyle());
     }
 
     /** The profile colour someone published on their card (-1: none, or the card is not read yet). */

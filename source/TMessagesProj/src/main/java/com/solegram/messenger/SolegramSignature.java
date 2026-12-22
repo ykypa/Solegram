@@ -534,10 +534,11 @@ public final class SolegramSignature {
         for (int i = 0; i < l.size(); i++) {
             final Own o = l.get(i);
             final String authorPart = o.author == null ? "" : authorSuffix(o.author, slot);
-            String text = o.text;
+            // the first goes as it is (older readers decode it); the others packed (deflated), read only by 3.6.2-beta4+
+            String text = slot == 0 ? o.text : packed(o.text);
             int need = 2 + key(STYLE_KEY, slot).length() + text.length() + authorPart.length();
             if (sb.length() + need > budget && i > 0) {
-                text = shrinkToFit(o.sig, budget - sb.length() - 2 - key(STYLE_KEY, slot).length() - authorPart.length());
+                text = shrinkToFit(o.sig, budget - sb.length() - 2 - key(STYLE_KEY, slot).length() - authorPart.length(), slot > 0);
                 need = text == null ? Integer.MAX_VALUE : 2 + key(STYLE_KEY, slot).length() + text.length() + authorPart.length();
             }
             if (text == null || sb.length() + need > budget) {
@@ -549,12 +550,14 @@ public final class SolegramSignature {
         return sb.toString();
     }
 
-    /** How many own signatures the shared style carries with the given room (the rest show only here). */
-    public static int sharedCount(int budget) {
-        final String suffix = ownStyleSuffix(budget);
+    /** How many signatures a style (or its signature part) carries. */
+    public static int countIn(String style) {
+        if (style == null) {
+            return 0;
+        }
         int n = 0;
         for (int i = 0; i < MAX_OWN; i++) {
-            if (suffix.contains("|" + key(STYLE_KEY, i) + "=")) {
+            if (style.contains("|" + key(STYLE_KEY, i) + "=")) {
                 n++;
             }
         }
@@ -568,7 +571,7 @@ public final class SolegramSignature {
 
     /** A coarser copy of the signature (fewer points) whose text fits in {@code room} characters, or null. */
     @Nullable
-    private static String shrinkToFit(Sig sig, int room) {
+    private static String shrinkToFit(Sig sig, int room, boolean pack) {
         if (room < 24) {
             return null;
         }
@@ -578,12 +581,60 @@ public final class SolegramSignature {
             for (Stroke st : sig.strokes) {
                 c.strokes.add(simplified(st, eps));
             }
-            final String t = encode(c);
+            String t = encode(c);
+            if (t != null && pack) {
+                t = packed(t);
+            }
             if (t != null && t.length() <= room) {
                 return t;
             }
         }
         return null;
+    }
+
+    /** "~" + base64url of the deflated signature bytes when that is shorter (3.6.2-beta4+ readers; slots past the first). */
+    static String packed(String text) {
+        try {
+            final byte[] raw = Base64.decode(text, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            final java.util.zip.Deflater d = new java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION, true);
+            d.setInput(raw);
+            d.finish();
+            final byte[] buf = new byte[raw.length + 64];
+            final int n = d.deflate(buf);
+            final boolean done = d.finished();
+            d.end();
+            if (!done) {
+                return text;
+            }
+            final String p = "~" + Base64.encodeToString(buf, 0, n, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            return p.length() < text.length() ? p : text;
+        } catch (Throwable e) {
+            return text;
+        }
+    }
+
+    /** The plain text of a (maybe packed) signature, or null when it can't be read (inflated size capped). */
+    @Nullable
+    static String unpacked(String v) {
+        if (v == null || !v.startsWith("~")) {
+            return v;
+        }
+        try {
+            final byte[] in = Base64.decode(v.substring(1), Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            final java.util.zip.Inflater inf = new java.util.zip.Inflater(true);
+            // (the raw "nowrap" stream wants one extra dummy byte after it on some zlib versions)
+            inf.setInput(java.util.Arrays.copyOf(in, in.length + 1));
+            final byte[] out = new byte[MAX_CHARS]; // the plain signature's bytes are well under its text limit
+            final int n = inf.inflate(out);
+            final boolean done = inf.finished();
+            inf.end();
+            if (!done || n <= 0) {
+                return null; // too big or broken
+            }
+            return Base64.encodeToString(out, 0, n, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     /** Ramer–Douglas–Peucker on the grid points (eps in grid units); the ends are kept. */
@@ -712,7 +763,7 @@ public final class SolegramSignature {
         if (l == null) {
             l = new ArrayList<>();
             for (int i = 0; i < MAX_OWN; i++) {
-                final String text = styleValue(style, key(STYLE_KEY, i));
+                final String text = unpacked(styleValue(style, key(STYLE_KEY, i)));
                 if (TextUtils.isEmpty(text) || text.length() > MAX_CHARS) {
                     continue;
                 }

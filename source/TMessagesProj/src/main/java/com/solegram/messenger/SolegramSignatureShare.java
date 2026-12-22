@@ -46,7 +46,7 @@ public final class SolegramSignatureShare {
     public static final String EXTENSION = ".sgsign";
     public static final String DIR = "sg_signs";
     public static final String FORMAT = "solegram-signature";
-    private static final int MAX_BYTES = 16 * 1024;
+    public static final int MAX_BYTES = 16 * 1024;
 
     private SolegramSignatureShare() {
     }
@@ -221,7 +221,7 @@ public final class SolegramSignatureShare {
      * sender of a forward); a file naming someone else is shown as anonymous.
      */
     @Nullable
-    static SolegramSignature.Author authorOf(int account, MessageObject message, Received r) {
+    public static SolegramSignature.Author authorOf(int account, MessageObject message, Received r) {
         if (r.from <= 0 || message == null || message.messageOwner == null) {
             return new SolegramSignature.Author(0, null);
         }

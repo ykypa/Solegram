@@ -1056,6 +1056,197 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     private android.graphics.drawable.Drawable sgPluginIcon;
 
+    // region Solegram: a shared signature (.sgsign) is a card with the drawing, not a file row
+    private boolean sgSignCard;
+    private StaticLayout sgSignTitle, sgSignAuthor, sgSignAction;
+    private com.solegram.messenger.SolegramSignatureShare.Received sgSignData;
+    private com.solegram.messenger.SolegramSignature.Sig sgSignFitted;
+    private int sgSignFittedW, sgSignFittedH;
+    /** The card's picture size (set with the card; the layout's photo size is taken from it). */
+    private int sgSignW, sgSignH;
+    private Shader sgSignPaper;
+    private float sgSignPaperY, sgSignPaperH;
+    private boolean sgSignPaperLight;
+    private final TextPaint sgSignTitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint sgSignTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sgSignPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path sgSignClip = new Path();
+    /** The parsed signature files by document id (they are tiny and never change). */
+    private static final android.util.LruCache<Long, com.solegram.messenger.SolegramSignatureShare.Received> sgSignCache = new android.util.LruCache<>(64);
+
+    private boolean sgIsSignatureCard(MessageObject m) {
+        return m != null && m.type == MessageObject.TYPE_FILE && currentPosition == null && !isCompactMode()
+            && TextUtils.isEmpty(m.caption) && m.getDocument() != null
+            && m.getDocument().size > 0 && m.getDocument().size <= com.solegram.messenger.SolegramSignatureShare.MAX_BYTES
+            && com.solegram.messenger.SolegramSignatureShare.isSignatureFile(m.getDocumentName())
+            && MessageObject.isDocumentHasThumb(m.getDocument());
+    }
+
+    /** Sizes the card (the drawing + three lines under it; picture size in sgSignW/H); returns the height the lines add. */
+    private int sgSetupSignCard(MessageObject messageObject) {
+        backgroundWidth = Math.min(messageObject.getMaxMessageTextWidth(), dp(268));
+        final int photoWidth = backgroundWidth - dp(18);
+        final TLRPC.PhotoSize big = FileLoader.getClosestPhotoSizeWithSize(messageObject.photoThumbs, 320);
+        TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(messageObject.photoThumbs, 40);
+        int h = photoWidth * 3 / 5;
+        if (big != null && big.w > 0 && big.h > 0) {
+            h = photoWidth * big.h / big.w;
+        }
+        final int photoHeight = Math.max(dp(96), Math.min(dp(210), h));
+        sgSignW = photoWidth;
+        sgSignH = photoHeight;
+        docTitleLayout = null;
+        infoLayout = null;
+        drawImageButton = false;
+        if (small == big) {
+            small = null;
+        }
+        final String filter = (int) (photoWidth / AndroidUtilities.density) + "_" + (int) (photoHeight / AndroidUtilities.density);
+        currentPhotoObject = big;
+        currentPhotoObjectThumb = small;
+        currentPhotoFilter = filter + "_b";
+        photoImage.setImage(ImageLocation.getForObject(big, messageObject.photoThumbsObject), filter,
+            ImageLocation.getForObject(small, messageObject.photoThumbsObject), currentPhotoFilter, messageObject.strippedThumb, 0, null, messageObject, 1);
+
+        sgSignTitlePaint.setTextSize(dp(15));
+        sgSignTitlePaint.setTypeface(AndroidUtilities.bold());
+        sgSignTextPaint.setTextSize(dp(13));
+        final int w = photoWidth - dp(6);
+        final CharSequence title = Emoji.replaceEmoji("\u270D\uFE0F " + LocaleController.getString(R.string.SG_SignatureFileName), sgSignTitlePaint.getFontMetricsInt(), false);
+        sgSignTitle = new StaticLayout(TextUtils.ellipsize(title, sgSignTitlePaint, w, TextUtils.TruncateAt.END), sgSignTitlePaint, w, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+        sgSignAction = new StaticLayout(TextUtils.ellipsize(LocaleController.getString(R.string.SG_SignatureSetMine) + " \u203A", sgSignTextPaint, w, TextUtils.TruncateAt.END),
+            sgSignTextPaint, w, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+        sgSignData = messageObject.getDocument() != null ? sgSignCache.get(messageObject.getDocument().id) : null;
+        sgSignFitted = null;
+        sgBuildSignAuthor(messageObject);
+        sgRequestSign(messageObject);
+        availableTimeWidth = photoWidth;
+        int extra = dp(64);
+        measureTime(messageObject);
+        if (sgSignAction.getLineWidth(0) + timeWidth + dp(16) > photoWidth) {
+            extra += dp(14); // the time goes under the last line
+        }
+        return extra;
+    }
+
+    private void sgBuildSignAuthor(MessageObject m) {
+        String text;
+        if (sgSignData == null) {
+            text = LocaleController.getString(R.string.SG_SignatureCardOpen);
+        } else {
+            final com.solegram.messenger.SolegramSignature.Author a = com.solegram.messenger.SolegramSignatureShare.authorOf(currentAccount, m, sgSignData);
+            if (a == null) {
+                text = LocaleController.getString(R.string.SG_SignatureMine);
+            } else if (a.anonymous()) {
+                text = LocaleController.getString(R.string.SG_SignatureFromAnon);
+            } else {
+                text = LocaleController.formatString(R.string.SG_SignatureFrom, TextUtils.isEmpty(a.name) ? LocaleController.getString(R.string.SG_SignatureSomeone) : a.name);
+            }
+        }
+        final int w = Math.max(dp(40), sgSignW - dp(6));
+        sgSignAuthor = new StaticLayout(TextUtils.ellipsize(text, sgSignTextPaint, w, TextUtils.TruncateAt.END), sgSignTextPaint, w, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+    }
+
+    /** Loads the tiny file (if needed) and reads it off the UI thread; the card then draws the lines themselves. */
+    private void sgRequestSign(MessageObject m) {
+        if (sgSignData != null || m == null || m.getDocument() == null) {
+            return;
+        }
+        final java.io.File f = com.solegram.messenger.SolegramSignatureShare.fileOf(currentAccount, m);
+        if (f == null) {
+            if (!m.loadingCancelled) {
+                FileLoader.getInstance(currentAccount).loadFile(m.getDocument(), m, FileLoader.PRIORITY_NORMAL_UP, 0);
+            }
+            return; // onSuccessDownload asks again
+        }
+        final long docId = m.getDocument().id;
+        Utilities.globalQueue.postRunnable(() -> {
+            final com.solegram.messenger.SolegramSignatureShare.Received r = com.solegram.messenger.SolegramSignatureShare.read(f);
+            if (r == null) {
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                sgSignCache.put(docId, r);
+                if (sgSignCard && currentMessageObject == m && sgSignData == null) {
+                    sgSignData = r;
+                    sgSignFitted = null;
+                    sgBuildSignAuthor(m);
+                    invalidate();
+                }
+            });
+        });
+    }
+
+    private void sgDrawSignCard(Canvas canvas) {
+        final boolean out = currentMessageObject.isOutOwner();
+        final float x = photoImage.getImageX(), y = photoImage.getImageY();
+        final float w = photoImage.getImageWidth(), h = photoImage.getImageHeight();
+        // the drawing as crisp lines once the file is read (the thumbnail picture before that)
+        if (sgSignData != null && w > 0 && h > 0) {
+            final com.solegram.messenger.SolegramSignature.Sig sig = sgSignData.sig;
+            float lum = 0;
+            for (com.solegram.messenger.SolegramSignature.Stroke st : sig.strokes) {
+                lum += (0.299f * Color.red(st.color) + 0.587f * Color.green(st.color) + 0.114f * Color.blue(st.color)) / 255f;
+            }
+            final boolean lightInk = !sig.strokes.isEmpty() && lum / sig.strokes.size() > 0.6f;
+            if (sgSignFitted == null || sgSignFittedW != (int) w || sgSignFittedH != (int) h) {
+                final com.solegram.messenger.SolegramSignature.Sig f = sig.copy();
+                final float boxH = w * 0.84f * f.aspect;
+                final float k = boxH > h * 0.8f ? h * 0.8f / boxH : 1f;
+                f.size = 0.84f * k;
+                f.dx = 0;
+                f.dy = 0;
+                sgSignFitted = f;
+                sgSignFittedW = (int) w;
+                sgSignFittedH = (int) h;
+            }
+            AndroidUtilities.rectTmp.set(x, y, x + w, y + h);
+            sgSignClip.rewind();
+            sgSignClip.addRoundRect(AndroidUtilities.rectTmp, dp(12), dp(12), Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(sgSignClip);
+            // paper with a soft light from the top, so the ink shows on any theme
+            sgSignPaint.setStyle(Paint.Style.FILL);
+            if (sgSignPaper == null || sgSignPaperY != y || sgSignPaperH != h || sgSignPaperLight != lightInk) {
+                sgSignPaper = new LinearGradient(0, y, 0, y + h, lightInk ? 0xFF323743 : 0xFFFBF9F4, lightInk ? 0xFF22262E : 0xFFEDEAE2, Shader.TileMode.CLAMP);
+                sgSignPaperY = y;
+                sgSignPaperH = h;
+                sgSignPaperLight = lightInk;
+            }
+            sgSignPaint.setShader(sgSignPaper);
+            canvas.drawRect(AndroidUtilities.rectTmp, sgSignPaint);
+            sgSignPaint.setShader(null);
+            com.solegram.messenger.SolegramSignature.draw(canvas, sgSignFitted, w, x + w / 2f, y + h / 2f, 1f, sgSignPaint);
+            canvas.restore();
+        }
+        final float tx = x + dp(3);
+        float ty = y + h + dp(8);
+        sgSignTitlePaint.setColor(getThemedColor(out ? Theme.key_chat_outFileNameText : Theme.key_chat_inFileNameText));
+        canvas.save();
+        canvas.translate(tx, ty);
+        if (sgSignTitle != null) {
+            sgSignTitle.draw(canvas);
+        }
+        canvas.restore();
+        ty += dp(21);
+        sgSignTextPaint.setColor(getThemedColor(out ? Theme.key_chat_outFileInfoText : Theme.key_chat_inFileInfoText));
+        canvas.save();
+        canvas.translate(tx, ty);
+        if (sgSignAuthor != null) {
+            sgSignAuthor.draw(canvas);
+        }
+        canvas.restore();
+        ty += dp(18);
+        sgSignTextPaint.setColor(getThemedColor(out ? Theme.key_chat_outPreviewInstantText : Theme.key_chat_inPreviewInstantText));
+        canvas.save();
+        canvas.translate(tx, ty);
+        if (sgSignAction != null) {
+            sgSignAction.draw(canvas);
+        }
+        canvas.restore();
+    }
+    // endregion
+
     /** The puzzle piece for a plugin file (.plugin), from the icon pack in use; null for any other file. */
     private android.graphics.drawable.Drawable sgPluginIcon() {
         final MessageObject m = currentMessageObject;
@@ -3169,6 +3360,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean checkOtherButtonMotionEvent(MotionEvent event) {
+        if (sgSignCard) {
+            return false; // the signature card has no ⋮ (the long press menu has everything)
+        }
         if (isCompactMode() && currentMessageObject.type != MessageObject.TYPE_PHONE_CALL) {
             // compact mode has no media/document menu button, the message's long press menu covers it
             return false;
@@ -3400,7 +3594,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 invalidate();
                 result = true;
             } else {
-                if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
+                if (sgSignCard) {
+                    // the whole card: the drawing and the lines under it
+                    if (x >= photoImage.getImageX() && x <= photoImage.getImageX2() && y >= photoImage.getImageY() && y <= photoImage.getImageY2() + dp(60)) {
+                        imagePressed = true;
+                        result = true;
+                    }
+                } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
                     if (x >= photoImage.getImageX() && x <= photoImage.getImageX() + backgroundWidth - dp(50) && y >= photoImage.getImageY() && y <= photoImage.getImageY() + photoImage.getImageHeight()) {
                         imagePressed = true;
                         result = true;
@@ -6579,6 +6779,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawMediaCheckBox = false;
             hasLinkPreview = false;
             sgMentionCard = false;
+            sgSignCard = false;
             if (factCheck != null) {
                 factCheck.visible = false;
             }
@@ -8824,6 +9025,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                         }
                     }
+                    // Solegram: a shared signature is a card with the drawing
+                    if (drawPhotoImage && sgIsSignatureCard(messageObject)) {
+                        sgSignCard = true;
+                        additionHeight += sgSetupSignCard(messageObject);
+                        photoWidth = sgSignW;
+                        photoHeight = sgSignH;
+                    }
                     if (!reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
                         if (!drawPhotoImage) {
                             reactionsLayoutInBubble.positionOffsetY += dp(2);
@@ -10356,6 +10564,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
                     tr = br = minRad;
+                }
+                if (sgSignCard) {
+                    tl = tr = br = bl = dp(12); // the card's own corners inside the bubble
                 }
                 if (currentPosition != null && currentMessagesGroup != null) {
                     if ((currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) == 0) {
@@ -13398,7 +13609,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawTime = true;
         }
 
-        if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
+        if (sgSignCard) {
+            sgDrawSignCard(canvas);
+        } else if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT) {
             drawPkPass(canvas);
             Drawable menuDrawable;
             if (currentMessageObject.isOutOwner()) {
@@ -13868,7 +14081,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     boolean shouldDrawMenuDrawable() {
-        return !isCompactMode() && (currentMessagesGroup == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0) && !hasLinkPreview && (currentMessageObject == null || !currentMessageObject.isRepostPreview && !currentMessageObject.isSponsored());
+        return !sgSignCard && !isCompactMode() && (currentMessagesGroup == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0) && !hasLinkPreview && (currentMessageObject == null || !currentMessageObject.isRepostPreview && !currentMessageObject.isSponsored());
     }
 
     public final boolean drawButtonProgress(TL_keyboard.KeyboardButtonProto button) {
@@ -15381,6 +15594,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public void onSuccessDownload(String fileName) {
         if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPkPass && !pkPassReady && currentMessageObject != null) {
             requestPkPass(currentMessageObject);
+        }
+        if (sgSignCard && sgSignData == null && currentMessageObject != null) {
+            sgRequestSign(currentMessageObject);
         }
         if (documentAttachType == DOCUMENT_ATTACH_TYPE_STICKER && currentMessageObject.isDice()) {
             DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);

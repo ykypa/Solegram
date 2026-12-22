@@ -1726,6 +1726,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int sg_streak = 1101;
     private final static int sg_shot = 1102;
     private final static int sg_export = 1103;
+    private final static int sg_tree = 1104;
 
     private final static int topic_close = 60;
     private final static int open_forum = 61;
@@ -4178,6 +4179,8 @@ public class ChatActivity extends BaseFragment implements
                     solegramOpenShotEditor();
                 } else if (id == sg_export) {
                     com.solegram.messenger.ui.SolegramChatExport.show(ChatActivity.this);
+                } else if (id == sg_tree) {
+                    com.solegram.messenger.ui.SolegramTreeSheet.show(ChatActivity.this, dialog_id);
                 } else if (id == search) {
                     openSearchWithText(isSupportedTags() ? "" : null);
                 } else if (id == translate) {
@@ -4596,6 +4599,11 @@ public class ChatActivity extends BaseFragment implements
             if (chatMode == 0 && currentEncryptedChat == null) {
                 // Solegram: the messages on the screen as a tidy picture to edit and share
                 headerItem.lazilyAddSubItem(sg_shot, R.drawable.msg_screencast, LocaleController.getString(R.string.SG_ShotMenu));
+            }
+            if (com.solegram.messenger.SolegramTree.available() && chatMode == 0 && currentEncryptedChat == null
+                && (currentChat == null || ChatObject.canSendMessages(currentChat))) {
+                // Solegram: decorate a New Year tree together with the people of this chat
+                headerItem.lazilyAddSubItem(sg_tree, R.drawable.msg_gift_premium, LocaleController.getString(R.string.SG_TreeMenu));
             }
             if (com.solegram.messenger.ui.SolegramChatExport.available(this)) {
                 // Solegram: the chat saved to a file (HTML, text or JSON, with the downloaded media in a ZIP)
@@ -7283,6 +7291,12 @@ public class ChatActivity extends BaseFragment implements
         glassEngine.addScrolledView(chatListView);
 
         contentView.addView(chatListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        // Solegram: the chat's New Year tree, above the messages and under the header
+        if (com.solegram.messenger.SolegramTree.available() && chatMode == MODE_DEFAULT && currentEncryptedChat == null && dialog_id != 0) {
+            sgTreeView = new com.solegram.messenger.ui.SolegramTreeView(context, currentAccount, dialog_id,
+                () -> com.solegram.messenger.ui.SolegramTreeSheet.show(ChatActivity.this, dialog_id));
+            contentView.addView(sgTreeView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
+        }
 
         chatActivityFadeView = new ChatActivityFadeView(context);
         chatActivityFadeView.setResourcesProvider(themeDelegate);
@@ -12822,6 +12836,11 @@ public class ChatActivity extends BaseFragment implements
 
         if (floatingDateView != null) {
             floatingDateView.setTranslationY(chatListView.getTranslationY() - searchExpandOffset + chatListViewPaddingTop + floatingDateViewOffset - dp(4));
+        }
+        if (sgTreeView != null) {
+            // right under the header and its panels, beside the side tabs of a forum
+            sgTreeView.setTranslationY(chatListView.getTranslationY() - searchExpandOffset + chatListViewPaddingTop - chatListViewPaddingVisibleOffset);
+            sgTreeView.setTranslationX(getSideMenuWidth());
         }
         updateFloatingTopicView();
 
@@ -22755,6 +22774,13 @@ public class ChatActivity extends BaseFragment implements
                 forwardEndReached[loadIndex] = true;
             }
 
+            if (obj.sgTreeAction) {
+                // Solegram: a New Year tree change — the tree reads it, the chat doesn't show it
+                final ArrayList<MessageObject> sgOne = new ArrayList<>(1);
+                sgOne.add(obj);
+                com.solegram.messenger.SolegramTree.feed(currentAccount, dialog_id, sgOne);
+                continue;
+            }
             TLRPC.MessageAction action = obj.messageOwner.action;
             if (obj.type < 0 || loadIndex == 1 && action instanceof TLRPC.TL_messageActionChatMigrateTo) {
                 continue;
@@ -23660,6 +23686,11 @@ public class ChatActivity extends BaseFragment implements
             ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[1];
             if (isInsideContainer) return;
             if (did == dialog_id) {
+                // Solegram: the New Year tree's messages go to the tree, not into the chat
+                final ArrayList<MessageObject> sgShown = solegramTreeOut(arr);
+                if (sgShown.isEmpty()) {
+                    return;
+                }
                 boolean scheduled = (Boolean) args[2];
                 int mode = (Integer) args[3];
                 if (mode != chatMode && chatMode != MODE_SAVED && chatMode != MODE_SUGGESTIONS) {
@@ -23683,7 +23714,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                processNewMessages(arr);
+                processNewMessages(sgShown);
             } else if (ChatObject.isChannel(currentChat) && !currentChat.megagroup && chatInfo != null && did == -chatInfo.linked_chat_id) {
                 for (int a = 0, N = arr.size(); a < N; a++) {
                     MessageObject messageObject = arr.get(a);
@@ -28640,7 +28671,7 @@ public class ChatActivity extends BaseFragment implements
                 if (chatMode == MODE_SAVED) {
                     messageObject.isSaved = true;
                 }
-                if (messageObject.type >= 0) {
+                if (messageObject.type >= 0 && !messageObject.sgTreeAction) {
                     messageObject.reactionsChanged |= old.isBotPendingDraft && !messageObject.isBotPendingDraft;
                     messageObject.copyStableParams(old);
                     messages.set(index, messageObject);
@@ -36996,9 +37027,32 @@ public class ChatActivity extends BaseFragment implements
     }
 
     /** 0 = shown as usual, 1 = a slim line, 2 = nothing (also a date whose whole day is hidden). */
+    /** Solegram: the list without the New Year tree's messages (those go to the tree). The list itself is shared: never changed. */
+    private ArrayList<MessageObject> solegramTreeOut(ArrayList<MessageObject> list) {
+        ArrayList<MessageObject> tree = null;
+        for (int i = 0, n = list.size(); i < n; i++) {
+            if (list.get(i).sgTreeAction) {
+                if (tree == null) {
+                    tree = new ArrayList<>();
+                }
+                tree.add(list.get(i));
+            }
+        }
+        if (tree == null) {
+            return list;
+        }
+        com.solegram.messenger.SolegramTree.feed(currentAccount, dialog_id, tree);
+        final ArrayList<MessageObject> shown = new ArrayList<>(list);
+        shown.removeAll(tree);
+        return shown;
+    }
+
     private int solegramFilterState(ArrayList<MessageObject> list, int index) {
         if (index < 0 || index >= list.size()) {
             return 0;
+        }
+        if (list.get(index).sgTreeAction) {
+            return 2; // a New Year tree change (normally never in the list at all)
         }
         // Solegram: ignore mode, their messages after it was turned on are not there until it is off
         if (chatMode == MODE_DEFAULT && com.solegram.messenger.SolegramIgnore.hides(currentAccount, dialog_id, list.get(index))) {
@@ -40816,6 +40870,14 @@ public class ChatActivity extends BaseFragment implements
     public boolean isSwipeBackEnabled(MotionEvent event) {
         if (chatMode == MODE_QUICK_REPLIES && (messages.isEmpty() || threadMessageId == 0)) {
             return false;
+        }
+        // Solegram: a swipe on the New Year tree folds the tree, it doesn't go back
+        if (event != null && sgTreeView != null && sgTreeView.getVisibility() == View.VISIBLE && sgTreeView.isAttachedToWindow()) {
+            final int[] loc = new int[2];
+            sgTreeView.getLocationOnScreen(loc);
+            if (sgTreeView.hit(event.getRawX() - loc[0], event.getRawY() - loc[1])) {
+                return false;
+            }
         }
         if (topicsPanel != null && topicsPanel.holdsGesture() || topicsPanelSwiping) {
             return false;
@@ -47995,11 +48057,19 @@ public class ChatActivity extends BaseFragment implements
 
     /** Solegram: the New Year snow layer behind the messages (only made in the season). */
     private com.solegram.messenger.ui.SolegramSnowView sgSnowView;
+    /** Solegram: the chat's New Year tree at the top left (in the season, when the chat has one). */
+    private com.solegram.messenger.ui.SolegramTreeView sgTreeView;
 
     /** A child index of contentView as Telegram counts it: one more when the snow layer lies below it. */
     private int sgIndex(int index) {
         if (sgSnowView != null && contentView != null) {
             final int at = contentView.indexOfChild(sgSnowView);
+            if (at >= 0 && at < index) {
+                index++;
+            }
+        }
+        if (sgTreeView != null && contentView != null) {
+            final int at = contentView.indexOfChild(sgTreeView);
             if (at >= 0 && at < index) {
                 index++;
             }

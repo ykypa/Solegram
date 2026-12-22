@@ -2418,6 +2418,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         // Solegram: ignore mode, nothing of what they wrote: no text, no sender, no pictures, no counters
         final boolean sgIgnored = !isForumCell() && currentDialogId != 0 && com.solegram.messenger.SolegramIgnore.isIgnored(currentAccount, currentDialogId);
+        if (!sgIgnored && message != null && message.sgTreeAction) {
+            // Solegram: the last message is a New Year tree change: a short line instead of its text
+            messageString = getString(R.string.SG_TreeDialogPreview);
+            messageNameString = null;
+            thumbsCount = 0;
+        }
         if (sgIgnored) {
             messageString = getString(R.string.SG_IgnoreOn);
             messageNameString = null;
