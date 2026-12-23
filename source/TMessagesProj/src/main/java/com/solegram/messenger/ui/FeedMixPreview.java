@@ -42,7 +42,7 @@ import java.util.ArrayList;
  */
 public class FeedMixPreview extends View {
 
-    private static final int HEIGHT_DP = 360;
+    private static final int HEIGHT_DP = 380;
     private float scale = 0.55f;                          // the Feed drawn smaller in a phone-sized screen
     private static final int KIND_MEDIA = 0, KIND_TEXT = 1, KIND_REPOST = 2;
     // the kinds a typical channel posts, in a typical order
@@ -72,7 +72,13 @@ public class FeedMixPreview extends View {
     private final TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint status = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF body = new RectF();
+    private final RectF screen = new RectF();
+    private LinearGradient frameShader;
+    private float frameTop = Float.NaN;
+    private boolean frameDark;
     private final RectF rect = new RectF();
     private final RectF panel = new RectF();
     private final Path panelPath = new Path();
@@ -90,7 +96,8 @@ public class FeedMixPreview extends View {
         big.setTypeface(AndroidUtilities.bold());
         big.setTextSize(dp(30));
         label.setTextSize(dp(14));
-        framePaint.setStyle(Paint.Style.STROKE);
+        status.setTypeface(AndroidUtilities.bold());
+        status.setTextSize(dp(8.5f));
         try {
             cat = BitmapFactory.decodeResource(context.getResources(), R.drawable.sg_feed_preview_cat);
             if (cat != null) {
@@ -225,54 +232,124 @@ public class FeedMixPreview extends View {
         final int grey = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
         final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
 
-        // a phone-sized screen with the Feed on the left, the shares on the right
-        final float side = dp(20), top = dp(16);
-        final float phoneW = Math.min(dp(200), w * 0.54f);
-        panel.set(side, top, side + phoneW, h - dp(16));
-        scale = phoneW / dp(480);
-        panelPath.rewind();
-        panelPath.addRoundRect(panel, dp(24), dp(24), Path.Direction.CW);
+        canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        final boolean dark = Theme.isCurrentThemeDark();
+
+        // the whole phone (a Pixel-like one: flat metal frame, black bezel, a camera hole, buttons on the right side),
+        // the Feed on its screen; the shares stand beside it; both together centred
+        final float phoneH = h - dp(44); // room for the shadow below
+        final float phoneW = Math.min(phoneH / 2.1f, w * 0.48f);
+        final String widest = "100%";
+        final float numbersW = Math.max(big.measureText(widest), Math.max(label.measureText(getString(R.string.SG_FeedPreviewOwn)), label.measureText(getString(R.string.SG_FeedPreviewRec))));
+        final float gap = dp(30);
+        final float groupW = phoneW + gap + Math.min(numbersW, w - phoneW - gap - dp(40));
+        final float left = Math.max(dp(20), (w - groupW) / 2f), top = (h - phoneH) / 2f;
+        body.set(left, top, left + phoneW, top + phoneH);
+        final float bodyR = phoneW * 0.14f;
+
+        // a soft shadow under the phone
+        shadowPaint.setColor(dark ? 0xFF000000 : 0xFFFFFFFF);
+        shadowPaint.setShadowLayer(dp(14), 0, dp(5), dark ? 0x66000000 : 0x2E000000);
+        canvas.drawRoundRect(body, bodyR, bodyR, shadowPaint);
+        // side buttons (power, then the volume rocker), just out of the frame on the right
         paint.setShader(null);
+        paint.setColor(dark ? 0xFF4A4D52 : 0xFFB9BCC1);
+        rect.set(body.right - dp(1), top + phoneH * 0.20f, body.right + dp(2.2f), top + phoneH * 0.27f);
+        canvas.drawRoundRect(rect, dp(1.2f), dp(1.2f), paint);
+        rect.set(body.right - dp(1), top + phoneH * 0.32f, body.right + dp(2.2f), top + phoneH * 0.45f);
+        canvas.drawRoundRect(rect, dp(1.2f), dp(1.2f), paint);
+        // the metal frame, lit from above
+        if (frameShader == null || frameTop != body.top || frameDark != dark) {
+            frameTop = body.top;
+            frameDark = dark;
+            frameShader = new LinearGradient(0, body.top, 0, body.bottom,
+                dark ? new int[]{0xFF6B6F75, 0xFF3A3D42, 0xFF54575C} : new int[]{0xFFE4E6E9, 0xFFB2B5BA, 0xFFCDD0D4},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        }
+        paint.setShader(frameShader);
+        canvas.drawRoundRect(body, bodyR, bodyR, paint);
+        paint.setShader(null);
+        // the black glass with its bezel
+        final float rim = dp(2.4f);
+        rect.set(body.left + rim, body.top + rim, body.right - rim, body.bottom - rim);
+        paint.setColor(0xFF0B0B0C);
+        canvas.drawRoundRect(rect, bodyR - rim, bodyR - rim, paint);
+        final float bezel = dp(4.2f);
+        screen.set(rect.left + bezel, rect.top + bezel, rect.right - bezel, rect.bottom - bezel);
+        final float screenR = bodyR - rim - bezel * 0.8f;
+
+        panelPath.rewind();
+        panelPath.addRoundRect(screen, screenR, screenR, Path.Direction.CW);
         paint.setColor(page);
         canvas.drawPath(panelPath, paint);
         canvas.save();
         canvas.clipPath(panelPath);
+
+        // the screen's status bar: time, signal / Wi-Fi / battery, the camera hole in the middle
+        final float statusH = dp(17);
+        panel.set(screen.left, screen.top + statusH, screen.right, screen.bottom);
+        scale = panel.width() / dp(400);
         if (fade < 1f && !before.isEmpty()) {
             // the old Feed stays almost whole under the new one fading in (two half-faded ones would dip)
             drawFeed(canvas, before, 1f - fade * fade * fade);
         }
         drawFeed(canvas, now, fade);
+        paint.setColor(page);
+        canvas.drawRect(screen.left, screen.top, screen.right, panel.top, paint);
+        status.setColor(textColor);
+        canvas.drawText("12:30", screen.left + dp(13), screen.top + statusH / 2f - (status.descent() + status.ascent()) / 2f, status);
+        final float iy = screen.top + statusH / 2f;
+        float ix = screen.right - dp(13);
+        // battery
+        paint.setColor(textColor);
+        rect.set(ix - dp(9), iy - dp(2.8f), ix, iy + dp(2.8f));
+        canvas.drawRoundRect(rect, dp(1.2f), dp(1.2f), paint);
+        ix -= dp(13);
+        // Wi-Fi: a quarter fan
+        rect.set(ix - dp(4), iy - dp(4), ix + dp(4), iy + dp(4));
+        canvas.drawArc(rect, 225, 90, true, paint);
+        ix -= dp(10);
+        // signal bars
+        for (int i = 0; i < 4; i++) {
+            final float bh = dp(2 + 1.4f * i);
+            rect.set(ix - dp(9) + i * dp(2.4f), iy + dp(3) - bh, ix - dp(7.4f) + i * dp(2.4f), iy + dp(3));
+            canvas.drawRect(rect, paint);
+        }
+        paint.setColor(0xFF050505);
+        canvas.drawCircle(screen.centerX(), iy, dp(3.6f), paint);
+        paint.setColor(0x33FFFFFF);
+        canvas.drawCircle(screen.centerX() - dp(1), iy - dp(1), dp(1.1f), paint);
 
-        // the Feed fades into the page at the bottom
-        final int fh = dp(36);
+        // the Feed fades into the page above the gesture bar
+        final int fh = dp(34);
         if (fadeShader == null || fadeColor != page || fadeH != fh) {
             fadeColor = page;
             fadeH = fh;
             fadeShader = new LinearGradient(0, 0, 0, fh, ColorUtils.setAlphaComponent(page, 0), page, Shader.TileMode.CLAMP);
         }
-        canvas.translate(0, panel.bottom - fh);
+        canvas.save();
+        canvas.translate(0, screen.bottom - fh);
         fadePaint.setShader(fadeShader);
-        canvas.drawRect(panel.left, 0, panel.right, fh, fadePaint);
+        canvas.drawRect(screen.left, 0, screen.right, fh, fadePaint);
         canvas.restore();
-        // the screen's thin frame
-        framePaint.setStrokeWidth(dp(1));
-        framePaint.setColor(ColorUtils.setAlphaComponent(textColor, 0x1F));
-        rect.set(panel);
-        rect.inset(dp(0.5f), dp(0.5f));
-        canvas.drawRoundRect(rect, dp(23.5f), dp(23.5f), framePaint);
+        paint.setColor(ColorUtils.setAlphaComponent(textColor, 0x8C));
+        rect.set(screen.centerX() - dp(22), screen.bottom - dp(7), screen.centerX() + dp(22), screen.bottom - dp(4.6f));
+        canvas.drawRoundRect(rect, dp(1.2f), dp(1.2f), paint);
+        canvas.restore();
 
         if (now.isEmpty()) {
             return; // every kind hidden: no shares to show
         }
-        // the shares: big numbers with their names
+        // the shares: big numbers with their names, centred on the phone's height
         final int share = Math.round(beforeShare + (ownShare - beforeShare) * fade);
-        final float lx = panel.right + dp(22);
+        final float lx = body.right + gap;
         final boolean both = share < 100;
-        final float block = dp(64);
-        float by = h / 2f - (both ? block : block / 2f);
-        shareBlock(canvas, lx, by, share + "%", getString(R.string.SG_FeedPreviewOwn), textColor, grey, w - side - lx);
+        final float block = -big.ascent() + big.descent() + dp(4) - label.ascent() + label.descent();
+        final float between = dp(18);
+        float by = body.centerY() - (both ? block + between / 2f : block / 2f);
+        shareBlock(canvas, lx, by, share + "%", getString(R.string.SG_FeedPreviewOwn), textColor, grey, w - lx - dp(12));
         if (both) {
-            shareBlock(canvas, lx, by + block + dp(8), (100 - share) + "%", getString(R.string.SG_FeedPreviewRec), accent, grey, w - side - lx);
+            shareBlock(canvas, lx, by + block + between, (100 - share) + "%", getString(R.string.SG_FeedPreviewRec), accent, grey, w - lx - dp(12));
         }
     }
 
