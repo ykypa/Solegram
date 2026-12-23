@@ -2596,7 +2596,7 @@
     <string name="SG_FeedPresetBalancedInfo">A similar channel\'s post after every 3 of yours</string>
     <string name="SG_FeedPresetDiscover">More new things</string>
     <string name="SG_FeedPresetDiscoverInfo">Many similar channels, every other post</string>
-    <string name="SG_FeedPresetCustom">Your own mix: change the amounts below</string>
+    <string name="SG_FeedPresetCustom">Or set your own mix below</string>
     <string name="SG_FeedRecHeader">Similar channels</string>
     <string name="SG_FeedRecOften">How often</string>
     <string name="SG_FeedOftenRare">Rarely</string>

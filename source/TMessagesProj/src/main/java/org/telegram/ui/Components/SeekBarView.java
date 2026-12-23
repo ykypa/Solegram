@@ -594,7 +594,8 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             canvas.restore();
         }
 
-        if (hoverDrawable != null) {
+        // Solegram: the glass thumb is its own press feedback; Telegram's grey press circle stays off under it
+        if (hoverDrawable != null && !(com.solegram.messenger.ui.LiquidControls.enabled() && !twoSided)) {
             int dx = thumbX + selectorWidth / 2 - AndroidUtilities.dp(16);
             int dy = y + thumbSize / 2 - AndroidUtilities.dp(16);
             hoverDrawable.setBounds(dx, dy, dx + AndroidUtilities.dp(32), dy + AndroidUtilities.dp(32));

@@ -10,9 +10,14 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.text.TextPaint;
@@ -30,23 +35,28 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import java.util.ArrayList;
 
 /**
- * A small picture of the Feed as the settings make it: a column of mini posts (photo / text / repost, similar channels
- * outlined in the accent with a «similar channel» label) on a page, fading out at the bottom, and a line saying how
- * much of the Feed is own channels and how much similar ones. Changes cross-fade.
+ * A small picture of the Feed as the settings make it, drawn like the Feed itself: white rounded post cards on the
+ * page, each with the channel's avatar, name and time, text lines, a photo (the first one a real picture), a repost
+ * block, the views count. Posts of similar channels say «Similar channel» in their header, as in the Feed. Under it a
+ * line with the shares of own and similar channels. A change cross-fades.
  */
 public class FeedMixPreview extends View {
 
-    private static final int HEIGHT_DP = 232;
+    private static final int HEIGHT_DP = 360;
+    private float scale = 0.55f;                          // the Feed drawn smaller in a phone-sized screen
     private static final int KIND_MEDIA = 0, KIND_TEXT = 1, KIND_REPOST = 2;
     // the kinds a typical channel posts, in a typical order
-    private static final int[] OWN_PATTERN = {0, 1, 0, 0, 2, 1, 0, 1, 2, 0, 0, 1};
+    private static final int[] OWN_PATTERN = {1, 0, 1, 2, 0, 0, 1, 0, 2, 1, 0, 1};
     private static final int[] REC_PATTERN = {0, 1, 2, 0, 1, 0};
+    private static final int[] TONES = {0xFF5BA7F0, 0xFFF08A5B, 0xFF6CC77A, 0xFFB57BEA, 0xFFEFC15A, 0xFF59C5C9};
 
-    /** One mini post: its kind, whether it comes from a similar channel, and its avatar tone. */
+    /** One mini post: its kind, whether it comes from a similar channel, its avatar tone, and its look. */
     private static final class Slot {
         int kind;
         boolean rec;
         int tone;
+        int seed;
+        boolean cat;      // the first photo is the real picture
     }
 
     private ArrayList<Slot> now = new ArrayList<>(), before = new ArrayList<>();
@@ -55,25 +65,39 @@ public class FeedMixPreview extends View {
     private ValueAnimator animator;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint fadePaint = new Paint();
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final RectF panel = new RectF();
-    private final android.graphics.Path panelPath = new android.graphics.Path();
+    private final Path panelPath = new Path();
+    private final Matrix matrix = new Matrix();
     private LinearGradient fadeShader;
     private int fadeColor, fadeH;
-
-    private static final int[] TONES = {0xFF5BA7F0, 0xFFF08A5B, 0xFF6CC77A, 0xFFB57BEA, 0xFFEFC15A, 0xFF59C5C9};
+    private Bitmap cat;
+    private BitmapShader catShader;
 
     public FeedMixPreview(Context context) {
         super(context);
-        stroke.setStyle(Paint.Style.STROKE);
         text.setTypeface(AndroidUtilities.bold());
         text.setTextSize(dp(13));
-        small.setTextSize(dp(9));
-        small.setTypeface(AndroidUtilities.bold());
+        small.setTextSize(dp(12.5f));
+        big.setTypeface(AndroidUtilities.bold());
+        big.setTextSize(dp(30));
+        label.setTextSize(dp(14));
+        framePaint.setStyle(Paint.Style.STROKE);
+        try {
+            cat = BitmapFactory.decodeResource(context.getResources(), R.drawable.sg_feed_preview_cat);
+            if (cat != null) {
+                catShader = new BitmapShader(cat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            }
+        } catch (Throwable ignore) {
+        }
         compute(now);
         ownShare = share(now);
     }
@@ -90,15 +114,15 @@ public class FeedMixPreview extends View {
         if (same(next, now)) {
             return;
         }
-        before = now;
-        beforeShare = ownShare;
-        now = next;
-        ownShare = share(now);
         if (animator != null) {
             animator.cancel();
         }
+        before = now;
+        beforeShare = Math.round(beforeShare + (ownShare - beforeShare) * fade);
+        now = next;
+        ownShare = share(now);
         animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(260);
+        animator.setDuration(240);
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         animator.addUpdateListener(a -> {
             fade = (float) a.getAnimatedValue();
@@ -113,7 +137,7 @@ public class FeedMixPreview extends View {
             return false;
         }
         for (int i = 0; i < a.size(); i++) {
-            if (a.get(i).kind != b.get(i).kind || a.get(i).rec != b.get(i).rec) {
+            if (a.get(i).kind != b.get(i).kind || a.get(i).rec != b.get(i).rec || a.get(i).seed != b.get(i).seed) {
                 return false;
             }
         }
@@ -129,16 +153,17 @@ public class FeedMixPreview extends View {
         return amount == SolegramConfig.FEED_ALL || (seen[kind] & 1) == 1;
     }
 
-    /** The first 30 posts of a Feed made by the same rule as FeedController.rebuild. */
+    /** The first posts of a Feed made by the same rule as FeedController.rebuild. */
     private static void compute(ArrayList<Slot> out) {
         final ArrayList<Slot> own = new ArrayList<>();
         final int[] seen = new int[3];
-        for (int i = 0; own.size() < 40 && i < 400; i++) {
+        for (int i = 0; own.size() < 30 && i < 400; i++) {
             final int kind = OWN_PATTERN[i % OWN_PATTERN.length];
             if (wanted(kind, seen)) {
                 final Slot s = new Slot();
                 s.kind = kind;
                 s.tone = TONES[(i * 7 + 1) % TONES.length];
+                s.seed = i * 2;
                 own.add(s);
             }
         }
@@ -146,29 +171,35 @@ public class FeedMixPreview extends View {
         if (SolegramConfig.feedRecommendations) {
             final int[] recSeen = new int[3];
             final int total = SolegramConfig.feedRecChannels * SolegramConfig.feedRecPosts;
-            for (int i = 0; recs.size() < Math.min(total, 40) && i < 400; i++) {
+            for (int i = 0; recs.size() < Math.min(total, 30) && i < 400; i++) {
                 final int kind = REC_PATTERN[i % REC_PATTERN.length];
                 if (wanted(kind, recSeen)) {
                     final Slot s = new Slot();
                     s.kind = kind;
                     s.rec = true;
                     s.tone = TONES[(i * 5 + 3) % TONES.length];
+                    s.seed = i * 2 + 1;
                     recs.add(s);
                 }
             }
         }
         final int every = Math.max(1, SolegramConfig.feedRecEvery);
         int r = 0;
-        for (int i = 0; i < own.size() && out.size() < 30; i++) {
+        for (int i = 0; i < own.size() && out.size() < 24; i++) {
             out.add(own.get(i));
-            if ((i + 1) % every == 0 && r < recs.size() && out.size() < 30) {
+            if ((i + 1) % every == 0 && r < recs.size() && out.size() < 24) {
                 out.add(recs.get(r++));
             }
         }
         if (own.size() < every) {
-            // few own posts: the similar ones follow them (as the Feed does)
-            while (r < recs.size() && out.size() < 30) {
+            while (r < recs.size() && out.size() < 24) {
                 out.add(recs.get(r++));
+            }
+        }
+        for (Slot s : out) {
+            if (s.kind == KIND_MEDIA) {
+                s.cat = true; // the first photo of the Feed is the real one
+                break;
             }
         }
     }
@@ -186,140 +217,191 @@ public class FeedMixPreview extends View {
         return Math.round(own * 100f / list.size());
     }
 
-    private static float heightOf(Slot s) {
-        return s.kind == KIND_MEDIA ? 72 : s.kind == KIND_REPOST ? 46 : 42;
-    }
-
     @Override
     protected void onDraw(Canvas canvas) {
         final int w = getWidth(), h = getHeight();
         final int page = Theme.getColor(Theme.key_windowBackgroundGray);
-        final int card = Theme.getColor(Theme.key_windowBackgroundWhite);
-        final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         final int grey = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
 
-        // the page the posts lie on: a rounded panel with the legend under it
-        final float side = dp(16), top = dp(14), legend = dp(34);
-        rect.set(side, top, w - side, h - legend);
-        paint.setColor(page);
-        canvas.drawRoundRect(rect, dp(18), dp(18), paint);
-
+        // a phone-sized screen with the Feed on the left, the shares on the right
+        final float side = dp(20), top = dp(16);
+        final float phoneW = Math.min(dp(200), w * 0.54f);
+        panel.set(side, top, side + phoneW, h - dp(16));
+        scale = phoneW / dp(480);
         panelPath.rewind();
-        panelPath.addRoundRect(rect, dp(18), dp(18), android.graphics.Path.Direction.CW);
-        final float panelBottom = rect.bottom, panelLeft = rect.left, panelRight = rect.right;
-        panel.set(rect);
+        panelPath.addRoundRect(panel, dp(24), dp(24), Path.Direction.CW);
+        paint.setShader(null);
+        paint.setColor(page);
+        canvas.drawPath(panelPath, paint);
         canvas.save();
         canvas.clipPath(panelPath);
         if (fade < 1f && !before.isEmpty()) {
-            // the old column stays almost whole under the new one fading in (two half-faded columns would dip)
-            drawColumn(canvas, before, 1f - fade * fade * fade, panel, card, accent, grey, textColor);
+            // the old Feed stays almost whole under the new one fading in (two half-faded ones would dip)
+            drawFeed(canvas, before, 1f - fade * fade * fade);
         }
-        drawColumn(canvas, now, fade, panel, card, accent, grey, textColor);
+        drawFeed(canvas, now, fade);
 
-        // the column fades into the page at the bottom
-        final int fh = dp(46);
+        // the Feed fades into the page at the bottom
+        final int fh = dp(36);
         if (fadeShader == null || fadeColor != page || fadeH != fh) {
             fadeColor = page;
             fadeH = fh;
             fadeShader = new LinearGradient(0, 0, 0, fh, ColorUtils.setAlphaComponent(page, 0), page, Shader.TileMode.CLAMP);
         }
-        canvas.translate(0, panelBottom - fh);
+        canvas.translate(0, panel.bottom - fh);
         fadePaint.setShader(fadeShader);
-        canvas.drawRect(panelLeft, 0, panelRight, fh, fadePaint);
+        canvas.drawRect(panel.left, 0, panel.right, fh, fadePaint);
         canvas.restore();
+        // the screen's thin frame
+        framePaint.setStrokeWidth(dp(1));
+        framePaint.setColor(ColorUtils.setAlphaComponent(textColor, 0x1F));
+        rect.set(panel);
+        rect.inset(dp(0.5f), dp(0.5f));
+        canvas.drawRoundRect(rect, dp(23.5f), dp(23.5f), framePaint);
 
-        // the legend: own channels and similar ones, with their shares
         if (now.isEmpty()) {
             return; // every kind hidden: no shares to show
         }
+        // the shares: big numbers with their names
         final int share = Math.round(beforeShare + (ownShare - beforeShare) * fade);
-        final float ly = h - legend / 2f;
-        float x = side + dp(6);
-        x = legendItem(canvas, x, ly, grey, getString(R.string.SG_FeedPreviewOwn) + " · " + share + "%", textColor);
-        if (share < 100) {
-            legendItem(canvas, x + dp(18), ly, accent, getString(R.string.SG_FeedPreviewRec) + " · " + (100 - share) + "%", textColor);
+        final float lx = panel.right + dp(22);
+        final boolean both = share < 100;
+        final float block = dp(64);
+        float by = h / 2f - (both ? block : block / 2f);
+        shareBlock(canvas, lx, by, share + "%", getString(R.string.SG_FeedPreviewOwn), textColor, grey, w - side - lx);
+        if (both) {
+            shareBlock(canvas, lx, by + block + dp(8), (100 - share) + "%", getString(R.string.SG_FeedPreviewRec), accent, grey, w - side - lx);
         }
     }
 
-    private float legendItem(Canvas canvas, float x, float cy, int dot, String label, int textColor) {
-        paint.setColor(dot);
-        canvas.drawCircle(x + dp(4), cy, dp(4), paint);
-        text.setColor(textColor);
-        final float tx = x + dp(14);
-        canvas.drawText(label, tx, cy - (text.descent() + text.ascent()) / 2f, text);
-        return tx + text.measureText(label);
+    private void shareBlock(Canvas canvas, float x, float y, String number, String name, int numberColor, int nameColor, float room) {
+        if (room < dp(40)) {
+            return;
+        }
+        big.setColor(numberColor);
+        canvas.drawText(number, x, y - big.ascent(), big);
+        label.setColor(nameColor);
+        final CharSequence n = android.text.TextUtils.ellipsize(name, label, room, android.text.TextUtils.TruncateAt.END);
+        canvas.drawText(n, 0, n.length(), x, y - big.ascent() + big.descent() + dp(4) - label.ascent(), label);
     }
 
-    private void drawColumn(Canvas canvas, ArrayList<Slot> list, float alpha, RectF area, int card, int accent, int grey, int textColor) {
+    /** The posts as the Feed draws them, at {@link #scale}, from the panel's top left. */
+    private void drawFeed(Canvas canvas, ArrayList<Slot> list, float alpha) {
         if (alpha <= 0f) {
             return;
         }
-        final float pad = dp(10), gap = dp(7);
-        float y = area.top + pad;
-        final float left = area.left + pad, right = area.right - pad;
+        final int card = Theme.getColor(Theme.key_windowBackgroundWhite);
+        final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        final int grey = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        final int a = (int) (255 * Math.max(0f, Math.min(1f, alpha)));
+        canvas.save();
+        canvas.translate(panel.left, panel.top);
+        canvas.scale(scale, scale);
+        final float vw = panel.width() / scale, vh = panel.height() / scale;
+        final float cardLeft = dp(12), cardRight = vw - dp(12), pad = dp(14);
+        final float inner = cardRight - cardLeft - 2 * pad;
+        float y = dp(12);
         for (Slot s : list) {
-            if (y > area.bottom) {
+            if (y > vh) {
                 break;
             }
-            final float ch = dp(heightOf(s));
-            rect.set(left, y, right, y + ch);
-            paint.setColor(card);
-            paint.setAlpha((int) (255 * alpha));
-            canvas.drawRoundRect(rect, dp(12), dp(12), paint);
-            if (s.rec) {
-                stroke.setStrokeWidth(dp(1.5f));
-                stroke.setColor(ColorUtils.setAlphaComponent(accent, (int) (200 * alpha)));
-                rect.inset(dp(0.75f), dp(0.75f));
-                canvas.drawRoundRect(rect, dp(11.25f), dp(11.25f), stroke);
-                rect.inset(-dp(0.75f), -dp(0.75f));
-            }
-            // avatar + name line (+ the «similar channel» label)
-            final float ax = left + dp(10), ay = y + dp(10);
+            final float x = cardLeft + pad;
+            // what the card holds, top to bottom (the Feed's own sizes: avatar 40, text 15sp lines, media radius 14)
+            float cy = y + pad + dp(40) + dp(10);
+            final int lines = s.kind == KIND_TEXT ? 3 : s.kind == KIND_REPOST ? 1 : (s.seed % 3 == 0 ? 0 : 1);
+            final float textH = lines * dp(21);
+            final float repostH = s.kind == KIND_REPOST ? dp(58) : 0;
+            final float mediaH = s.kind == KIND_MEDIA ? (s.cat && cat != null ? inner * 0.5f : inner * (0.42f + 0.06f * (s.seed % 3))) : 0;
+            final float bottom = cy + textH + (textH > 0 ? dp(8) : 0) + repostH + (repostH > 0 ? dp(10) : 0) + mediaH + (mediaH > 0 ? dp(10) : 0) + dp(22);
+
+            rect.set(cardLeft, y, cardRight, bottom);
+            cardPaint.setColor(card);
+            cardPaint.setAlpha(a);
+            canvas.drawRoundRect(rect, dp(18), dp(18), cardPaint);
+
+            // header: avatar, name, time («Similar channel · time» for a similar one)
+            paint.setShader(null);
             paint.setColor(s.tone);
-            paint.setAlpha((int) (255 * alpha));
-            canvas.drawCircle(ax + dp(7), ay + dp(7), dp(7), paint);
-            line(canvas, ax + dp(20), ay + dp(4), dp(54), dp(6), textColor, 0.55f * alpha);
+            paint.setAlpha(a);
+            canvas.drawCircle(x + dp(20), y + pad + dp(20), dp(20), paint);
+            bar(canvas, x + dp(50), y + pad + dp(5), dp(84 + 30 * (s.seed % 3)), dp(11), textColor, 0.82f, a);
             if (s.rec) {
-                final String label = getString(R.string.SG_FeedRecommended);
-                small.setColor(ColorUtils.setAlphaComponent(accent, (int) (255 * alpha)));
-                final float lw = small.measureText(label);
-                final float lx = right - dp(10) - lw - dp(12);
-                rect.set(lx, ay, lx + lw + dp(12), ay + dp(14));
-                paint.setColor(ColorUtils.setAlphaComponent(accent, (int) (36 * alpha)));
-                canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-                canvas.drawText(label, lx + dp(6), rect.centerY() - (small.descent() + small.ascent()) / 2f, small);
+                small.setColor(ColorUtils.setAlphaComponent(grey, a));
+                canvas.drawText(getString(R.string.SG_FeedRecommended) + " · 14:32", x + dp(50), y + pad + dp(34), small);
+            } else {
+                bar(canvas, x + dp(50), y + pad + dp(25), dp(46), dp(8), grey, 0.55f, a);
             }
-            float by = ay + dp(20);
-            if (s.kind == KIND_MEDIA) {
-                // a photo: a soft gradient block with a little mountain
-                rect.set(ax, by, right - dp(10), by + dp(26));
-                paint.setColor(ColorUtils.blendARGB(s.tone, card, 0.55f));
-                paint.setAlpha((int) (255 * alpha));
-                canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-                paint.setColor(ColorUtils.blendARGB(s.tone, card, 0.25f));
-                paint.setAlpha((int) (255 * alpha));
-                canvas.drawCircle(rect.right - dp(16), rect.top + dp(9), dp(4), paint);
-                by = rect.bottom + dp(6);
-            } else if (s.kind == KIND_REPOST) {
-                // a repost: a bar on the left and the quoted lines
-                paint.setColor(ColorUtils.setAlphaComponent(grey, (int) (150 * alpha)));
-                rect.set(ax, by - dp(2), ax + dp(2.5f), by + dp(12));
-                canvas.drawRoundRect(rect, dp(1.25f), dp(1.25f), paint);
-                line(canvas, ax + dp(8), by, (right - ax) * 0.45f, dp(5), grey, 0.7f * alpha);
-                line(canvas, ax + dp(8), by + dp(8), (right - ax) * 0.62f, dp(5), grey, 0.45f * alpha);
-                y += ch + gap;
-                continue;
+
+            // text lines
+            for (int i = 0; i < lines; i++) {
+                final float lw = i == lines - 1 && lines > 1 ? inner * (0.45f + 0.08f * (s.seed % 4)) : inner * (0.92f - 0.05f * ((s.seed + i) % 3));
+                bar(canvas, x, cy + i * dp(21) + dp(4), lw, dp(10), textColor, 0.36f, a);
             }
-            line(canvas, ax, by, (right - ax) * (s.kind == KIND_MEDIA ? 0.5f : 0.78f) - dp(10), dp(5), grey, 0.5f * alpha);
-            y += ch + gap;
+            cy += textH + (textH > 0 ? dp(8) : 0);
+
+            // a repost: a coloured bar on the left, the original channel and its words
+            if (repostH > 0) {
+                final int rc = TONES[(s.seed + 2) % TONES.length];
+                rect.set(x, cy, x + inner, cy + repostH);
+                paint.setColor(ColorUtils.setAlphaComponent(rc, a * 26 / 255));
+                canvas.drawRoundRect(rect, dp(8), dp(8), paint);
+                rect.set(x, cy, x + dp(3), cy + repostH);
+                paint.setColor(ColorUtils.setAlphaComponent(rc, a));
+                canvas.drawRoundRect(rect, dp(1.5f), dp(1.5f), paint);
+                bar(canvas, x + dp(12), cy + dp(10), dp(92), dp(9), rc, 0.9f, a);
+                bar(canvas, x + dp(12), cy + dp(27), inner * 0.78f, dp(8), textColor, 0.3f, a);
+                bar(canvas, x + dp(12), cy + dp(41), inner * 0.5f, dp(8), textColor, 0.3f, a);
+                cy += repostH + dp(10);
+            }
+
+            // a photo: the real picture for the first one, soft gradient «photos» for the others
+            if (mediaH > 0) {
+                rect.set(x, cy, x + inner, cy + mediaH);
+                if (s.cat && catShader != null) {
+                    final float k = Math.max(rect.width() / cat.getWidth(), rect.height() / cat.getHeight());
+                    matrix.setScale(k, k);
+                    // the crop keeps the face (a little above the picture's middle) in view
+                    final float fy = Math.max(rect.bottom - cat.getHeight() * k, Math.min(rect.top, rect.centerY() - cat.getHeight() * k * 0.38f));
+                    matrix.postTranslate(rect.centerX() - cat.getWidth() * k / 2f, fy);
+                    catShader.setLocalMatrix(matrix);
+                    imagePaint.setShader(catShader);
+                    imagePaint.setAlpha(a);
+                    canvas.drawRoundRect(rect, dp(14), dp(14), imagePaint);
+                } else {
+                    final int c1 = ColorUtils.blendARGB(s.tone, 0xFFFFFFFF, 0.25f), c2 = ColorUtils.blendARGB(TONES[(s.seed + 3) % TONES.length], 0xFF000000, 0.15f);
+                    paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, c1, c2, Shader.TileMode.CLAMP));
+                    paint.setAlpha(a);
+                    canvas.drawRoundRect(rect, dp(14), dp(14), paint);
+                    paint.setShader(null);
+                    // a sun and hills
+                    paint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, a * 150 / 255));
+                    canvas.drawCircle(rect.right - rect.width() * 0.22f, rect.top + rect.height() * 0.3f, rect.height() * 0.1f, paint);
+                    paint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, a * 70 / 255));
+                    canvas.save();
+                    canvas.clipRect(rect);
+                    canvas.drawCircle(rect.left + rect.width() * 0.3f, rect.bottom + rect.height() * 0.35f, rect.height() * 0.7f, paint);
+                    canvas.drawCircle(rect.left + rect.width() * 0.8f, rect.bottom + rect.height() * 0.45f, rect.height() * 0.65f, paint);
+                    canvas.restore();
+                }
+                cy += mediaH + dp(10);
+            }
+
+            // footer: the views count on the right
+            bar(canvas, cardRight - pad - dp(40), cy + dp(4), dp(40), dp(8), grey, 0.45f, a);
+            paint.setColor(ColorUtils.setAlphaComponent(grey, a * 115 / 255));
+            canvas.drawCircle(cardRight - pad - dp(52), cy + dp(8), dp(4.5f), paint);
+
+            y = bottom + dp(14);
         }
+        canvas.restore();
     }
 
-    private void line(Canvas canvas, float x, float y, float w, float h, int color, float alpha) {
+    private void bar(Canvas canvas, float x, float y, float w, float h, int color, float alpha, int a) {
         rect.set(x, y, x + w, y + h);
-        paint.setColor(color);
-        paint.setAlpha((int) (Math.max(0f, Math.min(1f, alpha)) * (color >>> 24)));
+        paint.setShader(null);
+        paint.setColor(ColorUtils.setAlphaComponent(color, (int) (a * alpha * (color >>> 24) / 255f)));
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint);
     }
 

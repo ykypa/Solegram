@@ -2596,7 +2596,7 @@
     <string name="SG_FeedPresetBalancedInfo">Пост похожего канала после каждых 3 ваших</string>
     <string name="SG_FeedPresetDiscover">Больше нового</string>
     <string name="SG_FeedPresetDiscoverInfo">Много похожих каналов, через пост</string>
-    <string name="SG_FeedPresetCustom">Свой состав ленты: меняйте количество ниже</string>
+    <string name="SG_FeedPresetCustom">Или задайте свой состав ленты ниже</string>
     <string name="SG_FeedRecHeader">Похожие каналы</string>
     <string name="SG_FeedRecOften">Как часто</string>
     <string name="SG_FeedOftenRare">Редко</string>

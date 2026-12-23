@@ -98,7 +98,7 @@ public class FeedSettingsActivity extends UniversalFragment {
         items.add(UItem.asRadio2(ID_PRESET_MINE, getString(R.string.SG_FeedPresetMine), getString(R.string.SG_FeedPresetMineInfo)).setChecked(preset == ID_PRESET_MINE));
         items.add(UItem.asRadio2(ID_PRESET_BALANCED, getString(R.string.SG_FeedPresetBalanced), getString(R.string.SG_FeedPresetBalancedInfo)).setChecked(preset == ID_PRESET_BALANCED));
         items.add(UItem.asRadio2(ID_PRESET_DISCOVER, getString(R.string.SG_FeedPresetDiscover), getString(R.string.SG_FeedPresetDiscoverInfo)).setChecked(preset == ID_PRESET_DISCOVER));
-        items.add(UItem.asShadow(preset == 0 ? getString(R.string.SG_FeedPresetCustom) : null));
+        items.add(UItem.asShadow(getString(R.string.SG_FeedPresetCustom)));
 
         items.add(UItem.asHeader(getString(R.string.SG_FeedRecHeader)));
         items.add(UItem.asCheck(ID_RECOMMENDED, getString(R.string.SG_FeedRecommendations)).setChecked(SolegramConfig.feedRecommendations));
@@ -112,21 +112,24 @@ public class FeedSettingsActivity extends UniversalFragment {
                 getString(R.string.SG_FeedOftenEvery)
             }, oftenIndex(), i -> {
                 if (OFTEN[i] != SolegramConfig.feedRecEvery) {
-                    SolegramConfig.putInt("feedRecEvery", OFTEN[i]);
+                    SolegramConfig.feedRecEvery = OFTEN[i];
+                    save("feedRecEvery", OFTEN[i]);
                     changedMix();
                 }
             }));
             items.add(UItem.asHeader(getString(R.string.SG_FeedRecChannels)));
             items.add(UItem.asIntSlideView(1, 4, SolegramConfig.feedRecChannels, 40, v -> String.valueOf(v), v -> {
                 if (v != SolegramConfig.feedRecChannels) {
-                    SolegramConfig.putInt("feedRecChannels", v);
+                    SolegramConfig.feedRecChannels = v;
+                    save("feedRecChannels", v);
                     changedCounts();
                 }
             }));
             items.add(UItem.asHeader(getString(R.string.SG_FeedRecPosts)));
             items.add(UItem.asIntSlideView(1, 1, SolegramConfig.feedRecPosts, 6, v -> String.valueOf(v), v -> {
                 if (v != SolegramConfig.feedRecPosts) {
-                    SolegramConfig.putInt("feedRecPosts", v);
+                    SolegramConfig.feedRecPosts = v;
+                    save("feedRecPosts", v);
                     changedCounts();
                 }
             }));
@@ -136,7 +139,8 @@ public class FeedSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader(getString(R.string.SG_FeedOwnPosts)));
         items.add(UItem.asIntSlideView(1, 3, SolegramConfig.feedPostsPerChannel, 20, v -> String.valueOf(v), v -> {
             if (v != SolegramConfig.feedPostsPerChannel) {
-                SolegramConfig.putInt("feedPostsPerChannel", v);
+                SolegramConfig.feedPostsPerChannel = v;
+                save("feedPostsPerChannel", v);
                 changedCounts();
             }
         }));
@@ -157,23 +161,69 @@ public class FeedSettingsActivity extends UniversalFragment {
     }
 
     private void kind(String key, int value) {
-        if (SolegramConfig.prefs().getInt(key, SolegramConfig.FEED_ALL) == value) {
+        final int now = "feedMediaPosts".equals(key) ? SolegramConfig.feedMediaPosts : "feedTextPosts".equals(key) ? SolegramConfig.feedTextPosts : SolegramConfig.feedReposts;
+        if (now == value) {
             return;
         }
-        SolegramConfig.putInt(key, value);
+        if ("feedMediaPosts".equals(key)) {
+            SolegramConfig.feedMediaPosts = value;
+        } else if ("feedTextPosts".equals(key)) {
+            SolegramConfig.feedTextPosts = value;
+        } else {
+            SolegramConfig.feedReposts = value;
+        }
+        save(key, value);
         changedMix();
+    }
+
+    /** A slider's value: kept in the field and written in the background (no reload of every setting per step). */
+    private static void save(String key, int value) {
+        SolegramConfig.prefs().edit().putInt(key, value).apply();
+    }
+
+    /** The style radios follow the sliders in place: the list itself is never rebuilt while a slider moves. */
+    private void syncPresets() {
+        if (listView == null) {
+            return;
+        }
+        final int preset = preset();
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            final View child = listView.getChildAt(i);
+            if (child instanceof org.telegram.ui.Cells.RadioButtonCell) {
+                final org.telegram.ui.Cells.RadioButtonCell cell = (org.telegram.ui.Cells.RadioButtonCell) child;
+                if (cell.itemId == ID_PRESET_MINE || cell.itemId == ID_PRESET_BALANCED || cell.itemId == ID_PRESET_DISCOVER) {
+                    cell.setChecked(cell.itemId == preset, true);
+                }
+            }
+        }
+        if (listView.adapter != null) {
+            // the items keep the state too, so a row scrolled back in shows it right
+            for (int i = 0; i < listView.adapter.getItemCount(); i++) {
+                final UItem item = listView.adapter.getItem(i);
+                if (item != null && (item.id == ID_PRESET_MINE || item.id == ID_PRESET_BALANCED || item.id == ID_PRESET_DISCOVER)) {
+                    final boolean checked = item.id == preset;
+                    if (item.checked != checked) {
+                        item.checked = checked;
+                        // a row kept off screen (the list's cache) is bound again; the visible ones animated above
+                        if (listView.findViewHolderForAdapterPosition(i) == null) {
+                            listView.adapter.notifyItemChanged(i);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private final Runnable applyMix = () -> FeedController.getInstance(currentAccount).applySettings(false, false);
 
-    /** Only the mix changed: the list is put together again (debounced, nothing is loaded). */
+    /** Only the mix changed: the Feed's list is put together again (debounced, nothing is loaded). */
     private void changedMix() {
         if (preview != null) {
             preview.refresh();
         }
         AndroidUtilities.cancelRunOnUIThread(applyMix);
-        AndroidUtilities.runOnUIThread(applyMix, 250);
-        relist();
+        AndroidUtilities.runOnUIThread(applyMix, 400);
+        syncPresets();
     }
 
     /** A count changed: loaded when the screen is left; the picture changes now. */
@@ -181,7 +231,7 @@ public class FeedSettingsActivity extends UniversalFragment {
         if (preview != null) {
             preview.refresh();
         }
-        relist();
+        syncPresets();
     }
 
     private final Runnable relist = () -> {
@@ -189,12 +239,6 @@ public class FeedSettingsActivity extends UniversalFragment {
             listView.adapter.update(true);
         }
     };
-
-    /** The style radios and the «own mix» line follow the sliders (after the slider lets go of the row). */
-    private void relist() {
-        AndroidUtilities.cancelRunOnUIThread(relist);
-        AndroidUtilities.runOnUIThread(relist, 400);
-    }
 
     private void applyPreset(int[] p) {
         SolegramConfig.putBoolean("feedRecommendations", p[0] != 0);
