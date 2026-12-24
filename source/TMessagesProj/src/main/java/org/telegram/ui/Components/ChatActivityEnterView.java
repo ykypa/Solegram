@@ -7649,6 +7649,19 @@ public class ChatActivityEnterView extends FrameLayout implements
      * online, without / with sound, offer, AI) and «preview and effects», which opens Telegram's preview with the
      * message effects. @return false when the ring is off or not for this place (the usual menu opens)
      */
+    /** The centre of the button the ring sits round, in sizeNotifierLayout's coordinates (buffers passed in: no allocations). */
+    private void solegramRingCentre(View anchorView, RectF bounds, int[] a, int[] b, float[] out) {
+        if (anchorView == sendButton && sendButton != null) {
+            sendButton.getBounds(bounds);
+        } else {
+            bounds.set(0, 0, anchorView.getWidth(), anchorView.getHeight());
+        }
+        anchorView.getLocationInWindow(a);
+        sizeNotifierLayout.getLocationInWindow(b);
+        out[0] = a[0] - b[0] + bounds.centerX();
+        out[1] = a[1] - b[1] + bounds.centerY();
+    }
+
     private boolean solegramShowSendRing(View view) {
         if (solegramNoRing || !com.solegram.messenger.SolegramConfig.sendRing || parentFragment == null || isStories
                 || sizeNotifierLayout == null || sendButton == null || getContext() == null || isInScheduleMode()
@@ -7732,19 +7745,28 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         // the button's circle centre in the chat's coordinates
+        // the ring sits round the button that opened it (the send button, or the slow-mode timer in its place)
+        final View anchorView = view != null && view == slowModeButton ? slowModeButton : sendButton;
         final RectF bounds = new RectF();
-        sendButton.getBounds(bounds);
         final int[] a = new int[2], b = new int[2];
-        sendButton.getLocationInWindow(a);
-        sizeNotifierLayout.getLocationInWindow(b);
-        final float cx = a[0] - b[0] + bounds.centerX(), cy = a[1] - b[1] + bounds.centerY();
+        final float[] start = new float[2];
+        solegramRingCentre(anchorView, bounds, a, b, start);
+        final float cx = start[0], cy = start[1];
         final com.solegram.messenger.ui.SolegramSendRing[] made = new com.solegram.messenger.ui.SolegramSendRing[1];
         made[0] = new com.solegram.messenger.ui.SolegramSendRing(getContext(), items, cx, cy, owner -> {
+            // the input island's glass; when that isn't there (e.g. right after a settings change rebuilt the chat), the
+            // chat's own glass with the input's colours — never a plain band
             final org.telegram.ui.Components.chat.ChatInputViewsContainer c = findInputViewsContainer();
-            if (newVoiceGlassFactory == null || c == null || c.blurredBackgroundDrawable == null || c.blurredBackgroundDrawable.getColorProvider() == null) {
-                return null;
+            org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider provider =
+                c != null && c.blurredBackgroundDrawable != null ? c.blurredBackgroundDrawable.getColorProvider() : null;
+            if (provider == null) {
+                provider = new org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_chat_messagePanelBackground);
             }
-            return newVoiceGlassFactory.create(owner, c.blurredBackgroundDrawable.getColorProvider());
+            BlurredBackgroundDrawableViewFactory factory = newVoiceGlassFactory;
+            if (factory == null && parentFragment != null) {
+                factory = parentFragment.getGlassHintFactory();
+            }
+            return factory != null ? factory.create(owner, provider) : null;
         }, resourcesProvider, () -> {
             if (parentFragment != null) {
                 parentFragment.solegramForgetGlass(made[0].getGlass());
@@ -7761,6 +7783,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                 sendButton.invalidate();
             }
         };
+        // the ring follows the send button (the keyboard going away, the input growing, …)
+        made[0].setAnchor(out -> {
+            if (sizeNotifierLayout == null || !anchorView.isAttachedToWindow() || !anchorView.isShown()) {
+                return false;
+            }
+            solegramRingCentre(anchorView, bounds, a, b, out);
+            return true;
+        });
         solegramRing = made[0];
         sizeNotifierLayout.addView(solegramRing, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         // the ring follows a finger only when one is on the send button (dictation opens it from the record circle)

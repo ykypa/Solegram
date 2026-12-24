@@ -67,6 +67,62 @@ public class SolegramSendRing extends View {
         }
     }
 
+    /** Where the send button's centre is now, in this view's coordinates; false = the button is gone (the ring closes). */
+    public interface Anchor {
+        boolean where(float[] out);
+    }
+
+    /** The ring follows the send button (it moves when the keyboard goes away, the input grows, …). */
+    public void setAnchor(Anchor anchor) {
+        this.anchor = anchor;
+    }
+
+    private final android.view.ViewTreeObserver.OnPreDrawListener follow = () -> {
+        followAnchor();
+        return true;
+    };
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(follow);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(follow);
+        super.onDetachedFromWindow();
+    }
+
+    private void followAnchor() {
+        if (anchor == null || closing && open <= 0f) {
+            return;
+        }
+        boolean there;
+        try {
+            there = anchor.where(anchorAt);
+        } catch (Throwable e) {
+            there = false;
+        }
+        if (!there) {
+            close();
+            return;
+        }
+        if (Math.abs(anchorAt[0] - cx) < 0.5f && Math.abs(anchorAt[1] - cy) < 0.5f) {
+            return;
+        }
+        cx = anchorAt[0];
+        cy = anchorAt[1];
+        for (Item it : items) {
+            final double a = Math.toRadians(it.angle);
+            it.x = cx + (float) Math.cos(a) * radius;
+            it.y = cy + (float) Math.sin(a) * radius;
+        }
+        builtR = -1; // the band (and its glass) is rebuilt at the new place
+        glassShaped = false;
+        invalidate();
+    }
+
     /** Where the glass comes from (the chat's own glass); null = a plain translucent band. */
     public interface GlassMaker {
         BlurredBackgroundDrawable make(View owner);
@@ -76,7 +132,12 @@ public class SolegramSendRing extends View {
     private static final float BAND_START = 140f, BAND_END = 310f; // the band runs past the screen's edges
 
     private final ArrayList<Item> items;
-    private final float cx, cy;
+    private float cx, cy;
+    private Anchor anchor;
+    private final float[] anchorAt = new float[2];
+    private final android.graphics.Matrix shaderMatrix = new android.graphics.Matrix();
+    private android.graphics.Shader sheenShader, rimShader, glowShader, hoverShader;
+    private int shadersFor = 0;
     private final float radius, band, itemR;
     private final Theme.ResourcesProvider resources;
     private final Runnable onClosed;
@@ -220,6 +281,10 @@ public class SolegramSendRing extends View {
                 }
                 glass.setAlpha((int) (255 * bandAlpha));
                 glass.draw(canvas);
+                // Solegram's glass carries a breath of the accent
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_chat_messagePanelSend, resources), (int) ((dark ? 0x14 : 0x0E) * bandAlpha)));
+                canvas.drawPath(bandPath, paint);
             } else {
                 paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_dialogBackground, resources), (int) (0xE0 * bandAlpha)));
                 canvas.drawPath(bandPath, paint);
@@ -250,16 +315,7 @@ public class SolegramSendRing extends View {
             final float x = cx + (float) Math.cos(a) * dist, y = cy + (float) Math.sin(a) * dist;
             final float s = (0.35f + 0.65f * pop) * (1f + 0.14f * it.hover);
             final float rr = itemR * s;
-            // the circle: a faint glass disc at rest, the accent under the finger
-            final int rest = dark ? 0x24FFFFFF : 0x14000000;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(ColorUtils.blendARGB(rest, accent, it.hover));
-            paint.setAlpha((int) (Color.alpha(paint.getColor()) * alpha));
-            canvas.drawCircle(x, y, rr, paint);
-            rimPaint.setStyle(Paint.Style.STROKE);
-            rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
-            rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) ((dark ? 0x1E : 0x66) * alpha * (1f - it.hover))));
-            canvas.drawCircle(x, y, rr, rimPaint);
+            drawDrop(canvas, x, y, rr, alpha, it.hover, accent, dark);
             if (it.drawable != null) {
                 final int ic = ColorUtils.blendARGB(iconColor, 0xFFFFFFFF, it.hover);
                 if (it.filter == null || it.filterColor != ic) {
@@ -290,6 +346,63 @@ public class SolegramSendRing extends View {
         if (label != null && la > 0.01f) {
             drawLabel(canvas, label, lx, ly, la * Math.min(1f, p * 2f), dark);
         }
+    }
+
+    /**
+     * One action as a liquid-glass drop: a light body, a sheen from the top, a light rim fading down; under the finger it
+     * fills with the accent (lighter at the top) and glows. The shaders are made once (unit size) and placed by a matrix.
+     */
+    private void drawDrop(Canvas canvas, float x, float y, float rr, float alpha, float hover, int accent, boolean dark) {
+        final int key = (dark ? 1 : 2) ^ (accent * 31);
+        if (sheenShader == null || shadersFor != key) {
+            shadersFor = key;
+            sheenShader = new android.graphics.LinearGradient(0, -1, 0, 1,
+                new int[]{dark ? 0x40FFFFFF : 0x99FFFFFF, dark ? 0x0CFFFFFF : 0x22FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.48f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+            rimShader = new android.graphics.LinearGradient(0, -1, 0, 1,
+                dark ? 0x80FFFFFF : 0xE6FFFFFF, dark ? 0x14FFFFFF : 0x33FFFFFF, android.graphics.Shader.TileMode.CLAMP);
+            glowShader = new android.graphics.RadialGradient(0, 0, 1,
+                new int[]{ColorUtils.setAlphaComponent(accent, 0x80), ColorUtils.setAlphaComponent(accent, 0x30), ColorUtils.setAlphaComponent(accent, 0)},
+                new float[]{0.45f, 0.7f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+            hoverShader = new android.graphics.LinearGradient(0, -1, 0, 1,
+                ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.22f), ColorUtils.blendARGB(accent, 0xFF000000, 0.06f), android.graphics.Shader.TileMode.CLAMP);
+        }
+        paint.setStyle(Paint.Style.FILL);
+        if (hover > 0.01f) {
+            final float gr = rr * 1.8f;
+            shaderMatrix.setScale(gr, gr);
+            shaderMatrix.postTranslate(x, y);
+            glowShader.setLocalMatrix(shaderMatrix);
+            paint.setShader(glowShader);
+            paint.setAlpha((int) (255 * alpha * hover));
+            canvas.drawCircle(x, y, gr, paint);
+        }
+        shaderMatrix.setScale(rr, rr);
+        shaderMatrix.postTranslate(x, y);
+        // the body
+        paint.setShader(null);
+        paint.setColor(dark ? 0x26FFFFFF : 0x40FFFFFF);
+        paint.setAlpha((int) (Color.alpha(paint.getColor()) * alpha));
+        canvas.drawCircle(x, y, rr, paint);
+        if (hover > 0.01f) {
+            hoverShader.setLocalMatrix(shaderMatrix);
+            paint.setShader(hoverShader);
+            paint.setAlpha((int) (255 * alpha * hover));
+            canvas.drawCircle(x, y, rr, paint);
+        }
+        // the sheen from the top
+        sheenShader.setLocalMatrix(shaderMatrix);
+        paint.setShader(sheenShader);
+        paint.setAlpha((int) (255 * alpha));
+        canvas.drawCircle(x, y, rr * 0.96f, paint);
+        paint.setShader(null);
+        // the rim, bright at the top
+        rimShader.setLocalMatrix(shaderMatrix);
+        rimPaint.setShader(rimShader);
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(Math.max(1f, dp(1f)));
+        rimPaint.setAlpha((int) (255 * alpha));
+        canvas.drawCircle(x, y, rr - dp(0.5f), rimPaint);
+        rimPaint.setShader(null);
     }
 
     private void drawLabel(Canvas canvas, CharSequence label, float x, float y, float alpha, boolean dark) {
