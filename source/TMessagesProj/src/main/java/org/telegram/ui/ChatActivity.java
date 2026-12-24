@@ -2493,6 +2493,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSendLongClick() {
+            if (suggestEmojiPanel != null) {
+                suggestEmojiPanel.forceClose(); // the emoji suggestions would lie over the send ring
+            }
             if (scheduledOrNoSoundHint != null) {
                 scheduledOrNoSoundHint.hide();
             }

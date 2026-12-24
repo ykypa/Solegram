@@ -11,6 +11,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -47,8 +48,10 @@ public class SolegramSendRing extends View {
         final Runnable action;
         Drawable drawable;
         float x, y, angle;
-        // 0..1 animated values: how far it has popped in, how much it is under the finger
+        // 0..1 animated value: how much it is under the finger
         float hover;
+        PorterDuffColorFilter filter;
+        int filterColor;
 
         public Item(int icon, CharSequence label, Runnable action) {
             this.icon = icon;
@@ -88,11 +91,18 @@ public class SolegramSendRing extends View {
     private int hovered = -1;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint bandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Path bandPath = new Path();
     private final RectF rect = new RectF();
-    private float builtFor = -1;
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint strokeMaker = new Paint();
+    private final Path arcPath = new Path();
+    private float builtR = -1, builtW = -1;
+    private boolean glassShaped;
+
+    private static final long OPEN_MS = 560, CLOSE_MS = 280;
+    /** Part of the timeline the band takes to grow out of the button; each action's own part and the gap between them. */
+    private static final float BAND_PART = 0.62f, ITEM_START = 0.1f, ITEM_PART = 0.5f;
 
     /**
      * @param cx,cy the send button's centre in this view's coordinates
@@ -105,8 +115,8 @@ public class SolegramSendRing extends View {
         this.cy = cy;
         this.resources = resources;
         this.onClosed = onClosed;
-        itemR = dp(23);
-        band = dp(62);
+        itemR = dp(22);
+        band = dp(58);
         // the actions are 56dp apart along the arc: the ring grows with their count
         final float span = (float) Math.toRadians(END - START);
         // never past the screen's top or left edge (the ring is around a button in the bottom right corner)
@@ -126,8 +136,6 @@ public class SolegramSendRing extends View {
         }
         text.setTypeface(AndroidUtilities.bold());
         text.setTextSize(dp(14));
-        bandPaint.setStyle(Paint.Style.STROKE);
-        bandPaint.setStrokeCap(Paint.Cap.ROUND);
         if (glassMaker != null) {
             try {
                 glass = glassMaker.make(this);
@@ -139,8 +147,8 @@ public class SolegramSendRing extends View {
         setClickable(true);
 
         openAnimator = ValueAnimator.ofFloat(0f, 1f);
-        openAnimator.setDuration(380);
-        openAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        openAnimator.setDuration(OPEN_MS);
+        openAnimator.setInterpolator(null); // linear: the band and every action ease on their own part of it
         openAnimator.addUpdateListener(a -> {
             open = (float) a.getAnimatedValue();
             invalidate();
@@ -152,79 +160,121 @@ public class SolegramSendRing extends View {
         }
     }
 
-    /** The ring's band at its current size, as one outline. */
-    private void buildBand(float scale) {
-        if (builtFor == scale) {
-            return;
+    /** The ring's band of radius r and width w, as one outline (rebuilt only when it changes by a pixel). */
+    private boolean buildBand(float r, float w) {
+        r = Math.round(r);
+        w = Math.round(w);
+        if (builtR == r && builtW == w) {
+            return false;
         }
-        builtFor = scale;
-        final float r = radius * scale;
-        bandPath.rewind();
-        final Path arc = new Path();
+        builtR = r;
+        builtW = w;
+        arcPath.rewind();
         rect.set(cx - r, cy - r, cx + r, cy + r);
-        arc.addArc(rect, BAND_START, BAND_END - BAND_START);
-        final Paint stroke = new Paint();
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeCap(Paint.Cap.ROUND);
-        stroke.setStrokeWidth(band * (0.6f + 0.4f * scale));
-        stroke.getFillPath(arc, bandPath);
+        arcPath.addArc(rect, BAND_START, BAND_END - BAND_START);
+        strokeMaker.setStyle(Paint.Style.STROKE);
+        strokeMaker.setStrokeCap(Paint.Cap.ROUND);
+        strokeMaker.setStrokeWidth(w);
+        bandPath.rewind();
+        strokeMaker.getFillPath(arcPath, bandPath);
+        return true;
+    }
+
+    private static float part(float p, float start, float length) {
+        return Math.max(0f, Math.min(1f, (p - start) / length));
+    }
+
+    /** Where the action i starts on the timeline (they come out one after another along the arc). */
+    private float itemStart(int i) {
+        final int n = items.size();
+        final float step = n > 1 ? Math.min(0.075f, (1f - ITEM_START - ITEM_PART) / (n - 1)) : 0f;
+        return ITEM_START + step * i;
+    }
+
+    /** Whether the action i has come out far enough to be picked (none can be picked before it is seen). */
+    private boolean shown(int i) {
+        return part(open, itemStart(i), ITEM_PART) >= 0.3f;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        final float p = closing ? open : Math.min(1f, open);
+        final float p = open;
         final boolean dark = Theme.isCurrentThemeDark();
-        // a light dim over the chat, so the ring stands out
-        canvas.drawColor(ColorUtils.setAlphaComponent(0xFF000000, (int) ((dark ? 70 : 46) * p)));
+        // a soft dim over the chat, so the ring stands out
+        canvas.drawColor(ColorUtils.setAlphaComponent(0xFF000000, (int) ((dark ? 96 : 60) * CubicBezierInterpolator.EASE_OUT.getInterpolation(p))));
 
-        final float scale = 0.55f + 0.45f * p;
-        buildBand(Math.round(scale * 200f) / 200f);
-        final float r = radius * scale;
-        if (glass != null) {
-            rect.set(cx - r - band, cy - r - band, cx + r + band, cy + r + band);
-            glass.setBounds((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
-            glass.solegramSetShape(bandPath);
-            glass.setAlpha((int) (255 * Math.min(1f, p * 1.4f)));
-            glass.draw(canvas);
-        } else {
-            paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_dialogBackground, resources), (int) (0xE6 * p)));
-            canvas.drawPath(bandPath, paint);
+        // the band grows out of the button like a ripple: radius and width ease out, no overshoot
+        final float bp = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(part(p, 0f, BAND_PART));
+        final float r = dp(24) + (radius - dp(24)) * bp;
+        final float w = dp(18) + (band - dp(18)) * bp;
+        final float bandAlpha = part(p, 0f, 0.22f);
+        if (bandAlpha > 0f) {
+            final boolean rebuilt = buildBand(r, w);
+            if (glass != null) {
+                if (rebuilt || !glassShaped) {
+                    // the glass takes the new outline only when it changed (it rebuilds itself for every new shape)
+                    rect.set(cx - r - w, cy - r - w, cx + r + w, cy + r + w);
+                    glass.setBounds((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
+                    glass.solegramSetShape(bandPath);
+                    glassShaped = true;
+                }
+                glass.setAlpha((int) (255 * bandAlpha));
+                glass.draw(canvas);
+            } else {
+                paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_dialogBackground, resources), (int) (0xE0 * bandAlpha)));
+                canvas.drawPath(bandPath, paint);
+            }
+            if (glass == null) {
+                // a thin light edge round the plain band (the glass draws its own along the outline)
+                rimPaint.setStyle(Paint.Style.STROKE);
+                rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
+                rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) ((dark ? 0x2A : 0x70) * bandAlpha)));
+                canvas.drawPath(bandPath, rimPaint);
+            }
         }
-        // a faint line along the middle of the band: the ring's track
-        bandPaint.setStrokeWidth(dp(1));
-        bandPaint.setColor(ColorUtils.setAlphaComponent(dark ? 0xFFFFFFFF : 0xFF000000, (int) (22 * p)));
-        rect.set(cx - r, cy - r, cx + r, cy + r);
-        canvas.drawArc(rect, START - 10, END - START + 20, false, bandPaint);
 
         final int accent = Theme.getColor(Theme.key_chat_messagePanelSend, resources);
-        final int iconColor = Theme.getColor(Theme.key_chat_messagePanelIcons, resources);
+        final int iconColor = dark ? 0xFFFFFFFF : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resources);
         for (int i = 0; i < items.size(); i++) {
             final Item it = items.get(i);
-            // each action pops in a little after the one before it, along the arc
-            final float d = Math.max(0f, Math.min(1f, (p - 0.08f * i / Math.max(1, items.size() - 1)) / 0.85f));
-            final float k = CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(d);
-            if (k <= 0f) {
+            // each action flies out of the button along its own ray, one after another, and settles with a small spring
+            final float t = part(p, itemStart(i), ITEM_PART);
+            if (t <= 0f) {
                 continue;
             }
+            final float move = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(t);
+            final float pop = CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(t);
+            final float alpha = Math.min(1f, t * 2.4f);
             final double a = Math.toRadians(it.angle);
-            final float x = cx + (float) Math.cos(a) * r, y = cy + (float) Math.sin(a) * r;
-            final float s = k * (1f + 0.22f * it.hover);
+            final float dist = r * move;
+            final float x = cx + (float) Math.cos(a) * dist, y = cy + (float) Math.sin(a) * dist;
+            final float s = (0.35f + 0.65f * pop) * (1f + 0.14f * it.hover);
             final float rr = itemR * s;
-            // the circle: faint at rest, the accent under the finger
-            paint.setColor(ColorUtils.blendARGB(ColorUtils.setAlphaComponent(dark ? 0xFFFFFFFF : 0xFF000000, dark ? 0x22 : 0x12), accent, it.hover));
-            paint.setAlpha((int) (paint.getAlpha() * Math.min(1f, d * 1.5f)));
+            // the circle: a faint glass disc at rest, the accent under the finger
+            final int rest = dark ? 0x24FFFFFF : 0x14000000;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ColorUtils.blendARGB(rest, accent, it.hover));
+            paint.setAlpha((int) (Color.alpha(paint.getColor()) * alpha));
             canvas.drawCircle(x, y, rr, paint);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
+            rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) ((dark ? 0x1E : 0x66) * alpha * (1f - it.hover))));
+            canvas.drawCircle(x, y, rr, rimPaint);
             if (it.drawable != null) {
                 final int ic = ColorUtils.blendARGB(iconColor, 0xFFFFFFFF, it.hover);
-                it.drawable.setColorFilter(new PorterDuffColorFilter(ic, PorterDuff.Mode.SRC_IN));
+                if (it.filter == null || it.filterColor != ic) {
+                    it.filterColor = ic;
+                    it.filter = new PorterDuffColorFilter(ic, PorterDuff.Mode.SRC_IN);
+                    it.drawable.setColorFilter(it.filter);
+                }
                 final int half = (int) (dp(12) * s);
                 it.drawable.setBounds((int) (x - half), (int) (y - half), (int) (x + half), (int) (y + half));
-                it.drawable.setAlpha((int) (255 * Math.min(1f, d * 1.5f)));
+                it.drawable.setAlpha((int) (255 * alpha * (0.92f + 0.08f * it.hover)));
                 it.drawable.draw(canvas);
             }
         }
 
-        // the name of the action under the finger, in a pill just outside the ring (or a hint before any)
+        // the name of the action under the finger, in a pill just outside the ring (toward the screen's middle)
         CharSequence label = null;
         float lx = 0, ly = 0, la = 0;
         for (Item it : items) {
@@ -232,13 +282,13 @@ public class SolegramSendRing extends View {
                 la = it.hover;
                 label = it.label;
                 final double a = Math.toRadians(it.angle);
-                final float out = r + band / 2f + dp(26);
+                final float out = r + w / 2f + dp(28);
                 lx = cx + (float) Math.cos(a) * out;
                 ly = cy + (float) Math.sin(a) * out;
             }
         }
         if (label != null && la > 0.01f) {
-            drawLabel(canvas, label, lx, ly, la * p, dark);
+            drawLabel(canvas, label, lx, ly, la * Math.min(1f, p * 2f), dark);
         }
     }
 
@@ -249,16 +299,25 @@ public class SolegramSendRing extends View {
         float left = Math.max(dp(8), Math.min(getWidth() - dp(8) - w, x - w / 2f));
         float top = Math.max(dp(8), Math.min(getHeight() - dp(8) - h, y - h / 2f));
         rect.set(left, top, left + w, top + h);
-        paint.setColor(ColorUtils.setAlphaComponent(dark ? 0xFF2A2D33 : 0xFF1F2227, (int) (0xEE * alpha)));
+        // the label grows in a little (Telegram's tooltip feel)
+        final float sc = 0.9f + 0.1f * alpha;
+        canvas.save();
+        canvas.scale(sc, sc, rect.centerX(), rect.centerY());
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ColorUtils.setAlphaComponent(dark ? 0xFF2C2F35 : 0xFF23262B, (int) (0xF0 * alpha)));
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint);
         text.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) (255 * alpha)));
         canvas.drawText(s, left + dp(12), rect.centerY() - (text.descent() + text.ascent()) / 2f, text);
+        canvas.restore();
     }
 
     private int itemAt(float x, float y) {
         int best = -1;
         float bestD = dp(46);
         for (int i = 0; i < items.size(); i++) {
+            if (!shown(i)) {
+                continue;
+            }
             final Item it = items.get(i);
             final float d = (float) Math.hypot(x - it.x, y - it.y);
             if (d < bestD) {
@@ -273,6 +332,9 @@ public class SolegramSendRing extends View {
                 final float ang = (float) ((Math.toDegrees(Math.atan2(y - cy, x - cx)) + 360) % 360);
                 float bestA = items.size() > 1 ? (END - START) / (items.size() - 1) / 2f + 2f : 30f;
                 for (int i = 0; i < items.size(); i++) {
+                    if (!shown(i)) {
+                        continue;
+                    }
                     final float da = Math.abs(ang - items.get(i).angle);
                     if (da < bestA) {
                         bestA = da;
@@ -411,8 +473,8 @@ public class SolegramSendRing extends View {
         }
         final float from = open;
         openAnimator = ValueAnimator.ofFloat(from, 0f);
-        openAnimator.setDuration(220);
-        openAnimator.setInterpolator(CubicBezierInterpolator.EASE_IN);
+        openAnimator.setDuration((long) (CLOSE_MS * Math.max(0.3f, from)));
+        openAnimator.setInterpolator(null); // the same timeline backwards: actions fly back into the button, then the band
         openAnimator.addUpdateListener(a -> {
             open = (float) a.getAnimatedValue();
             invalidate();
