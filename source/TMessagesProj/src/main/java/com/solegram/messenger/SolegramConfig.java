@@ -46,9 +46,7 @@ public class SolegramConfig {
     public static boolean hideStories;
     public static boolean hideEmojiStatus;
     public static boolean hidePhoneNumber;
-    /** Own data on the own profile / settings header hidden while the screen is recorded and after a screenshot. */
-    public static boolean captureMask = true;
-    public static boolean captureHidePhone = true;
+    /** Own data shown as dots on the own profile / settings header, on this phone only (SolegramOwnHide; all off). */
     public static boolean captureHideUsername;
     public static boolean captureHideBio;
     public static boolean captureHideBirthday;
@@ -553,8 +551,6 @@ public class SolegramConfig {
         hideStories = p.getBoolean("hideStories", false);
         hideEmojiStatus = p.getBoolean("hideEmojiStatus", false);
         hidePhoneNumber = p.getBoolean("hidePhoneNumber", false);
-        captureMask = p.getBoolean("captureMask", true);
-        captureHidePhone = p.getBoolean("captureHidePhone", true);
         captureHideUsername = p.getBoolean("captureHideUsername", false);
         captureHideBio = p.getBoolean("captureHideBio", false);
         captureHideBirthday = p.getBoolean("captureHideBirthday", false);
@@ -1006,8 +1002,6 @@ public class SolegramConfig {
     private static boolean defaultBoolean(String key) {
         switch (key) {
             case "sendRing":
-            case "captureMask":
-            case "captureHidePhone":
             case "hapticTaps":
             case "hapticLong":
             case "hapticTicks":

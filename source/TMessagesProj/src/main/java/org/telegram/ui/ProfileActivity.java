@@ -11563,7 +11563,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // the avatar's beat motion was turned off on request (3.5.2-beta19); sgAvatarBeat is kept unused
         sgStatsResumed = true;
         if (myProfile) {
-            sgCaptureWatch = com.solegram.messenger.SolegramCaptureMask.start(getParentActivity(), this::sgCaptureChanged, this::sgCaptureShot);
+            sgCaptureWatch = com.solegram.messenger.SolegramOwnHide.start(this::sgCaptureChanged);
         }
         if (userInfo != null) {
             sgRefreshStatsFm(); // what plays on stats.fm, while the profile is open
@@ -11618,7 +11618,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void onPause() {
         if (sgCaptureWatch != null) {
             // (nothing is shown again here: the screen is leaving and may still be drawn while recorded)
-            com.solegram.messenger.SolegramCaptureMask.stop(sgCaptureWatch);
+            com.solegram.messenger.SolegramOwnHide.stop(sgCaptureWatch);
             sgCaptureWatch = null;
         }
         sgStopAvatarBeat();
@@ -12756,9 +12756,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    // region Solegram: own data hidden while the screen is recorded / after a screenshot
+    // region Solegram: own data hidden locally (SolegramOwnHide)
 
-    private com.solegram.messenger.SolegramCaptureMask.Watch sgCaptureWatch;
+    private com.solegram.messenger.SolegramOwnHide.Watch sgCaptureWatch;
 
     /** The hiding turned on or off: the rows that show own data are shown again (in place, no animation). */
     private void sgCaptureChanged() {
@@ -12776,27 +12776,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    /** A screenshot while a tap had shown the data: it is hidden again. */
-    private void sgCaptureShot() {
-        BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureHiddenTitle),
-            LocaleController.getString(R.string.SG_CaptureHiddenText)).show();
-    }
-
     /** A tap (or long press) on a hidden row of the own profile shows it for a few seconds instead of its usual action. */
     private boolean sgCaptureTap(int position) {
         if (!myProfile || position < 0) {
             return false;
         }
-        final boolean hidden = position == phoneRow && com.solegram.messenger.SolegramCaptureMask.phone()
-            || position == usernameRow && com.solegram.messenger.SolegramCaptureMask.username()
-            || position == userInfoRow && com.solegram.messenger.SolegramCaptureMask.bio()
-            || position == birthdayRow && com.solegram.messenger.SolegramCaptureMask.birthday();
+        final boolean hidden = position == phoneRow && com.solegram.messenger.SolegramOwnHide.phone()
+            || position == usernameRow && com.solegram.messenger.SolegramOwnHide.username()
+            || position == userInfoRow && com.solegram.messenger.SolegramOwnHide.bio()
+            || position == birthdayRow && com.solegram.messenger.SolegramOwnHide.birthday();
         if (!hidden) {
             return false;
         }
-        if (com.solegram.messenger.SolegramCaptureMask.reveal(sgCaptureWatch) == com.solegram.messenger.SolegramCaptureMask.REFUSED_RECORDING) {
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureRecording)).show();
-        }
+        com.solegram.messenger.SolegramOwnHide.reveal();
         return true;
     }
 
@@ -16247,8 +16239,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 text = LocaleController.formatString(today ? R.string.ProfileBirthdayTodayValue : R.string.ProfileBirthdayValue, text);
                             }
 
-                            if (myProfile && com.solegram.messenger.SolegramCaptureMask.birthday()) {
-                                text = com.solegram.messenger.SolegramCaptureMask.dots(text); // hidden while recorded / after a screenshot
+                            if (myProfile && com.solegram.messenger.SolegramOwnHide.birthday()) {
+                                text = com.solegram.messenger.SolegramOwnHide.dots(text); // hidden locally (SolegramOwnHide)
                             }
                             detailCell.setTextAndValue(
                                     Emoji.replaceWithRestrictedEmoji(text, detailCell.textView, () -> {
@@ -16272,7 +16264,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         } else if (user != null && !TextUtils.isEmpty(user.phone)) {
                             text = PhoneFormat.getInstance().format("+" + user.phone);
                             if (user.id == getUserConfig().getClientUserId()) {
-                                text = com.solegram.messenger.SolegramUi.formatOwnPhone(text);
+                                text = com.solegram.messenger.SolegramUi.formatOwnPhone(text, myProfile);
                             }
                             phoneNumber = user.phone;
                         } else {
@@ -16357,9 +16349,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             value = "";
                             usernames = new ArrayList<>();
                         }
-                        final boolean sgMaskName = myProfile && com.solegram.messenger.SolegramCaptureMask.username();
+                        final boolean sgMaskName = myProfile && com.solegram.messenger.SolegramOwnHide.username();
                         if (sgMaskName) {
-                            text = com.solegram.messenger.SolegramCaptureMask.dots(text); // hidden while recorded / after a screenshot
+                            text = com.solegram.messenger.SolegramOwnHide.dots(text); // hidden locally (SolegramOwnHide)
                         }
                         detailCell.setTextAndValue(text, sgMaskName ? LocaleController.getString(R.string.Username) : alsoUsernamesString(username, usernames, value), infoEndRowEmpty == -1 && (isTopic || bizHoursRow != -1 || bizLocationRow != -1) && birthdayRow < 0);
                     } else if (position == locationRow) {
@@ -16441,7 +16433,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (position == userInfoRow) {
                         TLRPC.User user = userInfo.user != null ? userInfo.user : getMessagesController().getUser(userInfo.id);
                         boolean addlinks = isBot || (user != null && user.premium && userInfo.about != null);
-                        final String sgShownAbout = myProfile && com.solegram.messenger.SolegramCaptureMask.bio() ? com.solegram.messenger.SolegramCaptureMask.dots(sgAbout()) : sgAbout();
+                        final String sgShownAbout = myProfile && com.solegram.messenger.SolegramOwnHide.bio() ? com.solegram.messenger.SolegramOwnHide.dots(sgAbout()) : sgAbout();
                         aboutLinkCell.setTextAndValue(sgShownAbout, LocaleController.getString(R.string.UserBio), addlinks && sgShownAbout != null && sgShownAbout.equals(sgAbout()));
                     } else if (position == channelInfoRow) {
                         String text = chatInfo.about;

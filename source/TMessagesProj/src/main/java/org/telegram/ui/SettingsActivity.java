@@ -465,14 +465,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
         topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
-        // hidden own phone / username: a tap shows them for a few seconds (SolegramCaptureMask)
+        // hidden own phone / username: a tap shows them for a few seconds (SolegramOwnHide)
         subtitleView.setOnClickListener(v -> {
-            final boolean hidden = com.solegram.messenger.SolegramCaptureMask.phone()
-                || com.solegram.messenger.SolegramCaptureMask.username() && UserObject.getPublicUsername(getUserConfig().getCurrentUser()) != null;
+            final boolean hidden = com.solegram.messenger.SolegramOwnHide.phone()
+                || com.solegram.messenger.SolegramOwnHide.username() && UserObject.getPublicUsername(getUserConfig().getCurrentUser()) != null;
             if (hidden) {
-                if (com.solegram.messenger.SolegramCaptureMask.reveal(sgCaptureWatch) == com.solegram.messenger.SolegramCaptureMask.REFUSED_RECORDING) {
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureRecording)).show();
-                }
+                com.solegram.messenger.SolegramOwnHide.reveal();
             } else if (v.getParent() instanceof View && ((View) v.getParent()).hasOnClickListeners()) {
                 ((View) v.getParent()).performClick();
             }
@@ -563,19 +561,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         versionView.setText(getVersionName());
     }
 
-    /** Own phone and username under the name (hidden while recorded / after a screenshot: SolegramCaptureMask). */
+    /** Own phone and username under the name (hidden locally by the settings: SolegramOwnHide). */
     private void sgSetSubtitle(TLRPC.User user) {
         if (subtitleView == null) {
             return;
         }
         final StringBuilder sb = new StringBuilder();
         if (user != null) {
-            sb.append(com.solegram.messenger.SolegramUi.formatOwnPhone(PhoneFormat.getInstance().format("+" + user.phone)));
+            sb.append(com.solegram.messenger.SolegramUi.formatOwnPhone(PhoneFormat.getInstance().format("+" + user.phone), true));
         }
         final String username = UserObject.getPublicUsername(user);
         if (username != null) {
-            // hidden while the screen is recorded / after a screenshot (SolegramCaptureMask)
-            sb.append(" • ").append(com.solegram.messenger.SolegramCaptureMask.username() ? com.solegram.messenger.SolegramCaptureMask.dots("@" + username) : "@" + username);
+            // hidden locally by the settings (SolegramOwnHide)
+            sb.append(" • ").append(com.solegram.messenger.SolegramOwnHide.username() ? com.solegram.messenger.SolegramOwnHide.dots("@" + username) : "@" + username);
         }
         subtitleView.setText(sb);
     }
@@ -645,13 +643,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private com.solegram.messenger.SolegramCaptureMask.Watch sgCaptureWatch;
+    private com.solegram.messenger.SolegramOwnHide.Watch sgCaptureWatch;
 
     @Override
     public void onPause() {
         super.onPause();
         if (sgCaptureWatch != null) {
-            com.solegram.messenger.SolegramCaptureMask.stop(sgCaptureWatch);
+            com.solegram.messenger.SolegramOwnHide.stop(sgCaptureWatch);
             sgCaptureWatch = null;
         }
     }
@@ -659,10 +657,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onResume() {
         super.onResume();
-        // own phone / username hidden while the screen is recorded and after a screenshot
-        sgCaptureWatch = com.solegram.messenger.SolegramCaptureMask.start(getParentActivity(), () -> sgSetSubtitle(getUserConfig().getCurrentUser()), () ->
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureHiddenTitle),
-                LocaleController.getString(R.string.SG_CaptureHiddenText)).show());
+        // own phone / username hidden locally by the settings (SolegramOwnHide)
+        sgCaptureWatch = com.solegram.messenger.SolegramOwnHide.start(() -> sgSetSubtitle(getUserConfig().getCurrentUser()));
         if (avatarView != null) {
             avatarView.setRoundRadius(sgAvatarRadius()); // the shape may have been changed meanwhile
         }

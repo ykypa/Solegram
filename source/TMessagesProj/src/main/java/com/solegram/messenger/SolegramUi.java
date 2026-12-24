@@ -35,8 +35,13 @@ public final class SolegramUi {
     // region Text
 
     public static String formatOwnPhone(String formatted) {
-        // hidden always by the setting, or while the screen is recorded / after a screenshot (SolegramCaptureMask)
-        if (!(SolegramConfig.hidePhoneNumber || SolegramCaptureMask.phone()) || formatted == null) {
+        return formatOwnPhone(formatted, false);
+    }
+
+    /** @param revealable true only on screens that watch SolegramOwnHide (they re-show the number when the tap's time ends) */
+    public static String formatOwnPhone(String formatted, boolean revealable) {
+        // hidden locally by the setting; on watched screens a tap shows it for a few seconds (SolegramOwnHide)
+        if (!(revealable ? SolegramOwnHide.phone() : SolegramConfig.hidePhoneNumber) || formatted == null) {
             return formatted;
         }
         StringBuilder sb = new StringBuilder(formatted.length());

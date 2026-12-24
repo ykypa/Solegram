@@ -2620,15 +2620,10 @@
     <string name="SG_SendRing">Действия отправки кольцом</string>
     <string name="SG_SendRingInfo">Зажмите кнопку отправки: действия раскроются кольцом вокруг неё — проведите к нужному и отпустите</string>
     <string name="SG_SendRingPreview">Предпросмотр и эффекты</string>
-    <string name="SG_CaptureHeader">Скриншоты и запись экрана</string>
-    <string name="SG_CaptureMask">Скрывать мои данные от скриншотов</string>
-    <string name="SG_CaptureMaskInfo">В своём профиле и в настройках: скрыто, пока вы не нажмёте</string>
+    <string name="SG_CaptureHeader">Скрытие моих данных</string>
     <string name="SG_CapturePhone">Номер телефона</string>
     <string name="SG_CaptureUsername">Имя пользователя</string>
     <string name="SG_CaptureBio">О себе</string>
     <string name="SG_CaptureBirthday">День рождения</string>
-    <string name="SG_CaptureInfo">Android не даёт приложениям изменить скриншот до того, как он сделан, поэтому выбранные данные в вашем профиле и в настройках заранее скрыты точками — нажмите на них, чтобы увидеть на 6 секунд. Так они не попадут ни на скриншот, ни в запись экрана: во время записи (Android 15 и новее) они не открываются вовсе, а скриншот (Android 14 и новее) сразу скрывает их снова.</string>
-    <string name="SG_CaptureHiddenTitle">Ваши данные снова скрыты</string>
-    <string name="SG_CaptureHiddenText">Был сделан скриншот</string>
-    <string name="SG_CaptureRecording">Идёт запись экрана — данные не показываются</string>
+    <string name="SG_CaptureInfo">Выбранные данные показываются точками в вашем профиле и в настройках — только на этом телефоне, другие видят ваш профиль как обычно. Нажмите на них, чтобы увидеть на 6 секунд.</string>
 </resources>
