@@ -5563,6 +5563,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             listView.stopScroll();
+            if (sgCaptureTap(position)) {
+                return; // hidden own data: the tap shows it for a few seconds
+            }
             if (position == affiliateRow) {
                 TLRPC.User user = getMessagesController().getUser(userId);
                 if (userInfo != null && userInfo.starref_program != null) {
@@ -5908,6 +5911,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public boolean onItemClick(View view, int position) {
+                if (sgCaptureTap(position)) {
+                    return true; // hidden own data: no copy menu with it
+                }
                 if (position == sgNowPlayingRow || position == sgNowPlayingConnectRow) {
                     sgNowPlayingOptions(view, position == sgNowPlayingConnectRow);
                     return true;
@@ -12770,13 +12776,28 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    /** After a screenshot: the data is hidden now; «Show» brings it back. */
+    /** A screenshot while a tap had shown the data: it is hidden again. */
     private void sgCaptureShot() {
         BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureHiddenTitle),
-            LocaleController.getString(R.string.SG_CaptureHiddenText), LocaleController.getString(R.string.SG_CaptureShow), () -> {
-                com.solegram.messenger.SolegramCaptureMask.reveal();
-                sgCaptureChanged();
-            }).show();
+            LocaleController.getString(R.string.SG_CaptureHiddenText)).show();
+    }
+
+    /** A tap (or long press) on a hidden row of the own profile shows it for a few seconds instead of its usual action. */
+    private boolean sgCaptureTap(int position) {
+        if (!myProfile || position < 0) {
+            return false;
+        }
+        final boolean hidden = position == phoneRow && com.solegram.messenger.SolegramCaptureMask.phone()
+            || position == usernameRow && com.solegram.messenger.SolegramCaptureMask.username()
+            || position == userInfoRow && com.solegram.messenger.SolegramCaptureMask.bio()
+            || position == birthdayRow && com.solegram.messenger.SolegramCaptureMask.birthday();
+        if (!hidden) {
+            return false;
+        }
+        if (com.solegram.messenger.SolegramCaptureMask.reveal(sgCaptureWatch) == com.solegram.messenger.SolegramCaptureMask.REFUSED_RECORDING) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureRecording)).show();
+        }
+        return true;
     }
 
     // endregion

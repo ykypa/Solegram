@@ -5,6 +5,8 @@
 
 package com.solegram.messenger.ui;
 
+import android.content.Context;
+
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -43,6 +45,15 @@ public class FeedSettingsActivity extends UniversalFragment {
     private FeedMixPreview preview;
     private int startPosts, startChannels, startRecPosts;
     private boolean startRecs;
+
+
+    @Override
+    public View createView(Context context) {
+        super.createView(context);
+        // rounded section cards inset from the screen edges, as on the other settings screens
+        listView.setSections();
+        return fragmentView;
+    }
 
     @Override
     public boolean onFragmentCreate() {
