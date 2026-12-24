@@ -546,17 +546,26 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(UserObject.getUserName(user));
+        sgSetSubtitle(user);
+
+        versionView.setText(getVersionName());
+    }
+
+    /** Own phone and username under the name (hidden while recorded / after a screenshot: SolegramCaptureMask). */
+    private void sgSetSubtitle(TLRPC.User user) {
+        if (subtitleView == null) {
+            return;
+        }
         final StringBuilder sb = new StringBuilder();
         if (user != null) {
             sb.append(com.solegram.messenger.SolegramUi.formatOwnPhone(PhoneFormat.getInstance().format("+" + user.phone)));
         }
         final String username = UserObject.getPublicUsername(user);
         if (username != null) {
-            sb.append(" • @").append(username);
+            // hidden while the screen is recorded / after a screenshot (SolegramCaptureMask)
+            sb.append(" • ").append(com.solegram.messenger.SolegramCaptureMask.username() ? com.solegram.messenger.SolegramCaptureMask.dots("@" + username) : "@" + username);
         }
         subtitleView.setText(sb);
-
-        versionView.setText(getVersionName());
     }
 
 
@@ -624,9 +633,27 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private com.solegram.messenger.SolegramCaptureMask.Watch sgCaptureWatch;
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (sgCaptureWatch != null) {
+            com.solegram.messenger.SolegramCaptureMask.stop(sgCaptureWatch);
+            sgCaptureWatch = null;
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        // own phone / username hidden while the screen is recorded and after a screenshot
+        sgCaptureWatch = com.solegram.messenger.SolegramCaptureMask.start(getParentActivity(), () -> sgSetSubtitle(getUserConfig().getCurrentUser()), () ->
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.passcode_lock_close, LocaleController.getString(R.string.SG_CaptureHiddenTitle),
+                LocaleController.getString(R.string.SG_CaptureHiddenText), LocaleController.getString(R.string.SG_CaptureShow), () -> {
+                    com.solegram.messenger.SolegramCaptureMask.reveal();
+                    sgSetSubtitle(getUserConfig().getCurrentUser());
+                }).show());
         if (avatarView != null) {
             avatarView.setRoundRadius(sgAvatarRadius()); // the shape may have been changed meanwhile
         }

@@ -35,7 +35,8 @@ public final class SolegramUi {
     // region Text
 
     public static String formatOwnPhone(String formatted) {
-        if (!SolegramConfig.hidePhoneNumber || formatted == null) {
+        // hidden always by the setting, or while the screen is recorded / after a screenshot (SolegramCaptureMask)
+        if (!(SolegramConfig.hidePhoneNumber || SolegramCaptureMask.phone()) || formatted == null) {
             return formatted;
         }
         StringBuilder sb = new StringBuilder(formatted.length());

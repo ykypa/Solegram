@@ -2874,5 +2874,16 @@
     <string name="SG_SendRing">Действия отправки кольцом</string>
     <string name="SG_SendRingInfo">Зажмите кнопку отправки: действия раскроются кольцом вокруг неё — проведите к нужному и отпустите</string>
     <string name="SG_SendRingPreview">Предпросмотр и эффекты</string>
+    <string name="SG_CaptureHeader">Скриншоты и запись экрана</string>
+    <string name="SG_CaptureMask">Скрывать мои данные при съёмке экрана</string>
+    <string name="SG_CaptureMaskInfo">В своём профиле и в настройках — во время записи экрана и после скриншота</string>
+    <string name="SG_CapturePhone">Номер телефона</string>
+    <string name="SG_CaptureUsername">Имя пользователя</string>
+    <string name="SG_CaptureBio">О себе</string>
+    <string name="SG_CaptureBirthday">День рождения</string>
+    <string name="SG_CaptureInfo">Пока идёт запись экрана (Android 15 и новее), выбранные данные не показываются вовсе. О скриншоте Android сообщает только после того, как он сделан (Android 14 и новее): с этого момента данные скрыты, пока вы не уйдёте с экрана или не нажмёте «Показать».</string>
+    <string name="SG_CaptureHiddenTitle">Ваши данные скрыты</string>
+    <string name="SG_CaptureHiddenText">Сделан скриншот: на следующих их не будет</string>
+    <string name="SG_CaptureShow">Показать</string>
     <!-- SOLEGRAM END -->
 </resources>

@@ -46,6 +46,12 @@ public class SolegramConfig {
     public static boolean hideStories;
     public static boolean hideEmojiStatus;
     public static boolean hidePhoneNumber;
+    /** Own data on the own profile / settings header hidden while the screen is recorded and after a screenshot. */
+    public static boolean captureMask = true;
+    public static boolean captureHidePhone = true;
+    public static boolean captureHideUsername;
+    public static boolean captureHideBio;
+    public static boolean captureHideBirthday;
     /** Security: the app's screen is not shown in the recent apps (on Android 12 and older: no screenshots either). */
     public static boolean secureRecents;
     /** Security: opening an .apk or a program file asks first (always for installers, other types from non-contacts). */
@@ -547,6 +553,11 @@ public class SolegramConfig {
         hideStories = p.getBoolean("hideStories", false);
         hideEmojiStatus = p.getBoolean("hideEmojiStatus", false);
         hidePhoneNumber = p.getBoolean("hidePhoneNumber", false);
+        captureMask = p.getBoolean("captureMask", true);
+        captureHidePhone = p.getBoolean("captureHidePhone", true);
+        captureHideUsername = p.getBoolean("captureHideUsername", false);
+        captureHideBio = p.getBoolean("captureHideBio", false);
+        captureHideBirthday = p.getBoolean("captureHideBirthday", false);
         secureRecents = p.getBoolean("secureRecents", false);
         warnDangerousFiles = p.getBoolean("warnDangerousFiles", true);
         cleanLinks = p.getBoolean("cleanLinks", true);
@@ -995,6 +1006,8 @@ public class SolegramConfig {
     private static boolean defaultBoolean(String key) {
         switch (key) {
             case "sendRing":
+            case "captureMask":
+            case "captureHidePhone":
             case "hapticTaps":
             case "hapticLong":
             case "hapticTicks":

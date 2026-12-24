@@ -216,6 +216,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SHOW_MESSAGE_ID = 209;
     private static final int ID_SEND_SILENTLY = 210;
     private static final int ID_SEND_RING = 4521;
+    private static final int ID_CAPTURE_MASK = 4522;
+    private static final int ID_CAPTURE_PHONE = 4523;
+    private static final int ID_CAPTURE_USERNAME = 4524;
+    private static final int ID_CAPTURE_BIO = 4525;
+    private static final int ID_CAPTURE_BIRTHDAY = 4526;
     private static final int ID_NO_LINK_PREVIEWS = 211;
     private static final int ID_VOICE_ONLY = 212;
     private static final int ID_NO_SWIPE_REPLY = 213;
@@ -1467,6 +1472,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_GHOST, ID_SAVE_DELETED, R.string.SG_SaveDeleted, 6},
         {PAGE_GHOST, ID_SAVE_EDITS, R.string.SG_SaveEdits, 6},
         {PAGE_GHOST, ID_HIDE_PHONE, R.string.SG_HidePhone, -1},
+        {PAGE_GHOST, ID_CAPTURE_MASK, R.string.SG_CaptureMask, -1},
         {PAGE_GHOST, ID_CLEAN_LINKS, R.string.SG_SecCleanLinks, -1},
         {PAGE_GHOST, ID_STRIP_METADATA, R.string.SG_SecStripMeta, -1},
         {PAGE_CAMERA, 0, R.string.SG_Camera, 7},
@@ -2439,6 +2445,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asHeader(getString(R.string.SG_Profiles)));
         items.add(UItem.asCheck(ID_HIDE_PHONE, getString(R.string.SG_HidePhone)).setChecked(SolegramConfig.hidePhoneNumber));
         items.add(UItem.asShadow(null));
+        // own data hidden while the screen is recorded and after a screenshot
+        items.add(UItem.asHeader(getString(R.string.SG_CaptureHeader)));
+        items.add(UItem.asButtonCheck(ID_CAPTURE_MASK, getString(R.string.SG_CaptureMask), getString(R.string.SG_CaptureMaskInfo)).setChecked(SolegramConfig.captureMask));
+        if (SolegramConfig.captureMask) {
+            items.add(UItem.asCheck(ID_CAPTURE_PHONE, getString(R.string.SG_CapturePhone)).setChecked(SolegramConfig.captureHidePhone));
+            items.add(UItem.asCheck(ID_CAPTURE_USERNAME, getString(R.string.SG_CaptureUsername)).setChecked(SolegramConfig.captureHideUsername));
+            items.add(UItem.asCheck(ID_CAPTURE_BIO, getString(R.string.SG_CaptureBio)).setChecked(SolegramConfig.captureHideBio));
+            items.add(UItem.asCheck(ID_CAPTURE_BIRTHDAY, getString(R.string.SG_CaptureBirthday)).setChecked(SolegramConfig.captureHideBirthday));
+        }
+        items.add(UItem.asShadow(getString(R.string.SG_CaptureInfo)));
 
         // no traces in what is sent: tracking tags of links, the place and phone in photos and videos
         items.add(UItem.asHeader(getString(R.string.SG_PrivacyTraces)));
@@ -3393,6 +3409,22 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SEND_RING:
                 toggleCheck(view, "sendRing");
+                return;
+            case ID_CAPTURE_MASK:
+                toggleCheck(view, "captureMask");
+                listView.adapter.update(true);
+                return;
+            case ID_CAPTURE_PHONE:
+                toggleCheck(view, "captureHidePhone");
+                return;
+            case ID_CAPTURE_USERNAME:
+                toggleCheck(view, "captureHideUsername");
+                return;
+            case ID_CAPTURE_BIO:
+                toggleCheck(view, "captureHideBio");
+                return;
+            case ID_CAPTURE_BIRTHDAY:
+                toggleCheck(view, "captureHideBirthday");
                 return;
             case ID_NO_LINK_PREVIEWS:
                 toggleCheck(view, "disableLinkPreviews");

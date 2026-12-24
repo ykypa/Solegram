@@ -2620,4 +2620,15 @@
     <string name="SG_SendRing">Send actions in a ring</string>
     <string name="SG_SendRingInfo">Hold the send button: the actions open as a ring round it, slide to one and let go</string>
     <string name="SG_SendRingPreview">Preview and effects</string>
+    <string name="SG_CaptureHeader">Screenshots and screen recording</string>
+    <string name="SG_CaptureMask">Hide my data on screen captures</string>
+    <string name="SG_CaptureMaskInfo">On your profile and in settings, while the screen is recorded and after a screenshot</string>
+    <string name="SG_CapturePhone">Phone number</string>
+    <string name="SG_CaptureUsername">Username</string>
+    <string name="SG_CaptureBio">Bio</string>
+    <string name="SG_CaptureBirthday">Birthday</string>
+    <string name="SG_CaptureInfo">While the screen is recorded (Android 15 and newer) the chosen data is not shown at all. Android reports a screenshot only after it is taken (Android 14 and newer): from then on the data is hidden until you leave the screen or tap «Show».</string>
+    <string name="SG_CaptureHiddenTitle">Your data is hidden</string>
+    <string name="SG_CaptureHiddenText">A screenshot was taken: the next ones will not show it</string>
+    <string name="SG_CaptureShow">Show</string>
 </resources>
