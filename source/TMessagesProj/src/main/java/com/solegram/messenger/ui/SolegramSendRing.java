@@ -199,7 +199,7 @@ public class SolegramSendRing extends View {
         text.setTextSize(dp(14));
         if (glassMaker != null) {
             try {
-                glass = glassMaker.make(this);
+                glass = null; // no glass any more: plain buttons (the maker is kept for the API)
             } catch (Throwable e) {
                 glass = null;
             }
@@ -268,38 +268,10 @@ public class SolegramSendRing extends View {
         final float bp = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(part(p, 0f, BAND_PART));
         final float r = dp(24) + (radius - dp(24)) * bp;
         final float w = dp(18) + (band - dp(18)) * bp;
-        final float bandAlpha = part(p, 0f, 0.22f);
-        if (bandAlpha > 0f) {
-            final boolean rebuilt = buildBand(r, w);
-            if (glass != null) {
-                if (rebuilt || !glassShaped) {
-                    // the glass takes the new outline only when it changed (it rebuilds itself for every new shape)
-                    rect.set(cx - r - w, cy - r - w, cx + r + w, cy + r + w);
-                    glass.setBounds((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
-                    glass.solegramSetShape(bandPath);
-                    glassShaped = true;
-                }
-                glass.setAlpha((int) (255 * bandAlpha));
-                glass.draw(canvas);
-                // Solegram's glass carries a breath of the accent
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_chat_messagePanelSend, resources), (int) ((dark ? 0x14 : 0x0E) * bandAlpha)));
-                canvas.drawPath(bandPath, paint);
-            } else {
-                paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_dialogBackground, resources), (int) (0xE0 * bandAlpha)));
-                canvas.drawPath(bandPath, paint);
-            }
-            if (glass == null) {
-                // a thin light edge round the plain band (the glass draws its own along the outline)
-                rimPaint.setStyle(Paint.Style.STROKE);
-                rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
-                rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) ((dark ? 0x2A : 0x70) * bandAlpha)));
-                canvas.drawPath(bandPath, rimPaint);
-            }
-        }
+        // (owner: no glass band — the actions are plain buttons laid out on the arc)
 
         final int accent = Theme.getColor(Theme.key_chat_messagePanelSend, resources);
-        final int iconColor = dark ? 0xFFFFFFFF : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resources);
+        final int iconColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resources);
         for (int i = 0; i < items.size(); i++) {
             final Item it = items.get(i);
             // each action flies out of the button along its own ray, one after another, and settles with a small spring
@@ -315,7 +287,7 @@ public class SolegramSendRing extends View {
             final float x = cx + (float) Math.cos(a) * dist, y = cy + (float) Math.sin(a) * dist;
             final float s = (0.35f + 0.65f * pop) * (1f + 0.14f * it.hover);
             final float rr = itemR * s;
-            drawDrop(canvas, x, y, rr, alpha, it.hover, accent, dark);
+            drawButton(canvas, x, y, rr, alpha, it.hover, accent, dark);
             if (it.drawable != null) {
                 final int ic = ColorUtils.blendARGB(iconColor, 0xFFFFFFFF, it.hover);
                 if (it.filter == null || it.filterColor != ic) {
@@ -338,7 +310,7 @@ public class SolegramSendRing extends View {
                 la = it.hover;
                 label = it.label;
                 final double a = Math.toRadians(it.angle);
-                final float out = r + w / 2f + dp(28);
+                final float out = r + itemR + dp(24); // just outside the button it names
                 lx = cx + (float) Math.cos(a) * out;
                 ly = cy + (float) Math.sin(a) * out;
             }
@@ -405,6 +377,29 @@ public class SolegramSendRing extends View {
         rimPaint.setShader(null);
     }
 
+    private final Paint buttonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * One action as a plain round button in the app's own colours (like Telegram's menus): the popup surface colour with a
+     * soft shadow, a thin divider-coloured edge in the dark theme; under the finger it fills with the accent.
+     */
+    private void drawButton(Canvas canvas, float x, float y, float rr, float alpha, float hover, int accent, boolean dark) {
+        final int surface = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
+        buttonPaint.setStyle(Paint.Style.FILL);
+        buttonPaint.setColor(ColorUtils.blendARGB(surface, accent, hover));
+        buttonPaint.setAlpha((int) (255 * alpha));
+        buttonPaint.setShadowLayer(dp(10), 0, dp(3), dark ? 0x70000000 : 0x38000000); // (the paint's alpha fades it in)
+        canvas.drawCircle(x, y, rr, buttonPaint);
+        buttonPaint.clearShadowLayer();
+        if (dark && hover < 0.99f) {
+            rimPaint.setShader(null);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
+            rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) (0x14 * alpha * (1f - hover))));
+            canvas.drawCircle(x, y, rr - dp(0.33f), rimPaint);
+        }
+    }
+
     private void drawLabel(Canvas canvas, CharSequence label, float x, float y, float alpha, boolean dark) {
         final String s = TextUtils.ellipsize(label, text, getWidth() - dp(48), TextUtils.TruncateAt.END).toString();
         final float w = text.measureText(s) + dp(24), h = dp(32);
@@ -417,9 +412,11 @@ public class SolegramSendRing extends View {
         canvas.save();
         canvas.scale(sc, sc, rect.centerX(), rect.centerY());
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ColorUtils.setAlphaComponent(dark ? 0xFF2C2F35 : 0xFF23262B, (int) (0xF0 * alpha)));
+        paint.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources), (int) (0xFF * alpha)));
+        paint.setShadowLayer(dp(8), 0, dp(2), dark ? 0x60000000 : 0x30000000);
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint);
-        text.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) (255 * alpha)));
+        paint.clearShadowLayer();
+        text.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), (int) (255 * alpha)));
         canvas.drawText(s, left + dp(12), rect.centerY() - (text.descent() + text.ascent()) / 2f, text);
         canvas.restore();
     }
@@ -441,7 +438,7 @@ public class SolegramSendRing extends View {
         if (best < 0) {
             // anywhere in the band near an action counts too (by its angle)
             final float d = (float) Math.hypot(x - cx, y - cy);
-            if (Math.abs(d - radius) < band / 2f + dp(14)) {
+            if (Math.abs(d - radius) < itemR + dp(12)) { // only near the buttons (no band is drawn)
                 final float ang = (float) ((Math.toDegrees(Math.atan2(y - cy, x - cx)) + 360) % 360);
                 float bestA = items.size() > 1 ? (END - START) / (items.size() - 1) / 2f + 2f : 30f;
                 for (int i = 0; i < items.size(); i++) {
