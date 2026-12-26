@@ -70,6 +70,11 @@ public final class SolegramGlass {
         return SolegramConfig.glassRim / 100f * 0.35f;
     }
 
+    /** How the liquid glass's edge shows its volume: 0 flat line, 1 bevel, 2 thick glass, 3 reflections. */
+    public static float edgeStyle() {
+        return SolegramConfig.glassEdge;
+    }
+
     /** Opacity of the glass tint layer. Telegram uses 0.85 for liquid and 0.76 for frosted glass. */
     public static float alpha(boolean liquid) {
         final float value = SolegramConfig.glassOpacity / 100f;

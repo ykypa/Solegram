@@ -12,6 +12,8 @@ uniform float refract_intensity;
 uniform float4 foreground_color_premultiplied;
 uniform float dispersion;
 uniform float rim;
+// how the edge shows its volume: 0 = a flat line (as before), 1 = a lit bevel, 2 = thick glass, 3 = reflections
+uniform float edge_style;
 // the iOS-like shape (SolegramSquircle): half the base's size and how much its sides are puffed out (beta: top and
 // bottom, gamma: left and right); x = 0 for a plain rounded rect
 uniform float4 squircle;
@@ -59,6 +61,74 @@ float sdfShape(float2 p, half4 r) {
   return max(corner, straight);
 }
 
+half sq(half x) {
+  return x * x;
+}
+
+half3 screenB(half3 c, half a, half k) {
+  // screen blend in premultiplied colour: bright on dark glass, gentle on light
+  return c + half3(clamp(k, 0.0, 1.0)) * (half3(a) - c);
+}
+
+// The edge as a 3D object (Solegram, "edge volume"): the curved rim of the glass is lit by a light from the top left
+// and seen through, instead of one flat line. amp = the rim setting (1 at the default 35%).
+half4 volumeEdge(half4 color, float2 fragCoord, float2 uv, float2 offset, half sd, half sdX, half sdY, half e, half3 N) {
+  half2 n2 = half2(sdX - sd, sdY - sd);
+  half nl = length(n2);
+  n2 = nl > 0.0001 ? n2 / nl : half2(0.0, -1.0);
+  half amp = clamp(rim / 0.1225, 0.0, 2.2);
+  half t = 1.0 - e;
+  half3 L = normalize(half3(-0.55, -0.65, 0.75));
+  half facing = dot(n2, half2(-0.7071, -0.7071));
+  half far = facing < 0.0 ? -facing : 0.0;
+  half outline = 1.0 - smoothstep(0.8, 2.8, -sd);
+  half spec0 = max(dot(reflect(-L, N), half3(0.0, 0.0, 1.0)), 0.0);
+  float2 lo = center - size + 0.5;
+  float2 hi = center + size - 0.5;
+  if (edge_style < 1.5) {
+    // bevel: the curve facing the light brighter, the far one darker, a highlight on the curve, a thin lip and a
+    // faint line where the bevel meets the flat top
+    half diff = dot(N, L) - L.z;
+    if (diff > 0.0) {
+      color.rgb = screenB(color.rgb, color.a, diff * 0.6 * amp);
+    } else {
+      color.rgb *= 1.0 + max(diff, -0.6) * 0.45 * min(amp, 1.5);
+    }
+    color.rgb = screenB(color.rgb, color.a, pow(spec0, 22.0) * 0.75 * amp * smoothstep(0.0, 0.25, e));
+    color.rgb = screenB(color.rgb, color.a, outline * (0.18 + 0.45 * max(facing, 0.0)) * amp);
+    half foot = exp(-sq((t - 0.93) / 0.05));
+    color.rgb *= 1.0 - 0.06 * min(amp, 1.5) * foot;
+    color.rgb = screenB(color.rgb, color.a, e * e * e * far * 0.16 * amp);
+  } else if (edge_style < 2.5) {
+    // thick glass: colours split along the rim, a darker band in its middle (light bends away there), a sharp
+    // highlight on the front lip and a glow on the far inner edge where the light comes out
+    float2 sh = float2(n2) * float(e) * thickness * 0.27;
+    half4 cr = img.eval(clamp(uv + sh, lo, hi));
+    half4 cb = img.eval(clamp(uv - sh, lo, hi));
+    half k = smoothstep(0.2, 0.9, e) * min(amp, 1.0);
+    color.rgb = mix(color.rgb, half3(cr.r, color.g, cb.b), k);
+    color.rgb = min(color.rgb, half3(color.a));
+    half band = exp(-sq((t - 0.42) / 0.2));
+    color.rgb *= 1.0 - 0.30 * min(amp, 1.6) * band * (0.55 + 0.45 * far);
+    color.rgb = screenB(color.rgb, color.a, pow(spec0, 46.0) * 0.95 * amp);
+    half caustic = exp(-sq((t - 0.16) / 0.09)) * pow(far, 1.5);
+    color.rgb = screenB(color.rgb, color.a, caustic * 0.55 * amp);
+    color.rgb = screenB(color.rgb, color.a, outline * (0.12 + 0.5 * max(facing, 0.0)) * amp);
+  } else {
+    // reflections: near the rim the glass mirrors what lies further in, bent toward the edge (more the closer to it)
+    float2 q = fragCoord - float2(n2) * thickness * (1.0 + 1.5 * float(e));
+    half4 refl = img.eval(clamp(q + offset, lo, hi));
+    half fres = pow(e, 2.4);
+    half3 rc = screenB(refl.rgb * 1.08, refl.a, 0.07);
+    color = half4(mix(color.rgb, min(rc, half3(refl.a)), fres * 0.78 * min(amp, 1.2)), mix(color.a, refl.a, fres * 0.78 * min(amp, 1.2)));
+    color.rgb = screenB(color.rgb, color.a, pow(spec0, 16.0) * 0.55 * amp);
+    half lip = max(-n2.y, 0.0) * exp(-sq((t - 0.7) / 0.16));
+    color.rgb *= 1.0 - 0.10 * min(amp, 1.5) * lip;
+    color.rgb = screenB(color.rgb, color.a, outline * (0.20 + 0.35 * max(facing, 0.0)) * amp);
+  }
+  return color;
+}
+
 half4 srcOver(half4 src, half4 dst) {
     half3 outRGB = (src.rgb + dst.rgb * (1.0 - src.a));
     float outA = src.a + (1.0 - src.a) * dst.a;
@@ -76,6 +146,7 @@ half4 main(in float2 fragCoord) {
   half edge = 0.0;
   half sdX = 0.0;
   half sdY = 0.0;
+  half3 nrm = half3(0.0, 0.0, 1.0);
   {
     sdX = sdfShape(pf + float2(1.0, 0.0), radius);
     sdY = sdfShape(pf + float2(0.0, 1.0), radius);
@@ -84,6 +155,7 @@ half4 main(in float2 fragCoord) {
     half n_cos2 = n_cos * n_cos;
     half n_sin = sqrt(1.0 - n_cos2);
     half3 normal = normalize(half3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin));
+    nrm = normal;
 
     half3 refract_vec = refract(half3(0.0, 0.0, -1.0), normal, 1.0 / refract_index);
     half h = sd < -thickness ? thickness : sqrt(sd * (-2.0 * thickness - sd));
@@ -109,7 +181,9 @@ half4 main(in float2 fragCoord) {
                   c0.a * 0.15 + c1.a * 0.2 + color.a * 0.3 + c3.a * 0.2 + c4.a * 0.15);
     color.rgb = min(color.rgb, half3(color.a));
   }
-  if (rim > 0.0 && sdRaw < 0.0) {
+  if (rim > 0.0 && sdRaw < 0.0 && edge_style > 0.5) {
+    color = volumeEdge(color, fragCoord, uv, offset, sd, sdX, sdY, edge, nrm);
+  } else if (rim > 0.0 && sdRaw < 0.0) {
     // light from the top left, as on real glass: the edges facing it and the opposite ones shine, the flanks
     // much less; a crisp line right on the outline gives the glass its edge, a soft glow across the bevel its
     // thickness, and a faint shade along the far inner edge its depth (it used to be one even glow all round)

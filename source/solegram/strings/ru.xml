@@ -2626,4 +2626,14 @@
     <string name="SG_CaptureBio">О себе</string>
     <string name="SG_CaptureBirthday">День рождения</string>
     <string name="SG_CaptureInfo">Выбранные данные показываются точками в вашем профиле и в настройках — только на этом телефоне, другие видят ваш профиль как обычно. Нажмите на них, чтобы увидеть на 6 секунд.</string>
+    <string name="SG_GlassEdge">Объём края</string>
+    <string name="SG_GlassEdgeFlat">Плоский</string>
+    <string name="SG_GlassEdgeFlatInfo">Тонкая светлая линия, как раньше</string>
+    <string name="SG_GlassEdgeBevel">Фаска</string>
+    <string name="SG_GlassEdgeBevelInfo">Край освещён как выпуклая грань: блик сверху, тень с другой стороны</string>
+    <string name="SG_GlassEdgeThick">Толстое стекло</string>
+    <string name="SG_GlassEdgeThickInfo">Резкий блик, тёмная полоса в толще края и свечение изнутри</string>
+    <string name="SG_GlassEdgeReflect">Отражение</string>
+    <string name="SG_GlassEdgeReflectInfo">Край отражает то, что под стеклом, сильнее ближе к краю</string>
+    <string name="SG_GlassEdgeInfo">Сила эффекта — ползунок «Блик по контуру» выше. Работает на Android 13 и новее.</string>
 </resources>

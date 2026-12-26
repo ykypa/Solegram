@@ -14792,5 +14792,15 @@
     <string name="SG_CaptureBio">Bio</string>
     <string name="SG_CaptureBirthday">Birthday</string>
     <string name="SG_CaptureInfo">The chosen data is shown as dots on your profile and in settings, only on this phone: others see your profile as usual. Tap it to see it for 6 seconds.</string>
+    <string name="SG_GlassEdge">Edge volume</string>
+    <string name="SG_GlassEdgeFlat">Flat</string>
+    <string name="SG_GlassEdgeFlatInfo">A thin light line, as before</string>
+    <string name="SG_GlassEdgeBevel">Bevel</string>
+    <string name="SG_GlassEdgeBevelInfo">The edge is lit like a rounded rim: a highlight on top, shade on the other side</string>
+    <string name="SG_GlassEdgeThick">Thick glass</string>
+    <string name="SG_GlassEdgeThickInfo">A sharp highlight, a darker band inside the rim and a glow from within</string>
+    <string name="SG_GlassEdgeReflect">Reflection</string>
+    <string name="SG_GlassEdgeReflectInfo">The edge mirrors what is under the glass, more near the rim</string>
+    <string name="SG_GlassEdgeInfo">The strength is the «Rim light» slider above. Works on Android 13 and newer.</string>
     <!-- SOLEGRAM END -->
 </resources>

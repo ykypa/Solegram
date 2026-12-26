@@ -44,6 +44,7 @@ public class LiquidGlassEffect {
         if (extended) {
             shader.setFloatUniform("dispersion", 0);
             shader.setFloatUniform("rim", 0);
+            shader.setFloatUniform("edge_style", 0);
             shader.setFloatUniform("squircle", 0, 0, 0, 0);
             shader.setFloatUniform("squircle_r", 1, 1, 2);
         }
@@ -61,7 +62,7 @@ public class LiquidGlassEffect {
     public boolean isExtended() {
         return extended;
     }
-    private float dispersion = -1, rim = -1;
+    private float dispersion = -1, rim = -1, edgeStyle = -1;
 
     private int downsample;
     private float width, height;
@@ -147,6 +148,7 @@ public class LiquidGlassEffect {
         index = com.solegram.messenger.SolegramGlass.index(index);
         final float dispersion = extended ? com.solegram.messenger.SolegramGlass.dispersion() : 0;
         final float rim = extended && !solegramRimOff ? com.solegram.messenger.SolegramGlass.rim() : 0;
+        final float edgeStyle = extended ? com.solegram.messenger.SolegramGlass.edgeStyle() : 0;
 
         if (radiusLeftTop + radiusLeftBottom > height) {
             float a = radiusLeftTop / (radiusLeftTop + radiusLeftBottom);
@@ -173,6 +175,7 @@ public class LiquidGlassEffect {
             this.foregroundColor != foregroundColor ||
             Math.abs(this.dispersion - dispersion) > 0.001f ||
             Math.abs(this.rim - rim) > 0.001f ||
+            this.edgeStyle != edgeStyle ||
             arrowChanged ||
             squircleChanged
         ) {
@@ -211,9 +214,11 @@ public class LiquidGlassEffect {
             shader.setFloatUniform("foreground_color_premultiplied", r, g, b, a);
             this.dispersion = dispersion;
             this.rim = rim;
+            this.edgeStyle = edgeStyle;
             if (extended && shader == plainShader) {
                 shader.setFloatUniform("dispersion", dispersion);
                 shader.setFloatUniform("rim", rim);
+                shader.setFloatUniform("edge_style", edgeStyle);
                 shader.setFloatUniform("squircle", squircleA0 * scale, squircleH0 * scale, squircleBeta, squircleGamma);
                 shader.setFloatUniform("squircle_r", Math.max(squircleRx * scale, 0.01f), Math.max(squircleRy * scale, 0.01f), squircleN);
             }

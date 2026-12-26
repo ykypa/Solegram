@@ -48,7 +48,7 @@ public final class SolegramThemeShare {
     private static final List<String> LOOK = Arrays.asList(
         "avatarCorners", "useSystemFont", "centerTitle", "monetAccent", "showSeconds", "mainTitle",
         "iconPack", "iconSolarDefault",
-        "glassOn", "glassThickness", "glassRefraction", "glassIndex", "glassDispersion", "glassRim", "glassOpacity", "glassBlur",
+        "glassOn", "glassThickness", "glassRefraction", "glassIndex", "glassDispersion", "glassRim", "glassEdge", "glassOpacity", "glassBlur",
         "glassHighlight", "glassTint", "glassTintAmount", "glassShadow", "glassSquircle", "glassVibrancy", "glassMenus",
         "glassPreviewLook", "glassHeaderButtons", "glassCallScreen", "frostedHeaders", "liquidControls", "liquidMotion",
         "iosInputBar", "tabsLayout", "typingAnimation", "shapeProgress", "streaks", "newPlayer", "animatedAvatars",
@@ -57,7 +57,7 @@ public final class SolegramThemeShare {
 
     /** Of the look's settings: these are numbers, this one text (a comma list of tab names), the rest switches. */
     private static final List<String> INTS = Arrays.asList("avatarCorners", "mainTitle", "iconPack", "glassThickness", "glassRefraction",
-        "glassIndex", "glassDispersion", "glassRim", "glassOpacity", "glassBlur", "glassHighlight", "glassTint", "glassTintAmount",
+        "glassIndex", "glassDispersion", "glassRim", "glassEdge", "glassOpacity", "glassBlur", "glassHighlight", "glassTint", "glassTintAmount",
         "nowPlayingAccent", "stickerSize");
     private static final List<String> STRINGS = Arrays.asList("tabsLayout");
 

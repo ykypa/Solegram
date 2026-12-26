@@ -90,6 +90,8 @@ public class SolegramConfig {
     public static int glassIndex = 130;
     public static int glassDispersion = 40;
     public static int glassRim = 35;
+    /** The glass edge's volume: 0 flat (as before), 1 bevel, 2 thick glass, 3 reflections. */
+    public static int glassEdge = 0;
     /** Tint layer opacity in percent: 85 = Telegram's liquid glass. */
     public static int glassOpacity = 35;
     public static int glassBlur = 40;
@@ -620,6 +622,7 @@ public class SolegramConfig {
         glassIndex = clamp(p.getInt("glassIndex", 130), 100, 250);
         glassDispersion = clamp(p.getInt("glassDispersion", 40), 0, 100);
         glassRim = clamp(p.getInt("glassRim", 35), 0, 100);
+        glassEdge = clamp(p.getInt("glassEdge", 0), 0, 3);
         glassOpacity = clamp(p.getInt("glassOpacity", 35), 10, 100);
         glassBlur = clamp(p.getInt("glassBlur", 40), 0, 300);
         transferBoost = clamp(p.getInt("transferBoost", 1), 0, 2);
@@ -1255,6 +1258,7 @@ public class SolegramConfig {
             .putInt("glassIndex", 130)
             .putInt("glassDispersion", 40)
             .putInt("glassRim", 35)
+            .putInt("glassEdge", 0)
             .putInt("glassOpacity", 35)
             .putInt("glassBlur", 40)
             .putInt("glassHighlight", 0)
