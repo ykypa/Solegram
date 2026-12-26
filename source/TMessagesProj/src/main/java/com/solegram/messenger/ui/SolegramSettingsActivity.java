@@ -219,10 +219,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_CAPTURE_USERNAME = 4524;
     private static final int ID_CAPTURE_BIO = 4525;
     private static final int ID_CAPTURE_BIRTHDAY = 4526;
-    private static final int ID_GLASS_EDGE_FLAT = 4527;
-    private static final int ID_GLASS_EDGE_BEVEL = 4528;
-    private static final int ID_GLASS_EDGE_THICK = 4529;
-    private static final int ID_GLASS_EDGE_REFLECT = 4530;
     private static final int ID_NO_LINK_PREVIEWS = 211;
     private static final int ID_VOICE_ONLY = 212;
     private static final int ID_NO_SWIPE_REPLY = 213;
@@ -815,13 +811,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 glassSlider(items, R.string.SG_GlassDispersion, "glassDispersion", 0, 100, SolegramConfig.glassDispersion, v -> v == 0 ? getString(R.string.SG_Off) : v + "%");
                 glassSlider(items, R.string.SG_GlassRim, "glassRim", 0, 100, SolegramConfig.glassRim, v -> v == 0 ? getString(R.string.SG_Off) : v + "%");
                 items.add(UItem.asShadow(getString(R.string.SG_GlassRefractionInfo)));
-                // the edge's volume (uses the rim's strength; off when the rim is off)
-                items.add(UItem.asHeader(getString(R.string.SG_GlassEdge)));
-                items.add(UItem.asRadio2(ID_GLASS_EDGE_FLAT, getString(R.string.SG_GlassEdgeFlat), getString(R.string.SG_GlassEdgeFlatInfo)).setChecked(SolegramConfig.glassEdge == 0));
-                items.add(UItem.asRadio2(ID_GLASS_EDGE_BEVEL, getString(R.string.SG_GlassEdgeBevel), getString(R.string.SG_GlassEdgeBevelInfo)).setChecked(SolegramConfig.glassEdge == 1));
-                items.add(UItem.asRadio2(ID_GLASS_EDGE_THICK, getString(R.string.SG_GlassEdgeThick), getString(R.string.SG_GlassEdgeThickInfo)).setChecked(SolegramConfig.glassEdge == 2));
-                items.add(UItem.asRadio2(ID_GLASS_EDGE_REFLECT, getString(R.string.SG_GlassEdgeReflect), getString(R.string.SG_GlassEdgeReflectInfo)).setChecked(SolegramConfig.glassEdge == 3));
-                items.add(UItem.asShadow(getString(R.string.SG_GlassEdgeInfo)));
             }
 
             glassSlider(items, R.string.SG_GlassOpacity, "glassOpacity", 10, 100, SolegramConfig.glassOpacity, v -> v + "%");
@@ -3319,21 +3308,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_GLASS_RESTART:
                 Solegram.restartApp(getParentActivity());
                 return;
-            case ID_GLASS_EDGE_FLAT:
-            case ID_GLASS_EDGE_BEVEL:
-            case ID_GLASS_EDGE_THICK:
-            case ID_GLASS_EDGE_REFLECT: {
-                final int edge = item.id - ID_GLASS_EDGE_FLAT;
-                if (SolegramConfig.glassEdge != edge) {
-                    SolegramConfig.putInt("glassEdge", edge);
-                    if (glassPreview != null) {
-                        glassPreview.refresh();
-                    }
-                    listView.adapter.update(true);
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "glass");
-                }
-                return;
-            }
             case ID_GLASS_PRESET_REAL:
             case ID_GLASS_PRESET_FROST:
             case ID_GLASS_PRESET_SIMPLE: {
