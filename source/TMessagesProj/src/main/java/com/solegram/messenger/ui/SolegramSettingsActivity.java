@@ -218,6 +218,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SHOW_MESSAGE_ID = 209;
     private static final int ID_SEND_SILENTLY = 210;
     private static final int ID_SEND_RING = 4521;
+    private static final int ID_HEADER_AVATAR = 4544;
     private static final int ID_CAPTURE_USERNAME = 4524;
     private static final int ID_CAPTURE_BIO = 4525;
     private static final int ID_CAPTURE_BIRTHDAY = 4526;
@@ -1161,6 +1162,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             v -> v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
             SolegramSettingsActivity::applyBubbleRadius));
         items.add(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_BubblesMore)));
+        items.add(UItem.asButtonCheck(ID_HEADER_AVATAR, getString(R.string.SG_ChatHeaderAvatar), getString(R.string.SG_ChatHeaderAvatarInfo)).setChecked(SolegramConfig.chatHeaderAvatar));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.SG_Sending)));
@@ -1399,6 +1401,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_LAUNCH_ANIMATION, R.string.SG_LaunchAnimation, -1},
         {PAGE_SIZES, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_BUBBLES, 0, R.string.SG_Bubbles, -1},
+        {PAGE_CHATS, ID_HEADER_AVATAR, R.string.SG_ChatHeaderAvatar, -1},
         {PAGE_BUBBLES, ID_BUBBLE_TAIL_CLASSIC, R.string.SG_BubbleTail, -1},
         {PAGE_BUBBLES, ID_BUBBLE_OUT_THEME, R.string.SG_BubbleOut, -1},
         {PAGE_BUBBLES, ID_BUBBLE_SHADOW, R.string.SG_BubbleShadow, -1},
@@ -2401,6 +2404,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             if (!url.isEmpty() && !url.startsWith("https://") && !url.startsWith("http://")) {
                 url = "https://" + url;
             }
+            if (url.startsWith("http://") && !com.solegram.messenger.SolegramSummarizer.isLocalHttp(url)) {
+                // the key would go in the clear: only a server on this phone / the home network may use plain http
+                url = "https://" + url.substring(7);
+            }
             SolegramConfig.prefs().edit().putString("aiBaseUrl", url).apply();
             SolegramConfig.reload();
             listView.adapter.update(true);
@@ -2608,8 +2615,12 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         bubbleShapeChanged();
     }
 
+    private static final Runnable sgRedrawLater = SolegramSettingsActivity::redrawEverything;
+
     private void bubbleShapeChanged() {
-        AndroidUtilities.runOnUIThread(SolegramSettingsActivity::redrawEverything);
+        // the preview follows every step at once; the rest of the app once the slider rests (not ~60 times a second)
+        AndroidUtilities.cancelRunOnUIThread(sgRedrawLater);
+        AndroidUtilities.runOnUIThread(sgRedrawLater, 150);
         if (bubblePreview != null) {
             for (org.telegram.ui.Cells.ChatMessageCell cell : bubblePreview.getCells()) {
                 if (cell == null || cell.getMessageObject() == null) {
@@ -3651,6 +3662,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SEND_RING:
                 toggleCheck(view, "sendRing");
+                return;
+            case ID_HEADER_AVATAR:
+                toggleCheck(view, "chatHeaderAvatar");
                 return;
             case ID_CAPTURE_USERNAME:
                 toggleCheck(view, "captureHideUsername");

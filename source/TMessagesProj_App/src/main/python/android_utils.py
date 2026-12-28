@@ -1,4 +1,5 @@
 """Android helpers for plugins: UI thread, listeners, clipboard (exteraGram SDK compatible)."""
+import solegram_guard as _sg_guard
 import traceback
 from typing import Any
 
@@ -20,10 +21,11 @@ class R(dynamic_proxy(_Runnable)):
     def __init__(self, fn):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def run(self):
         try:
-            self.fn()
+            _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn)
         except Exception:
             _logger.error("Runnable failed:\n%s", traceback.format_exc())
 
@@ -32,10 +34,11 @@ class OnClickListener(dynamic_proxy(_OnClickListener)):
     def __init__(self, fn):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def onClick(self, view):
         try:
-            self.fn(view)
+            _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, view)
         except Exception:
             _logger.error("OnClickListener failed:\n%s", traceback.format_exc())
 
@@ -44,10 +47,11 @@ class OnLongClickListener(dynamic_proxy(_OnLongClickListener)):
     def __init__(self, fn):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def onLongClick(self, view):
         try:
-            return bool(self.fn(view))
+            return bool(_sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, view))
         except Exception:
             _logger.error("OnLongClickListener failed:\n%s", traceback.format_exc())
             return False

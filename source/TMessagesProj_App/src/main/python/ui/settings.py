@@ -3,6 +3,7 @@
 create_settings() returns a list of these dataclasses; the runtime converts them into
 com.solegram.messenger.plugins.PluginSetting objects rendered by PluginSettingsActivity.
 """
+import solegram_guard as _sg_guard
 import traceback
 import weakref
 from dataclasses import dataclass, field
@@ -148,6 +149,7 @@ class _ValueCb(dynamic_proxy(_ValueCallback)):
         super().__init__()
         self.plugin = plugin
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
         self.kind = kind
 
     def onChange(self, value):
@@ -155,7 +157,7 @@ class _ValueCb(dynamic_proxy(_ValueCallback)):
             value = _unbox(value)
             if self.kind is not None and value is not None:
                 value = self.kind(value)
-            self.fn(value)
+            _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, value)
         except Exception:
             _report(self.plugin, "on_change")
 
@@ -165,10 +167,11 @@ class _ViewCb(dynamic_proxy(_ViewCallback)):
         super().__init__()
         self.plugin = plugin
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def onClick(self, view):
         try:
-            self.fn(view)
+            _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, view)
         except Exception:
             _report(self.plugin, "on_click")
 
@@ -178,10 +181,11 @@ class _LongClickCb(dynamic_proxy(_LongClickCallback)):
         super().__init__()
         self.plugin = plugin
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def onLongClick(self, view):
         try:
-            result = self.fn(view)
+            result = _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, view)
             return True if result is None else bool(result)
         except Exception:
             _report(self.plugin, "on_long_click")
@@ -193,10 +197,11 @@ class _SubPageCb(dynamic_proxy(_SubPage)):
         super().__init__()
         self.plugin = plugin
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def create(self):
         try:
-            return to_java_list(self.fn(), self.plugin)
+            return to_java_list(_sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn), self.plugin)
         except Exception:
             _report(self.plugin, "create_sub_fragment")
             return None

@@ -6,6 +6,7 @@
 
 before handlers returning True stop the remaining handlers and Telegram's own handling.
 """
+import solegram_guard as _sg_guard
 import inspect
 import re
 import threading
@@ -47,6 +48,7 @@ class _Handler:
                  blacklist_flags, mime_type, categories, priority):
         self.id = uuid.uuid4().hex
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
         self.before = before
         self.plugin_id = plugin_id
         self.scheme = scheme.lower() if scheme else None
@@ -116,7 +118,7 @@ class _Handler:
         else:
             args = []
             kwargs = dict(named) if self.var_kw else {k: named[k] for k in self.names if k in named}
-        return self.fn(*args, **kwargs)
+        return _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, *args, **kwargs)
 
 
 class _Bridge(dynamic_proxy(_Listener)):

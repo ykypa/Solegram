@@ -95,4 +95,34 @@ public final class SolegramNet {
             return false;
         }
     }
+
+    // own background queues for slow HTTP work (lyrics, stats.fm, covers): Telegram's single globalQueue also does
+    // thumbnails, themes and the profile's work, and a slow network must never hold those up
+    private static volatile org.telegram.messenger.DispatchQueue lyricsQueue, musicQueue;
+
+    /** Lyrics searches (several sources one after another). */
+    public static org.telegram.messenger.DispatchQueue lyrics() {
+        org.telegram.messenger.DispatchQueue q = lyricsQueue;
+        if (q == null) {
+            synchronized (SolegramNet.class) {
+                if ((q = lyricsQueue) == null) {
+                    lyricsQueue = q = new org.telegram.messenger.DispatchQueue("solegramLyrics");
+                }
+            }
+        }
+        return q;
+    }
+
+    /** stats.fm polls and track covers. */
+    public static org.telegram.messenger.DispatchQueue music() {
+        org.telegram.messenger.DispatchQueue q = musicQueue;
+        if (q == null) {
+            synchronized (SolegramNet.class) {
+                if ((q = musicQueue) == null) {
+                    musicQueue = q = new org.telegram.messenger.DispatchQueue("solegramMusicNet");
+                }
+            }
+        }
+        return q;
+    }
 }

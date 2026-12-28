@@ -1,4 +1,5 @@
 """Bottom-screen notifications ("bulletins") for plugins (exteraGram plugin SDK compatible)."""
+import solegram_guard as _sg_guard
 import traceback
 from typing import Callable, Optional
 
@@ -22,12 +23,13 @@ class _Callback(dynamic_proxy(_Runnable)):
     def __init__(self, fn):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
 
     def run(self):
         if self.fn is None:
             return
         try:
-            self.fn()
+            _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn)
         except Exception:
             _logger.error("bulletin callback failed:\n%s", traceback.format_exc())
 

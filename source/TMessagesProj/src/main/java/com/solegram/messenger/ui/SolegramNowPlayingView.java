@@ -1205,12 +1205,15 @@ public class SolegramNowPlayingView extends View {
     }
 
     /** Three bars dancing while the music plays, resting low when paused. */
+    private static final long SG_T0 = SystemClock.elapsedRealtime();
+
     private boolean drawEqualizer(Canvas canvas, float x, float baseline, int alpha, int color, float max) {
         if (track == null) {
             return false;
         }
         final boolean playing = playing();
-        final float t = SystemClock.elapsedRealtime() / 1000f;
+        // (seconds since this class loaded, as a small number: a float of the whole uptime moves in coarse steps)
+        final float t = (float) (((SystemClock.elapsedRealtime() - SG_T0) % 3_600_000L) / 1000.0);
         final float w = dp(2.6f), gap = dp(2.2f);
         barPaint.setColor(color);
         barPaint.setAlpha(alpha);

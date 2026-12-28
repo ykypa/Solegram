@@ -585,11 +585,11 @@ public class PluginsController {
      * Installing, deleting, enabling plugins or changing the protection: only the user (the app's own screens), never a
      * plugin. The Python guard keeps plugins away from these methods too, but a plugin that reached the real class
      * (an SDK module's reference, reflection) would get here; this check is in Java, on the calling thread's frames.
-     * Developer mode (the user turned it on for the dev server) is the one exception.
+     * The dev server's connection the user allowed (developer mode) is the one exception.
      */
     private static boolean refusedForPlugin(String what) {
-        if (SolegramConfig.pluginsDevMode) {
-            return false;
+        if (PluginDevGate.isDevThread()) {
+            return false; // the dev server's own connection, allowed by the user (not any plugin while dev mode is on)
         }
         final String plugin;
         try {

@@ -309,6 +309,7 @@ public class SolegramConfig {
     public static boolean sendSilently;
     /** The send button's long press opens the actions as a ring round it (SolegramSendRing). */
     public static boolean sendRing = true;
+    public static boolean chatHeaderAvatar = true; // the person's avatar on the right of the chat's header (opens the menu)
     public static boolean disableLinkPreviews;
     public static boolean voiceOnlyRecord;
     public static boolean disableSwipeToReply;
@@ -764,6 +765,7 @@ public class SolegramConfig {
         showUserId = p.getBoolean("showUserId", true);
         sendSilently = p.getBoolean("sendSilently", false);
         sendRing = p.getBoolean("sendRing", true);
+        chatHeaderAvatar = p.getBoolean("chatHeaderAvatar", true);
         disableLinkPreviews = p.getBoolean("disableLinkPreviews", false);
         voiceOnlyRecord = p.getBoolean("voiceOnlyRecord", false);
         disableSwipeToReply = p.getBoolean("disableSwipeToReply", false);
@@ -1025,6 +1027,7 @@ public class SolegramConfig {
         switch (key) {
             case "bubbleShadow":
             case "sendRing":
+            case "chatHeaderAvatar":
             case "hapticTaps":
             case "hapticLong":
             case "hapticTicks":

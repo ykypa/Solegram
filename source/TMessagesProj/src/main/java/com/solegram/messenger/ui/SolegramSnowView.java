@@ -233,7 +233,9 @@ public class SolegramSnowView extends View {
         }
         if (!drawFlakes) {
             postInvalidateDelayed(600); // only looks again now and then, until the chat is left
-        } else if (!still) {
+        } else if (still) {
+            postInvalidateDelayed(1000); // Battery Saver: still, but notices when it is turned off
+        } else {
             if (mode == CHAT) {
                 postInvalidateOnAnimation(); // the chat's snow moves at the screen's own rate: smooth
             } else {

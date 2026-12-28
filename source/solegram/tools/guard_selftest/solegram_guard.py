@@ -26,6 +26,7 @@ import sys
 import threading
 import types
 import _thread
+import weakref as _weakref
 
 __all__ = ["install", "register", "forget", "revoke", "current_plugin", "check_java_class", "elyx_mount", "elyx_unmount",
            "check_control", "check_own", "source_text"]
@@ -71,6 +72,7 @@ def install(roots, package):
     # plugin code is on the stack, e.g. threading.Thread(target=<a stdlib function>)); only the threads a
     # plugin itself started are here, never the app's own threads
     thread_owner = {}
+    run_as_code = [None]  # the code of run_as (below): a builtin it calls is the owner's
 
     code_ext = (".so", ".dex", ".jar", ".apk", ".odex", ".vdex", ".oat", ".pth")
     # .elyx: installed structured archives (<id>.elyx, and the .incoming-*.elyx copy of an install in progress)
@@ -176,6 +178,9 @@ def install(roots, package):
             if entry is not None and entry[0] is f.f_globals:
                 return entry[1], entry[2]
             if immediate:
+                # a builtin the guard's run_as called for a plugin (a thread target, a queued SDK task): the plugin's
+                if f.f_code is run_as_code[0]:
+                    return thread_owner.get(_thread.get_ident())
                 return None
             f = f.f_back
         # no plugin code on the stack: still the plugin's doing if this is a thread the plugin started
@@ -357,7 +362,7 @@ def install(roots, package):
         ("com.solegram.messenger.SolegramSecrets", None), ("com.solegram.messenger.ApiCredentials", None),
         ("com.solegram.messenger.wallet.", None),
         # Solegram's own settings (the guard level, the payments switch live there), its cloud login, the updater
-        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None),
+        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None), ("com.solegram.messenger.SolegramBadges", None),
         ("com.solegram.messenger.updater.", None),
         ("java.security.KeyStore", None), ("android.security.keystore.", None),
         ("de.robv.android.xposed.XposedBridge", None),
@@ -447,7 +452,7 @@ def install(roots, package):
         ("de.robv.android.xposed", None),
         ("com.solegram.messenger.plugins", None), ("com.solegram.messenger.wallet", None),
         ("com.solegram.messenger.SolegramSecrets", None), ("com.solegram.messenger.ApiCredentials", None),
-        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None),
+        ("com.solegram.messenger.SolegramConfig", None), ("com.solegram.messenger.SolegramCloud", None), ("com.solegram.messenger.SolegramBadges", None),
         ("com.solegram.messenger.updater", None),
         # Chaquopy's own module: the raw jclass / cast without the guard's checks
         ("java.chaquopy", None),
@@ -1205,11 +1210,38 @@ def install(roots, package):
     # born while a plugin is on the stack is the plugin's doing. The tag is dropped the moment the thread ends.
     def run_as(owner, func, args, kwargs):
         ident = _thread.get_ident()
+        prev = thread_owner.get(ident)
         thread_owner[ident] = owner
         try:
             return func(*args, **(kwargs or {}))
         finally:
-            thread_owner.pop(ident, None)
+            if prev is None:
+                thread_owner.pop(ident, None)
+            else:
+                thread_owner[ident] = prev
+    run_as_code[0] = run_as.__code__
+
+    # --- the SDK's wrappers that Java calls later (queued tasks, request callbacks, Runnables, listeners) run what a
+    # plugin gave them with no plugin frame on the stack when it is a builtin or a partial (run_on_queue(partial(exec,
+    # src))): they capture the plugin when they are made and run the callable as the plugin's. The capture is an
+    # opaque token known only here (a made-up or copied-class token means nobody: no rights are gained by it).
+    class _Owner(object):
+        __slots__ = ("__weakref__",)
+    token_owner = _weakref.WeakKeyDictionary()
+
+    def capture():
+        owner = owner_at(caller(1))
+        if owner is None:
+            return None
+        tok = _Owner()
+        token_owner[tok] = owner
+        return tok
+
+    def call_as(tok, func, args, kwargs):
+        owner = token_owner.get(tok) if isinstance(tok, _Owner) else None
+        if owner is None:
+            return func(*args, **(kwargs or {}))
+        return run_as(owner, func, args, kwargs)
 
     def wrap_thread_primitive(module, attr):
         original = getattr(module, attr, None)
@@ -1329,6 +1361,7 @@ def install(roots, package):
         wrap_opener(_io_mod, "open", lambda f: f.fileno())
     wrap_opener(os, "open", lambda fd: fd)
 
+    _api.update(capture=capture, call_as=call_as)
     _api.update(register=register, forget=forget, current_plugin=current_plugin, check_java_class=check_java_class,
                 elyx_mount=elyx_mount, elyx_unmount=elyx_unmount, check_control=check_control, revoke=revoke,
                 check_own=check_own)
@@ -1337,6 +1370,18 @@ def install(roots, package):
 
 def register(module_globals, plugin_id):
     _api["register"](module_globals, plugin_id)
+
+
+def capture():
+    """An opaque token for the plugin whose code is asking (None outside a plugin)."""
+    return _api["capture"]() if _api else None
+
+
+def call_as(token, func, /, *args, **kwargs):
+    """Runs func as the plugin the token was captured for (the SDK's callbacks that Java calls later)."""
+    if _api:
+        return _api["call_as"](token, func, args, kwargs)
+    return func(*args, **kwargs)
 
 
 def forget(plugin_id):

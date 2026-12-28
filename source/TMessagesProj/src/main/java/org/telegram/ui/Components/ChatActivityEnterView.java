@@ -5755,7 +5755,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                     final short[] pcm = MediaController.sgDecodeOpus(original);
                     if (pcm != null && pcm.length > 0) {
                         final short[] out = com.solegram.messenger.SolegramVoiceEffects.apply(pcm, fx);
-                        ok = MediaController.getInstance().sgEncodeOpus(target, out, out.length);
+                        // into a temporary file first: an encode cut short (app killed) never passes for a finished one
+                        final File tmp = new File(target + ".tmp");
+                        tmp.delete();
+                        ok = MediaController.getInstance().sgEncodeOpus(tmp.getAbsolutePath(), out, out.length) && tmp.length() > 0 && tmp.renameTo(done);
+                        if (!ok) {
+                            tmp.delete();
+                        }
                         duration = out.length / 48000.0;
                     }
                 }
@@ -5807,6 +5813,27 @@ public class ChatActivityEnterView extends FrameLayout implements
             audioTimelineView.init(path, duration, waveform, 0f, 1f);
         }
         millisecondsRecorded = (long) (duration * 1000L);
+    }
+
+    /** A voice was sent (or put away): the other effect variants of it (and the unused original) go. */
+    private void sgKeepOnlySentVoice(String sent) {
+        final String original = sgVoiceOriginalPath;
+        sgVoiceOriginalPath = null;
+        sgVoiceFx = com.solegram.messenger.SolegramVoiceEffects.NONE;
+        if (original == null || sent == null) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            for (int i = 1; i < com.solegram.messenger.SolegramVoiceEffects.COUNT; i++) {
+                final String p = original + ".fx" + i + ".ogg";
+                if (!p.equals(sent)) {
+                    new File(p).delete();
+                }
+            }
+            if (!original.equals(sent)) {
+                new File(original).delete();
+            }
+        });
     }
 
     /** The effect files of a recording that was thrown away. */
@@ -11950,6 +11977,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void hideRecordedAudioPanel(boolean wasSent) {
+        if (wasSent) {
+            sgKeepOnlySentVoice(audioToSendPath); // (before the paths are let go below)
+        }
         if (recordPannelAnimation != null && recordPannelAnimation.isRunning()) {
             return;
         }
@@ -12228,6 +12258,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void hideRecordedAudioPanelInternal() {
+        sgKeepOnlySentVoice(audioToSendPath);
         sgHideVoiceFxButton();
         resetNewVoice();
         audioToSendPath = null;

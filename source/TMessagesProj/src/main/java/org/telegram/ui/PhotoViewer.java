@@ -18955,6 +18955,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void onPhotoClosed(PlaceProviderObject object) {
+        sgGlowForget();
         if (doneButtonPressed) {
             releasePlayer(true);
         }
@@ -23826,6 +23827,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
      * spills round the picture. The drawn glow eases toward each new sample (no cross-fades, so it never blinks); only
      * while a video is shown in the viewer, not in editing.
      */
+    /** The viewer (a singleton) closed: the glow lets go of the last player and its pictures. */
+    private void sgGlowForget() {
+        sgGlowPlayer = null;
+        sgGlowNow = sgGlowWas = sgGlowShown = null;
+        if (!sgGlowCopying) {
+            sgGlowSample = null; // (a copy in flight still writes into it; it is dropped as stale and made again)
+            sgGlowCanvas = null;
+        }
+        sgGlowCur = null;
+        sgGlowTargetPx = sgGlowOutPx = sgGlowSamplePx = null;
+        sgGlowLastLuma = -1;
+        sgGlowDarkSkips = 0;
+    }
+
     private void solegramDrawVideoGlow(Canvas canvas, int w, int h, float alpha) {
         if (!com.solegram.messenger.SolegramConfig.videoGlow || w <= 0 || h <= 0 || alpha <= 0.01f || currentEditMode != EDIT_MODE_NONE
             || videoPlayer == null || pipAnimationInProgress || switchingInlineMode) {

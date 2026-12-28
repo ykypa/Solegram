@@ -763,8 +763,15 @@ public final class SolegramNowPlaying {
 
     // region Covers of other people's tracks
 
-    private static final android.util.LruCache<String, Bitmap> remoteArts = new android.util.LruCache<>(24);
     private static final java.util.HashSet<String> remoteArtAsked = new java.util.HashSet<>();
+    private static final android.util.LruCache<String, Bitmap> remoteArts = new android.util.LruCache<String, Bitmap>(24) {
+        @Override
+        protected void entryRemoved(boolean evicted, String key, Bitmap oldValue, Bitmap newValue) {
+            if (newValue == null) {
+                remoteArtAsked.remove(key); // pushed out of the cache: looked up again when needed
+            }
+        }
+    };
 
     private static String artKey(String artist, String title) {
         return (artist == null ? "" : artist.trim().toLowerCase()) + "\n" + (title == null ? "" : title.trim().toLowerCase());
@@ -781,7 +788,7 @@ public final class SolegramNowPlaying {
         if (cached != null || !remoteArtAsked.add(key)) {
             return cached;
         }
-        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+        SolegramNet.music().postRunnable(() -> {
             Bitmap found = null;
             try {
                 final String cut = title.endsWith("\u2026") ? title.substring(0, title.length() - 1) : title;

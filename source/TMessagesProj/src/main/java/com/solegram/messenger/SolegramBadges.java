@@ -530,6 +530,9 @@ public final class SolegramBadges {
      * may change the channel's info.
      */
     public static void write(int account, Map<Long, Integer> list, Done done) {
+        if (com.solegram.messenger.plugins.PluginRuntimeGuard.fromPlugin()) {
+            return; // only the app's own badges screen writes the list
+        }
         // the server first (it has no size limit); the channel's mark is still written for older versions
         SolegramCloud.putBadges(account, list, (cloudOk, cloudError) -> {
             if (cloudOk) {

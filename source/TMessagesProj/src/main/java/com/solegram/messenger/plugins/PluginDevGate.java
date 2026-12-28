@@ -31,7 +31,15 @@ public final class PluginDevGate {
 
     private static final long WAIT = 60_000;
     /** A tool that reconnects right after an allowed connection is not asked again. */
-    private static final long GRACE = 2 * 60_000;
+    // a reconnect of the approved tool within this time needs no new dialog; one reconnect per pass (another app on the
+    // phone could connect to the port too: the pass is short and used up by the first connection that takes it)
+    private static final long GRACE = 15_000;
+    private static final ThreadLocal<Boolean> DEV_THREAD = new ThreadLocal<>();
+
+    /** The dev server's connection this thread serves was allowed by the user (developer mode). */
+    public static boolean isDevThread() {
+        return SolegramConfig.pluginsDevMode && Boolean.TRUE.equals(DEV_THREAD.get());
+    }
     /** After "Deny" (or no answer) new connections are refused without asking for a moment: no dialog storm. */
     private static final long DENY_COOLDOWN = 30_000;
 
@@ -53,7 +61,7 @@ public final class PluginDevGate {
     /** An allowed connection is still in use: a reconnect of it stays allowed a little longer. */
     public static void touch() {
         synchronized (lock) {
-            if (graceUntil != 0) {
+            if (Boolean.TRUE.equals(DEV_THREAD.get())) {
                 graceUntil = SystemClock.elapsedRealtime() + GRACE;
             }
         }
@@ -71,7 +79,8 @@ public final class PluginDevGate {
         synchronized (lock) {
             final long now = SystemClock.elapsedRealtime();
             if (now < graceUntil) {
-                graceUntil = now + GRACE;
+                graceUntil = 0; // used up
+                DEV_THREAD.set(true);
                 return true;
             }
             if (now < deniedUntil) {
@@ -79,6 +88,7 @@ public final class PluginDevGate {
             }
             final boolean allowed = ask();
             if (allowed) {
+                DEV_THREAD.set(true);
                 graceUntil = SystemClock.elapsedRealtime() + GRACE;
             } else {
                 graceUntil = 0;

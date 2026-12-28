@@ -2031,7 +2031,47 @@ public class AndroidUtilities {
             } catch (Exception ignore) {
             }
         }
-        return pathString != null && pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName());
+        if (pathString == null) {
+            return false;
+        }
+        if (pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName())) {
+            return true;
+        }
+        return solegramUnderOwnData(pathString);
+    }
+
+    private static volatile String[] solegramOwnDataDirs;
+
+    /**
+     * Solegram: the app's data also lives at /data/user/N/<package> (another user, a work profile) and in the
+     * device-protected storage (/data/user_de/N/<package>): a file there is just as internal.
+     */
+    private static boolean solegramUnderOwnData(String path) {
+        String[] dirs = solegramOwnDataDirs;
+        if (dirs == null) {
+            final java.util.ArrayList<String> list = new java.util.ArrayList<>();
+            final String pkg = ApplicationLoader.applicationContext.getPackageName();
+            try {
+                list.add(new File(ApplicationLoader.applicationContext.getApplicationInfo().dataDir).getCanonicalPath());
+            } catch (Throwable ignore) {
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= 24) {
+                    list.add(new File(ApplicationLoader.applicationContext.createDeviceProtectedStorageContext().getApplicationInfo().deviceProtectedDataDir).getCanonicalPath());
+                }
+            } catch (Throwable ignore) {
+            }
+            list.add("/data/user/" + pkg); // (any user number is caught by the check below)
+            solegramOwnDataDirs = dirs = list.toArray(new String[0]);
+        }
+        final String lower = path.toLowerCase();
+        for (String d : dirs) {
+            if (d != null && !d.isEmpty() && (path.equals(d) || path.startsWith(d + "/"))) {
+                return true;
+            }
+        }
+        final String pkg = "/" + ApplicationLoader.applicationContext.getPackageName().toLowerCase();
+        return (lower.startsWith("/data/user/") || lower.startsWith("/data/user_de/")) && (lower.contains(pkg + "/") || lower.endsWith(pkg));
     }
 
     @SuppressLint("WrongConstant")

@@ -1217,6 +1217,41 @@ public class ChatActivity extends BaseFragment implements
     public boolean allowExpandPreviewByClick;
     private boolean showSearchAsIcon;
     private boolean showAudioCallAsIcon;
+    /** Solegram: the header has the person's avatar on the right (its button opens the menu with the calls). */
+    private boolean sgHeaderAvatar;
+
+    private boolean sgWantsHeaderAvatar() {
+        if (!com.solegram.messenger.SolegramConfig.chatHeaderAvatar || chatMode != 0 || isThreadChat() || inPreviewMode || inBubbleMode || inMenuMode
+                || isInsideContainer || isReport() || currentEncryptedChat != null || avatarContainer == null || headerItem == null) {
+            return false;
+        }
+        if (currentUser != null) {
+            return !UserObject.isUserSelf(currentUser) && !UserObject.isReplyUser(currentUser) && currentUser.id != UserObject.VERIFY
+                && currentUser.linked_community_id == 0;
+        }
+        return currentChat != null && currentChat.linked_community_id == 0;
+    }
+
+    /** Solegram: the avatar goes to the right, into the menu's pill; the call button joins the menu. */
+    private void sgApplyHeaderAvatar() {
+        if (sgHeaderAvatar || !sgWantsHeaderAvatar() || !avatarContainer.hasVisibleAvatar()) {
+            return;
+        }
+        sgHeaderAvatar = true;
+        headerItem.getIconView().setVisibility(View.GONE);
+        avatarContainer.sgMoveAvatarTo(headerItem);
+        actionBar.solegramMenuAvatar = avatarContainer.getAvatarImageView();
+        if (audioCallIconItem != null) {
+            audioCallIconItem.setVisibility(View.GONE);
+        }
+        if (showAudioCallAsIcon) {
+            showAudioCallAsIcon = false;
+            headerItem.showSubItem(call);
+        }
+        if (fragmentView != null) {
+            fragmentView.requestLayout();
+        }
+    }
     public MessageEnterTransitionContainer messageEnterTransitionContainer;
     private float pullingDownOffset, pullingBottomOffset;
     private ChatPullingDownDrawable pullingDownDrawable;
@@ -1444,7 +1479,7 @@ public class ChatActivity extends BaseFragment implements
                     attachItem.setVisibility(View.VISIBLE);
                 }
                 if (headerItem != null) {
-                    headerItem.setVisibility(View.GONE);
+                    headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
                 }
                 if (otherIcon != null) {
                     otherIcon.setIconVisible(true);
@@ -2287,7 +2322,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())) {
                 if (headerItem != null) {
-                    headerItem.setVisibility(View.GONE);
+                    headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
                 }
                 if (attachItem != null) {
                     attachItem.setVisibility(View.VISIBLE);
@@ -4306,6 +4341,7 @@ public class ChatActivity extends BaseFragment implements
         if (avatarContainer != null) {
             avatarContainer.onDestroy();
         }
+        sgHeaderAvatar = false; // a rebuilt screen (theme switch, two panes) decides again with its new views
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
             @Override
             protected boolean onAvatarClick() {
@@ -4435,7 +4471,7 @@ public class ChatActivity extends BaseFragment implements
                 audioCallIconItem = menu.lazilyAddItem(call, R.drawable.call, themeDelegate);
                 audioCallIconItem.setContentDescription(LocaleController.getString(R.string.Call));
                 userFull = getMessagesController().getUserFull(currentUser.id);
-                if (userFull != null && userFull.phone_calls_available) {
+                if (userFull != null && userFull.phone_calls_available && !(com.solegram.messenger.SolegramConfig.chatHeaderAvatar && !inPreviewMode && !inMenuMode && chatMode == 0 && !isThreadChat() && currentEncryptedChat == null)) {
                     showAudioCallAsIcon = !inPreviewMode;
                     audioCallIconItem.setVisibility(View.VISIBLE);
                 } else {
@@ -4485,6 +4521,7 @@ public class ChatActivity extends BaseFragment implements
             });
             otherIcon.addView(headerItem.getIconView());
             headerItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
+            sgApplyHeaderAvatar();
 
             if (currentUser != null && currentUser.self && chatMode != MODE_SAVED) {
                 savedChatsItem = headerItem.lazilyAddSubItem(view_as_topics, R.drawable.msg_topics, LocaleController.getString(R.string.SavedViewAsChats));
@@ -4711,7 +4748,19 @@ public class ChatActivity extends BaseFragment implements
 
         if (chatMode == 0 && (!isThreadChat() || isTopic) && !isReport()) {
             attachItem = menu.lazilyAddItem(chat_menu_attach, otherIcon, themeDelegate);
-            attachItem.onView(cell -> otherIcon.addView(cell.getIconView()));
+            attachItem.onView(cell -> {
+                otherIcon.addView(cell.getIconView());
+                // Solegram: with the avatar on the right the paperclip goes left of it (the avatar ends the pill)
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (sgHeaderAvatar && headerItem != null && cell.getParent() instanceof ViewGroup && cell.getParent() == headerItem.getParent()) {
+                        final ViewGroup m = (ViewGroup) cell.getParent();
+                        if (m.indexOfChild(cell) > m.indexOfChild(headerItem)) {
+                            m.removeView(cell);
+                            m.addView(cell, m.indexOfChild(headerItem));
+                        }
+                    }
+                });
+            });
             attachItem.setOverrideMenuClick(true);
             attachItem.setAllowCloseAnimation(false);
             attachItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
@@ -13017,7 +13066,7 @@ public class ChatActivity extends BaseFragment implements
             parent = null;
         }
         if (parent == null) {
-            contentView.addView(videoPlayerContainer, 1, new FrameLayout.LayoutParams(AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()), AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode())));
+            contentView.addView(videoPlayerContainer, sgIndex(1), new FrameLayout.LayoutParams(AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()), AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode())));
         }
         videoPlayerContainer.setTag(null);
         aspectRatioFrameLayout.setDrawingReady(false);
@@ -19829,6 +19878,12 @@ public class ChatActivity extends BaseFragment implements
                         ((ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams()).rightMargin = AndroidUtilities.dp(52);
                     }
                 }
+                if (sgHeaderAvatar && avatarContainer != null && avatarContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    // Solegram: the name's pill stays short (about 60% of the bar) between the back button and the avatar
+                    final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams();
+                    final int cap = Math.max(AndroidUtilities.dp(170), Math.round(widthSize * 0.6f));
+                    lp.rightMargin = Math.max(lp.rightMargin, widthSize - lp.leftMargin - cap);
+                }
                 if (showSearchAsIcon) {
                     if (!actionBar.isSearchFieldVisible() && searchIconItem != null) {
                         searchIconItem.setVisibility(View.VISIBLE);
@@ -25674,7 +25729,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (headerItem != null) {
-                    showAudioCallAsIcon = userInfo.phone_calls_available && !inPreviewMode;
+                    showAudioCallAsIcon = userInfo.phone_calls_available && !inPreviewMode && !sgHeaderAvatar;
                     if (userInfo.phone_calls_available) {
                         if (showAudioCallAsIcon) {
                             if (audioCallIconItem != null) {
@@ -31622,13 +31677,16 @@ public class ChatActivity extends BaseFragment implements
         super.setInPreviewMode(value);
         if (currentUser != null && audioCallIconItem != null) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(currentUser.id);
-            if (userFull != null && userFull.phone_calls_available) {
+            if (userFull != null && userFull.phone_calls_available && !sgHeaderAvatar) {
                 showAudioCallAsIcon = !inPreviewMode;
                 audioCallIconItem.setVisibility(View.VISIBLE);
             } else {
                 showAudioCallAsIcon = false;
                 audioCallIconItem.setVisibility(View.GONE);
             }
+        }
+        if (!value) {
+            AndroidUtilities.runOnUIThread(this::sgApplyHeaderAvatar); // a chat opened from its preview gets the avatar on the right too
         }
         if (avatarContainer != null) {
             avatarContainer.setOccupyStatusBar(!value);
@@ -42608,7 +42666,7 @@ public class ChatActivity extends BaseFragment implements
             animatorSearchHashtagHistoryVisibility.setValue(false, true);
             if (chatActivityEnterView.hasText() && TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer()) && (currentChat == null || ChatObject.canSendPlain(currentChat)) && !isSidebarAttach()) {
                 if (headerItem != null) {
-                    headerItem.setVisibility(View.GONE);
+                    headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
                 }
                 if (attachItem != null) {
                     attachItem.setVisibility(View.VISIBLE);
@@ -48015,7 +48073,7 @@ public class ChatActivity extends BaseFragment implements
     private int sgIndex(int index) {
         if (sgSnowView != null && contentView != null) {
             final int at = contentView.indexOfChild(sgSnowView);
-            if (at >= 0 && at < index) {
+            if (at >= 0 && at <= index) {
                 index++;
             }
         }

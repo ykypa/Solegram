@@ -787,6 +787,12 @@ public final class SolegramCloud {
 
     /** Writes the badges list (only the server's admins may). */
     public static void putBadges(int account, Map<Long, Integer> list, Done done) {
+        if (com.solegram.messenger.plugins.PluginRuntimeGuard.fromPlugin()) {
+            if (done != null) {
+                done.run(false, "REFUSED"); // the badges list is the owner's, never a plugin's
+            }
+            return;
+        }
         withToken(account, token -> {
             if (token == null) {
                 done.run(false, "LOGIN_FAILED");

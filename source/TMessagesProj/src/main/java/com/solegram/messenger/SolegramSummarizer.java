@@ -385,7 +385,8 @@ public final class SolegramSummarizer {
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("User-Agent", "Solegram");
-            if (own && !TextUtils.isEmpty(SolegramConfig.aiApiKey())) {
+            if (own && !TextUtils.isEmpty(SolegramConfig.aiApiKey()) && (url.startsWith("https://") || isLocalHttp(url))) {
+                // (never in the clear to a server out on the internet: an old saved http:// address gets no key)
                 c.setRequestProperty("Authorization", "Bearer " + SolegramConfig.aiApiKey().trim());
             }
             try (OutputStream out = c.getOutputStream()) {
@@ -921,4 +922,28 @@ public final class SolegramSummarizer {
         }
         return result;
     }
+
+    /** A plain-http address of this phone or the home network (localhost, 10.x, 192.168.x, 172.16-31.x, *.local). */
+    public static boolean isLocalHttp(String url) {
+        try {
+            final android.net.Uri u = android.net.Uri.parse(url);
+            if (!"http".equals(u.getScheme()) || u.getHost() == null) {
+                return false;
+            }
+            final String h = u.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (h.equals("localhost") || h.equals("127.0.0.1") || h.equals("[::1]") || h.equals("::1") || h.endsWith(".local")) {
+                return true;
+            }
+            // only a literal private IPv4 address (a name like 10.example.com is out on the internet)
+            if (!h.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) {
+                return false;
+            }
+            final String[] p = h.split("\\.");
+            final int a = Integer.parseInt(p[0]), b = Integer.parseInt(p[1]);
+            return a == 10 || a == 192 && b == 168 || a == 172 && b >= 16 && b <= 31;
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
 }

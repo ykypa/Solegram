@@ -1862,10 +1862,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (sgDimPaint == null) {
                             sgDimPaint = new Paint();
                         }
-                        if (sgDimHeight != y1 || sgDimValue != sgCard.dim) {
-                            sgDimHeight = y1;
+                        if (sgDimPaint.getShader() == null || sgDimValue != sgCard.dim) {
                             sgDimValue = sgCard.dim;
-                            sgDimPaint.setShader(new android.graphics.LinearGradient(0, y1 * 0.3f, 0, y1, 0x00000000, Color.argb((int) (2.55f * sgCard.dim), 0, 0, 0), Shader.TileMode.CLAMP));
+                            sgDimHeight = -1;
+                            sgDimPaint.setShader(new android.graphics.LinearGradient(0, 0.3f, 0, 1f, 0x00000000, Color.argb((int) (2.55f * sgCard.dim), 0, 0, 0), Shader.TileMode.CLAMP));
+                        }
+                        if (sgDimHeight != y1) {
+                            sgDimHeight = y1;
+                            sgDimMatrix.setScale(1f, y1);
+                            sgDimPaint.getShader().setLocalMatrix(sgDimMatrix);
                         }
                         sgDimPaint.setAlpha((int) (255 * shown));
                         canvas.drawRect(0, 0, getMeasuredWidth(), y1, sgDimPaint);
@@ -1924,6 +1929,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         private Paint sgFlowPaint;
         private float sgFlowFrom = -1, sgFlowTo = -1;
+        private final android.graphics.Matrix sgFlowMatrix = new android.graphics.Matrix();
         private int sgFlowTone;
 
         /**
@@ -2035,13 +2041,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (sgFlowPaint == null) {
                 sgFlowPaint = new Paint();
             }
-            if (sgFlowFrom != from || sgFlowTo != y1 || sgFlowTone != tone) {
-                sgFlowFrom = from;
-                sgFlowTo = y1;
+            if (sgFlowPaint.getShader() == null || sgFlowTone != tone) {
                 sgFlowTone = tone;
-                sgFlowPaint.setShader(new android.graphics.LinearGradient(0, from, 0, y1,
+                sgFlowFrom = -1; // place the new shader below
+                // one gradient over 0..1, placed by its matrix each frame (no new shader per scroll frame)
+                sgFlowPaint.setShader(new android.graphics.LinearGradient(0, 0, 0, 1,
                     new int[]{tone & 0x00FFFFFF, Theme.multAlpha(tone, 0.35f), Theme.multAlpha(tone, 0.8f), tone},
                     new float[]{0f, 0.4f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+            }
+            if (sgFlowFrom != from || sgFlowTo != y1) {
+                sgFlowFrom = from;
+                sgFlowTo = y1;
+                sgFlowMatrix.setScale(1f, y1 - from);
+                sgFlowMatrix.postTranslate(0, from);
+                sgFlowPaint.getShader().setLocalMatrix(sgFlowMatrix);
             }
             canvas.drawRect(0, from, getMeasuredWidth(), y1, sgFlowPaint);
         }
@@ -2081,6 +2094,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         private Paint sgDimPaint;
         private int sgDimHeight, sgDimValue;
+        private final android.graphics.Matrix sgDimMatrix = new android.graphics.Matrix();
         private final Paint gapPaint = new Paint();
         private final RectF previousMenuRect = new RectF();
 
@@ -6455,6 +6469,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         topView = new TopView(context);
+        if (sgBanner != null) {
+            sgBanner.setParentView(topView); // a rebuilt profile (theme switch, rotation): the banner redraws the new header
+        }
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
@@ -8108,7 +8125,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         final ViewGroup root = (ViewGroup) fragmentView;
-        if (sgTapAnchor == null) {
+        if (sgTapAnchor == null || sgTapAnchor.getParent() != root) {
+            AndroidUtilities.removeFromParent(sgTapAnchor); // (an anchor left in the root of a rebuilt profile)
             sgTapAnchor = new View(getContext());
             root.addView(sgTapAnchor, LayoutHelper.createFrame(1, 1, Gravity.LEFT | Gravity.TOP));
         }
@@ -8130,7 +8148,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 final TLRPC.User drew = getMessagesController().getUser(author.id);
                 final String name = drew != null ? UserObject.getUserName(drew)
-                    : android.text.TextUtils.isEmpty(author.name) ? getString(R.string.SG_SignatureSomeone) : author.name;
+                    // a name only the shared style carries is the profile owner's word: on someone else's profile it is not shown
+                    : !own || android.text.TextUtils.isEmpty(author.name) ? getString(R.string.SG_SignatureSomeone) : author.name;
                 options.add(R.drawable.msg_openprofile, LocaleController.formatString(R.string.SG_SignatureFrom, name), () -> {
                     if (drew != null && author.id != userId) {
                         final Bundle args = new Bundle();
@@ -10306,7 +10325,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         nameY = AndroidUtilities.lerp(minNameY, backwardInitialValues[8], backwardDiff);
         onlineY = AndroidUtilities.lerp(minOnlineY, backwardInitialValues[9], backwardDiff);
 
-        final float minimizedX = prevAvatarTranslation - dp(109) + dp(48);
+        final float minimizedX = sgPrevNameAnchor() - dp(109) + dp(48);
         final float nameX = lerp(getPreviousHeaderTranslationX(nameTextView, PREVIOUS_HEADER_TITLE, minimizedX), backwardInitialValues[12], backwardDiff);
         final float onlineX = lerp(getPreviousHeaderTranslationX(onlineTextView, PREVIOUS_HEADER_SUBTITLE, minimizedX + customPhotoOffset) - customPhotoOffset, backwardInitialValues[13], backwardDiff);
         nameTextView.setTranslationX(nameX);
@@ -10771,7 +10790,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 final float avatarBottom = (float) Math.floor(endNameY) + (avatarContainer.getHeight() * avatarContainer.getScaleY() + dpf2(8)) * (openAnimationInProgress ? avatarAnimationProgress : diff);
                 nameY = avatarBottom + dp(1.3f) + dp(7) * diff + titleAnimationsYDiff * (1f - avatarAnimationProgress);
                 onlineY = avatarBottom + dp(24) + (float) Math.floor(11 * AndroidUtilities.density) * diff;
-                final float minimizedX = openAnimationInProgress ? (prevAvatarTranslation - dp(109) + dp(48)) : -dpf2(42 + 4);
+                final float minimizedX = openAnimationInProgress ? (sgPrevNameAnchor() - dp(109) + dp(48)) : -dpf2(42 + 4);
 
                 if (showStatusButton != null) {
                     showStatusButton.setAlpha((int) (0xFF * diff));
@@ -11616,6 +11635,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        if (!hasMainTabs) {
+            // a profile behind other screens needs no shake sensor (onResume adds the handler back)
+            com.solegram.messenger.SolegramGestures.removeShakeHandler(sgShakeHandler);
+        }
         if (sgCaptureWatch != null) {
             // (nothing is shown again here: the screen is leaving and may still be drawn while recorded)
             com.solegram.messenger.SolegramOwnHide.stop(sgCaptureWatch);
@@ -12449,6 +12472,30 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         AndroidUtilities.runOnUIThread(animatorSet::start, 50);
         return animatorSet;
+    }
+
+    private final RectF sgPrevNameRect = new RectF();
+
+    /**
+     * Solegram: where the name flies from/to. Telegram puts it right of the header's avatar; with the avatar on the right
+     * of the chat's header (ChatAvatarContainer.sgAvatarRight) the name is in the middle pill, so its place is measured.
+     */
+    private float sgPrevNameAnchor() {
+        ChatActivity chat = previousTransitionFragment instanceof ChatActivity ? (ChatActivity) previousTransitionFragment : null;
+        if (chat == null && parentLayout != null && parentLayout.getFragmentStack().size() > 1) {
+            final BaseFragment f = parentLayout.getFragmentStack().get(parentLayout.getFragmentStack().size() - 2);
+            if (f instanceof ChatActivity) {
+                chat = (ChatActivity) f;
+            }
+        }
+        final ChatAvatarContainer c = chat != null ? chat.getAvatarContainer() : null;
+        if (c != null && c.sgAvatarRight && c.getTitleTextView() != null) {
+            final View root = chat == previousTransitionFragment ? getPreviousTransitionRoot() : chat.getFragmentView();
+            if (root instanceof ViewGroup && ViewPositionWatcher.computeRectInParent(c.getTitleTextView(), (ViewGroup) root, sgPrevNameRect)) {
+                return sgPrevNameRect.left - dp(48.66f);
+            }
+        }
+        return prevAvatarTranslation;
     }
 
     /** Where the avatar of the previous header is on the screen: the topics in the side panel are not in their content view. */

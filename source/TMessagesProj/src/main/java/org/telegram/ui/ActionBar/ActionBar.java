@@ -3216,6 +3216,48 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    /** Solegram: the chat's avatar sitting in the menu's pill (the chat header with the avatar on the right). */
+    public View solegramMenuAvatar;
+    private float solegramMenuRadiusL = -1, solegramMenuRadiusR = -1;
+    private Object solegramMenuRadiusOf;
+
+    /**
+     * Solegram: the menu's pill hugs the avatar in it as the title pill did (corners = the avatar's grown by the gap), so
+     * an avatar with square-ish corners never sticks out of a round pill. Only the avatar's end follows it; with other
+     * buttons beside it the far end stays round.
+     */
+    private void solegramFitMenuPill(int menuWidth) {
+        if (solegramMenuAvatar == null && solegramMenuRadiusOf == null) {
+            return; // other bars keep their pill as it was made
+        }
+        final float round = dp(23);
+        float left = round, right = round;
+        final View av = solegramMenuAvatar;
+        final View item = av != null && av.getParent() instanceof View ? (View) av.getParent() : null;
+        if (av instanceof org.telegram.ui.Components.BackupImageView && item != null && item.getParent() == menu
+                && item.getVisibility() == View.VISIBLE && av.getVisibility() == View.VISIBLE) {
+            final org.telegram.messenger.ImageReceiver receiver = ((org.telegram.ui.Components.BackupImageView) av).getImageReceiver();
+            final int[] radii = receiver.getRoundRadius();
+            final int base = radii != null && radii.length > 0 ? radii[0] : dp(21);
+            final int percent = com.solegram.messenger.SolegramUi.avatarPercent(receiver.solegramShape);
+            float avatar = percent >= 100 ? base : base * percent / 100f;
+            final int form = receiver.solegramAvatarForm();
+            if (form >= 0) {
+                avatar = 2f * base * com.solegram.messenger.SolegramAvatarShape.cornerFraction(form);
+            }
+            right = Math.min(round, avatar + dp(2.33f));
+            if (menuWidth <= dp(52)) {
+                left = right; // the avatar alone in the pill
+            }
+        }
+        if (solegramMenuRadiusOf != glassDrawableMenu || Math.abs(left - solegramMenuRadiusL) > 0.25f || Math.abs(right - solegramMenuRadiusR) > 0.25f) {
+            solegramMenuRadiusOf = glassDrawableMenu;
+            solegramMenuRadiusL = left;
+            solegramMenuRadiusR = right;
+            glassDrawableMenu.setRadius(left, right, right, left, false);
+        }
+    }
+
     public void checkAvatarContainerWidth(boolean animated) {
         if (chatAvatarContainer == null) {
             return;
@@ -3408,6 +3450,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             solegramDrawFluid(canvas, glassDrawableBack, backButtonImageView); // fluid touch: the bubble follows its button
         }
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay() && !solegramButtonsGlass) {
+            solegramFitMenuPill(menuWidth);
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             solegramDrawFluid(canvas, glassDrawableMenu, menu); // fluid touch: the bubble follows its buttons

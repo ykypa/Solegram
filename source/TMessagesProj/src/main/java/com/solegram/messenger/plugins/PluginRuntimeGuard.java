@@ -328,6 +328,15 @@ public final class PluginRuntimeGuard {
      * The plugin whose code made this call: by the Python frames of this thread (when the call came from Python),
      * else null. Python frames on the Java stack alone (no plugin named) still count: only plugins send from Python.
      */
+    /** Whether this call came from a plugin's code (Python), for app methods plugins must never use. */
+    public static boolean fromPlugin() {
+        try {
+            return callingPlugin() != null;
+        } catch (Throwable e) {
+            return true; // fail closed
+        }
+    }
+
     static String callingPlugin() {
         boolean fromPython = false;
         final StackTraceElement[] stack = Thread.currentThread().getStackTrace();

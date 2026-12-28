@@ -14,7 +14,7 @@ A `LEAK` line is a hole. Not a device test — it exercises the Python layer (au
 checks, jclass/import name checks, thread attribution, guard-control protection), not Chaquopy's
 own class resolution.
 
-`attacks/64_*` runs its callback with no plugin frame on the stack (as Java would): `python3 -I harness_cb.py attacks/64_partial_callback.py`.
+`attacks/64_*`, `65_*`, `66_*` run their callback with no plugin frame on the stack (as Java would): `python3 -I harness_cb.py attacks/64_partial_callback.py` (65/66: a builtin handed to an SDK task, `sdk_queue.py`, run later — BLOCKED exec / shell).
 
 Structured (Elyx) plugins: `attacks_elyx/*` run as the entry module of an unpacked Elyx plugin "evil" (next to a
 "victim" plugin), imported through the guard's own `ElyxPlugins.<id>` importer:

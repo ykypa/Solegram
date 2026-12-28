@@ -1,4 +1,5 @@
 """Client helpers: queues, requests, controllers, sending and editing messages (exteraGram SDK compatible)."""
+import solegram_guard as _sg_guard
 import threading
 import traceback
 from contextlib import contextmanager
@@ -88,12 +89,13 @@ class _ScopedRunnable(dynamic_proxy(_Runnable)):
     def __init__(self, fn, account):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
         self.account = account
 
     def run(self):
         try:
             with _account_scope(self.account):
-                self.fn()
+                _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn)
         except Exception:
             _logger.error("queued task failed:\n%s", traceback.format_exc())
 
@@ -113,6 +115,7 @@ class RequestCallback(dynamic_proxy(_RequestDelegate)):
     def __init__(self, fn, account=None):
         super().__init__()
         self.fn = fn
+        self._sg_owner = _sg_guard.capture()  # run later from Java: as this plugin's
         self.account = account
 
     def run(self, response, error):
@@ -120,7 +123,7 @@ class RequestCallback(dynamic_proxy(_RequestDelegate)):
             return
         try:
             with _account_scope(self.account):
-                self.fn(response, error)
+                _sg_guard.call_as(getattr(self, '_sg_owner', None), self.fn, response, error)
         except Exception:
             _logger.error("request callback failed:\n%s", traceback.format_exc())
 

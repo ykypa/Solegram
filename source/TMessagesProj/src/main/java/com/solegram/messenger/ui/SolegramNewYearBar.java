@@ -38,12 +38,15 @@ public final class SolegramNewYearBar {
     }
 
     /** Draws the chosen decoration over the bar's pill (left, top, right, bottom) and asks for the next frame. */
+    private static final long T0 = AnimationUtils.currentAnimationTimeMillis();
+
     public static void draw(Canvas canvas, View host, float left, float top, float right, float bottom) {
         final int kind = SolegramNewYear.bar();
         if (kind == SolegramNewYear.BAR_NONE || right - left < AndroidUtilities.dp(80)) {
             return;
         }
-        final float t = AnimationUtils.currentAnimationTimeMillis() / 1000f;
+        // seconds since the class loaded, kept small (a float of the whole uptime twinkles in coarse steps)
+        final float t = (float) (((AnimationUtils.currentAnimationTimeMillis() - T0) % 3_600_000L) / 1000.0);
         final float radius = (bottom - top) / 2f;
         if (kind == SolegramNewYear.BAR_GARLAND) {
             garland(canvas, left + radius * 0.55f, top, right - radius * 0.55f, t);

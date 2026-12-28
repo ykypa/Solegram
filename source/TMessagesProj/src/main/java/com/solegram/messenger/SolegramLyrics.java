@@ -147,7 +147,12 @@ public final class SolegramLyrics {
     }
 
     /** Results by track (null value: looked up, nothing found). */
-    private static final HashMap<String, Lyrics> cache = new HashMap<>();
+    private static final HashMap<String, Lyrics> cache = new java.util.LinkedHashMap<String, Lyrics>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Lyrics> eldest) {
+            return size() > 48; // the recent tracks only (each holds per-letter timing)
+        }
+    };
 
     private SolegramLyrics() {
     }
@@ -176,7 +181,7 @@ public final class SolegramLyrics {
             done.run(cache.get(k));
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        SolegramNet.lyrics().postRunnable(() -> {
             final Search s = new Search(title, artist, seconds);
             Lyrics result = null;
             try {

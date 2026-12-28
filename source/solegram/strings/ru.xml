@@ -2651,4 +2651,6 @@
     <string name="SG_BubbleLookInfo">Полупрозрачные пузырьки показывают обои чата.</string>
     <string name="SG_BubblesReset">Сбросить вид пузырьков</string>
     <string name="SG_BubblesResetConfirm">Вернуть пузырькам вид по умолчанию? Скругление останется прежним.</string>
+    <string name="SG_ChatHeaderAvatar">Аватарка справа в шапке чата</string>
+    <string name="SG_ChatHeaderAvatarInfo">Посередине — имя (нажмите, чтобы открыть профиль), справа — аватарка: нажатие открывает меню со звонками и действиями чата. Для новых открытых чатов.</string>
 </resources>

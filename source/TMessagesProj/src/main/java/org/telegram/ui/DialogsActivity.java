@@ -1729,8 +1729,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private final android.graphics.RectF solegramTmpRect = new android.graphics.RectF();
         private final Runnable solegramLongPress = () -> {
             final ViewPage page = viewPages != null && viewPages.length > 0 ? viewPages[0] : null;
-            if (solegramChatsTouch != SG_TOUCH_TAP || page == null || solegramDownCell == null) {
-                return;
+            if (solegramChatsTouch != SG_TOUCH_TAP || page == null || solegramDownCell == null || isPaused || fragmentView == null
+                    || !solegramDownCell.isAttachedToWindow()) {
+                return; // (the screen went away / the row was recycled while the finger was down)
             }
             final RecyclerListView.OnItemLongClickListenerExtended l = page.listView.getOnItemLongClickListenerExtended();
             if (l != null && l.onItemClick(solegramDownCell, solegramDownPosition, solegramDownX - solegramCellX(page), solegramDownY - solegramCellY(page))) {

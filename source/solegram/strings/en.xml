@@ -2651,4 +2651,6 @@
     <string name="SG_BubbleLookInfo">See-through bubbles show the chat wallpaper.</string>
     <string name="SG_BubblesReset">Reset bubble look</string>
     <string name="SG_BubblesResetConfirm">Bring the bubbles back to the default look? The corner radius stays as it is.</string>
+    <string name="SG_ChatHeaderAvatar">Avatar on the right of the chat header</string>
+    <string name="SG_ChatHeaderAvatarInfo">The name in the middle (tap to open the profile), the avatar on the right: a tap opens the menu with calls and chat actions. For chats opened afterwards.</string>
 </resources>

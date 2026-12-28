@@ -43,6 +43,23 @@ public final class SolegramStatsFm {
     private static final long FRESH_MS = 20_000;
 
     /** A track playing now. */
+    private static boolean coverHostOk(String url) {
+        if (url == null) {
+            return false;
+        }
+        try {
+            final android.net.Uri u = android.net.Uri.parse(url);
+            final String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (!"https".equals(u.getScheme())) {
+                return false;
+            }
+            return host.equals("i.scdn.co") || host.endsWith(".scdn.co") || host.equals("stats.fm") || host.endsWith(".stats.fm")
+                || host.endsWith(".statsfm.com") || host.endsWith(".mzstatic.com") || host.endsWith(".spotifycdn.com");
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     public static final class Track {
         public final String id, title, artist;
         @Nullable
@@ -151,7 +168,7 @@ public final class SolegramStatsFm {
         }
         e.loading = true;
         final Entry entry = e;
-        Utilities.globalQueue.postRunnable(() -> {
+        SolegramNet.music().postRunnable(() -> {
             Track track = null;
             try {
                 track = parseCurrent(httpGet(API + URLEncoder.encode(cleanId, "UTF-8") + "/streams/current"));
@@ -179,7 +196,7 @@ public final class SolegramStatsFm {
             done.run(null);
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        SolegramNet.music().postRunnable(() -> {
             String name = null;
             try {
                 final JSONObject root = new JSONObject(httpGet(API + URLEncoder.encode(cleanId, "UTF-8")));
@@ -228,6 +245,9 @@ public final class SolegramStatsFm {
         final JSONArray albums = track.optJSONArray("albums");
         if (albums != null && albums.length() > 0 && albums.optJSONObject(0) != null) {
             cover = albums.optJSONObject(0).optString("image", null);
+        }
+        if (!coverHostOk(cover)) {
+            cover = null; // the viewer's phone loads only the music services' own image hosts, nothing a profile names
         }
         long duration = track.optLong("durationMs", 0);
         if (duration <= 0) {
