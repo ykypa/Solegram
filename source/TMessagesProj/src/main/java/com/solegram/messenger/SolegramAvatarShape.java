@@ -285,6 +285,51 @@ public final class SolegramAvatarShape {
     }
     // endregion
 
+    /**
+     * Like {@link #morph}, but t = 1 is exactly {@code addRoundRect(r, cornerPx)} also in a non-square rect (circular
+     * corners in pixels, not stretched with the rect), so a caller can switch to the plain rounded rect with no jump.
+     */
+    public static void morphPx(int shape, RectF r, float cornerPx, float t, Path out) {
+        out.rewind();
+        t = Math.max(0f, Math.min(1f, t));
+        final float w = r.width(), h = r.height();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (t >= 0.999f) {
+            out.addRoundRect(r, cornerPx, cornerPx, Path.Direction.CW);
+            return;
+        }
+        final float[] d = radial(shape);
+        final float hw = w / 2f, hh = h / 2f, rad = Math.max(0f, Math.min(cornerPx, Math.min(hw, hh)));
+        final float cx = r.centerX(), cy = r.centerY();
+        for (int i = 0; i < MORPH_N; i++) {
+            final float c = MORPH_COS[i], s = MORPH_SIN[i];
+            final float dist = d[i] + (roundedRay(Math.abs(c) * w, Math.abs(s) * h, hw, hh, rad) - d[i]) * t;
+            final float x = cx + c * dist * w, y = cy + s * dist * h;
+            if (i == 0) {
+                out.moveTo(x, y);
+            } else {
+                out.lineTo(x, y);
+            }
+        }
+        out.close();
+    }
+
+    /** k such that k·(dx, dy) (dx, dy ≥ 0) lies on a rounded rect of half sizes hw×hh and corner radius rad. */
+    private static float roundedRay(float dx, float dy, float hw, float hh, float rad) {
+        final float kx = dx > 1e-6f ? hw / dx : Float.MAX_VALUE, ky = dy > 1e-6f ? hh / dy : Float.MAX_VALUE;
+        final float k0 = Math.min(kx, ky);
+        final float px = k0 * dx, py = k0 * dy, ccx = hw - rad, ccy = hh - rad;
+        if (rad <= 0 || px <= ccx || py <= ccy) {
+            return k0;
+        }
+        // the corner arc: |k·d − C| = rad
+        final float dd = dx * dx + dy * dy, dc = dx * ccx + dy * ccy, cc = ccx * ccx + ccy * ccy - rad * rad;
+        final float disc = dc * dc - dd * cc;
+        return disc <= 0 ? k0 : (float) ((dc + Math.sqrt(disc)) / dd);
+    }
+
     public static boolean active() {
         return forContext(SolegramUi.SHAPE_DEFAULT) >= 0;
     }

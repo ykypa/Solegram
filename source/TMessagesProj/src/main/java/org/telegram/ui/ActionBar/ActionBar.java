@@ -2727,6 +2727,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (solegramPillTouch(ev)) {
+            return true;
+        }
         if (chatAvatarContainer != null && glassMode) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 final int x = (int) ev.getX();
@@ -3231,6 +3234,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private final float[] solegramMenuKey = new float[9], solegramMenuKeyNow = new float[9];
     private Object solegramMenuShapeOf;
     private boolean solegramMenuShapeFailed;
+    private int solegramMenuForm = -1;
+    private final RectF solegramMenuFormRect = new RectF();
+
+    @Override
+    public int solegramMenuShape(ActionBarMenuItem item, RectF out) {
+        final View av = solegramMenuAvatar;
+        if (solegramMenuForm < 0 || av == null || item == null || av.getParent() != item
+                || glassDrawableMenu == null || !glassDrawableMenu.solegramHasShape()) {
+            return -1; // (the bar's own shaped glass was not built: it is the plain pill)
+        }
+        out.set(solegramMenuFormRect);
+        return solegramMenuForm;
+    }
 
     /**
      * Solegram: an avatar with its own shape (heart, star…) in the menu's pill: the glass round it IS that shape grown by
@@ -3247,6 +3263,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             cy += cur.getY();
             cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
         }
+        solegramMenuForm = -1;
         if (form < 0 || cur != this || v.height() <= 0 || cx <= v.left || cx >= v.right) {
             if (glassDrawableMenu.solegramHasShape()) {
                 glassDrawableMenu.solegramSetShape(null);
@@ -3254,6 +3271,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
         final float half = (receiver.getImageWidth() > 0 ? receiver.getImageWidth() : av.getWidth()) / 2f;
+        if (alone) {
+            // the menu opens out of / pours back into this shape (SimpleActionBarMenuOverlay)
+            final float g = AndroidUtilities.dpf2(2.33f);
+            solegramMenuForm = form;
+            solegramMenuFormRect.set(cx - half - g, cy - half - g, cx + half + g, cy + half + g);
+        }
         final float[] key = solegramMenuKeyNow;
         key[0] = form;
         key[1] = Math.round(cx * 4);
@@ -3346,8 +3369,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (sgAv != null) {
             solegramShapeMenuPill(sgAv, sgReceiver, sgForm, menuWidth <= dp(52));
-        } else if (glassDrawableMenu.solegramHasShape()) {
-            glassDrawableMenu.solegramSetShape(null);
+        } else {
+            solegramMenuForm = -1;
+            if (glassDrawableMenu.solegramHasShape()) {
+                glassDrawableMenu.solegramSetShape(null);
+            }
         }
         if (solegramMenuRadiusOf != glassDrawableMenu || Math.abs(left - solegramMenuRadiusL) > 0.25f || Math.abs(right - solegramMenuRadiusR) > 0.25f) {
             solegramMenuRadiusOf = glassDrawableMenu;
@@ -3355,6 +3381,55 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             solegramMenuRadiusR = right;
             glassDrawableMenu.setRadius(left, right, right, left, false);
         }
+    }
+
+    private int solegramPillLeft, solegramPillRight;
+    private boolean solegramPillTap, solegramPillTracking;
+    private float solegramPillTapX, solegramPillTapY;
+
+    /**
+     * Solegram: with the avatar on the right, a tap ANYWHERE on the short name pill opens the profile (the container's
+     * own view may be narrower than its glass at the ends).
+     */
+    private boolean solegramPillTouch(MotionEvent ev) {
+        final ChatAvatarContainer c = chatAvatarContainer;
+        if (c == null || !c.sgAvatarRight || c.getVisibility() != VISIBLE || c.ignoreTouches || getActionModeFactor() > 0 || searchFactor > 0) {
+            solegramPillTap = solegramPillTracking = false;
+            return false;
+        }
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            final int s = dp(46), p = dp(6);
+            final int t = solegramButtonsGlass
+                ? (occupyStatusBar ? getStatusBarInset() : 0) + (getCurrentActionBarHeight() - s) / 2
+                : getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2;
+            final float x = ev.getX(), y = ev.getY();
+            final float cl = c.getX(), cr = c.getX() + c.getWidth();
+            solegramPillTap = x >= solegramPillLeft && x <= solegramPillRight && y >= t && y <= t + s && (x < cl || x > cr);
+            solegramPillTracking = solegramPillTap;
+            solegramPillTapX = x;
+            solegramPillTapY = y;
+            return solegramPillTap;
+        }
+        if (!solegramPillTracking) {
+            return false;
+        }
+        // the whole gesture that started on the pill stays here (a moved finger just doesn't count as a tap)
+        if (action == MotionEvent.ACTION_MOVE) {
+            final float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            if (Math.abs(ev.getX() - solegramPillTapX) > slop || Math.abs(ev.getY() - solegramPillTapY) > slop) {
+                solegramPillTap = false;
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            solegramPillTracking = false;
+            if (action == MotionEvent.ACTION_UP && solegramPillTap) {
+                c.performClick();
+            }
+            solegramPillTap = false;
+        }
+        return true;
     }
 
     public void checkAvatarContainerWidth(boolean animated) {
@@ -3520,9 +3595,20 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final int rightDefault = getWidth() - rightOffset;
                 final int widthDefault = rightDefault - leftDefault;
                 final int left, right;
+                if (chatAvatarContainer != null && chatAvatarContainer.sgAvatarRight) {
+                    // the text's drawn width settles after its layout: the pill follows it (animated; a no-op when equal)
+                    checkAvatarContainerWidth(true);
+                }
                 if (chatAvatarContainer != null) {
                     final int width = lerp(Math.min(widthDefault, (int) animatorAvatarContainerWidth.getFactor() + p * 2), widthDefault, Math.max(searchFactor, actionModeFactor));
-                    left = (rightDefault + leftDefault - width) / 2;
+                    if (chatAvatarContainer.sgAvatarRight) {
+                        // Solegram: the short name pill sits in the middle of the SCREEN (not between the buttons),
+                        // moved in only where a button would touch it; the search / selection stretch it as before
+                        final int centred = Math.max(leftDefault, Math.min(rightDefault - width, (getWidth() - width) / 2));
+                        left = lerp(centred, (rightDefault + leftDefault - width) / 2, Math.max(searchFactor, actionModeFactor));
+                    } else {
+                        left = (rightDefault + leftDefault - width) / 2;
+                    }
                     right = left + width;
 
                     final float translationX = left
@@ -3531,7 +3617,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                             + p + dp(3);
                     chatAvatarContainer.setTranslationX(translationX);
                     chatAvatarContainer.setPivotX((chatAvatarContainer.getMeasuredWidth()) / 2f - translationX );
-                    chatAvatarContainer.sgCentreText(width - p * 2 - dp(34)); // Solegram: avatar on the right
+                    chatAvatarContainer.sgCentreText(width - p * 2 - dp(32)); // Solegram: avatar on the right
+                    solegramPillLeft = left + p;
+                    solegramPillRight = right - p;
                 } else {
                     left = leftDefault;
                     right = rightDefault;

@@ -1273,6 +1273,16 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 - (leftDrawable != null || rightDrawable != null || rightDrawable2 != null ? drawablePadding : 0);
     }
 
+    /**
+     * Solegram: the width the text really takes on screen — the laid-out line (custom emoji, name effects and hidden
+     * marks measure differently as plain characters), the side drawables and the streak after them.
+     */
+    public float sgDrawnWidth() {
+        final float text = layout != null ? textWidth : getPaint().measureText(getText().toString());
+        // (each side drawable is drawn a padding away from the text; the streak right after them)
+        return text + getSideDrawablesSize() + (sgTrailing != null ? sgTrailingWidth() : 0);
+    }
+
     public float getExactWidthIncludeDrawables() {
         return getExactWidth()
             + (leftDrawable != null ? leftDrawable.getIntrinsicWidth() : 0)

@@ -701,6 +701,52 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     /** The glass of the menu button in this view: the whole menu pill when the button is its only item. */
+    private final RectF sgShapeRect = new RectF(), sgShapeNow = new RectF();
+    private final Path sgShapePath = new Path(), sgShapeBase = new Path();
+    private android.graphics.Paint sgGrow;
+
+    /**
+     * Solegram: a button whose pill has its own shape (an avatar on the right of a chat's header): near the pill the
+     * menu's glass morphs from that shape (closed) to its rounded rectangle (~40% open), so it opens out of and pours back
+     * into the very shape — no round step before the shape comes back.
+     */
+    private void sgShapeGlass(float radius, float m) {
+        final int form = startFromPill ? bar.solegramMenuShape(item, sgShapeRect) : -1;
+        final float t = form >= 0 ? smooth(0f, 0.4f, m) : 1f;
+        if (t >= 0.999f) {
+            if (glass.solegramHasShape()) {
+                glass.solegramSetShape(null);
+            }
+            return;
+        }
+        sgShapeRect.offset(offset[0], offset[1]);
+        // the same build as the bar's (the avatar's shape grown by a round 2.33dp stroke) at t = 0, the menu's rounded
+        // rect at t = 1: the shape morphs inside the avatar's rect → the menu's, and the growing stroke thins away
+        final float gap = AndroidUtilities.dpf2(2.33f), g = gap * (1f - t);
+        sgShapeRect.inset(gap, gap);
+        sgShapeNow.set(lerp(sgShapeRect.left, bulgedRect.left + g, t), lerp(sgShapeRect.top, bulgedRect.top + g, t),
+            lerp(sgShapeRect.right, bulgedRect.right - g, t), lerp(sgShapeRect.bottom, bulgedRect.bottom - g, t));
+        com.solegram.messenger.SolegramAvatarShape.morphPx(form, sgShapeNow, Math.max(0, radius - g), t, sgShapeBase);
+        if (g > 0.05f) {
+            if (sgGrow == null) {
+                sgGrow = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                sgGrow.setStyle(android.graphics.Paint.Style.FILL_AND_STROKE);
+                sgGrow.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                sgGrow.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            }
+            sgGrow.setStrokeWidth(g * 2f);
+            sgShapePath.rewind();
+            sgGrow.getFillPath(sgShapeBase, sgShapePath);
+        } else {
+            sgShapePath.set(sgShapeBase);
+        }
+        // the glass is drawn inside its padded bounds only
+        clipPath.rewind();
+        clipPath.addRect(bulgedRect, Path.Direction.CW);
+        sgShapePath.op(clipPath, Path.Op.INTERSECT);
+        glass.solegramSetShape(sgShapePath);
+    }
+
     private void computeStartRect() {
         if (bar == null) {
             return;
@@ -799,6 +845,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             }
             // rounded, not truncated: at the start and the end the shape is the button's, it must not move by a pixel
             glass.setBounds(Math.round(bulgedRect.left) - p, Math.round(bulgedRect.top) - p, Math.round(bulgedRect.right) + p, Math.round(bulgedRect.bottom) + p);
+            sgShapeGlass(radius, m);
             reserveGlass();
             glass.setAlpha((int) (255 * glassAlpha));
             glass.draw(canvas);

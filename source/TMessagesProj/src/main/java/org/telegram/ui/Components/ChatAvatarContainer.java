@@ -1861,16 +1861,16 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     /** Solegram: the text room of the title pill with the avatar on the right (the container's own width). */
     private float sgTextRoom() {
-        return Math.max(0, getMeasuredWidth() - leftPadding - dp(glassMode ? 13 : 1) - rightAvatarPadding - dp(16));
+        return Math.max(0, getMeasuredWidth() - dp(16));
     }
 
     private float sgTitleWidth() {
-        return titleTextView != null ? titleTextView.getExactWidth() : 0;
+        return titleTextView != null ? titleTextView.sgDrawnWidth() : 0;
     }
 
     private float sgSubtitleWidth() {
         final View sub = getSubtitleTextView();
-        return sub instanceof SimpleTextView && sub.getVisibility() != GONE ? ((SimpleTextView) sub).getExactWidth() : 0;
+        return sub instanceof SimpleTextView && sub.getVisibility() != GONE ? ((SimpleTextView) sub).sgDrawnWidth() : 0;
     }
 
     /**
@@ -1904,7 +1904,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     public int getVisualWidth() {
         if (sgAvatarRight) {
             // the pill hugs the text, never wider than the room the (capped) container gives it
-            return (int) (Math.min(Math.max(sgTitleWidth(), sgSubtitleWidth()), sgTextRoom()) + dp(34));
+            // 16dp on each side of the text (the bar puts the text 16dp inside the pill)
+            return (int) (Math.min(Math.max(sgTitleWidth(), sgSubtitleWidth()), sgTextRoom()) + dp(32));
         }
         float width = 0;
 

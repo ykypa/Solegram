@@ -40,6 +40,14 @@ public interface MenuOverlayHost {
      */
     boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out);
 
+    /**
+     * Solegram: the button's pill has its own shape (an avatar's: heart, star…) — its form id and the shape's rect in the
+     * host's coordinates, so the menu pours back into exactly that shape. -1: the plain pill.
+     */
+    default int solegramMenuShape(ActionBarMenuItem item, RectF out) {
+        return -1;
+    }
+
     /** The pill with its buttons, drawn by the overlay while a menu grows out of it. */
     View getMenuView();
 
