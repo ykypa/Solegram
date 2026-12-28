@@ -135,6 +135,53 @@ public class MessageDrawable extends Drawable {
     // the cached bubble bitmap is rendered through draw(), and must not be left empty by compact mode
     private boolean renderingBackgroundCache;
 
+    // Solegram: the bubble look of the Bubbles page (SolegramBubbles) — chat bubbles only, not previews / custom-coloured ones
+    private int sgGen = -1;
+    private Paint sgOutlinePaint;
+
+    private boolean sgStyled() {
+        return currentType != TYPE_PREVIEW && overrideColor == null;
+    }
+
+    /** A new bubble style: the cached bubble pictures and shadows are drawn again. */
+    private void sgCheckGen() {
+        final int g = com.solegram.messenger.SolegramBubbles.generation();
+        if (sgGen != g) {
+            sgGen = g;
+            for (int[] row : currentBackgroundDrawableRadius) {
+                java.util.Arrays.fill(row, -1);
+            }
+            java.util.Arrays.fill(currentShadowDrawableRadius, -1);
+            transitionDrawable = null; // the send animation's bubble picture too
+            transitionDrawableColor = 0;
+        }
+    }
+
+    private int sgNearRad() {
+        return sgStyled() ? dp(com.solegram.messenger.SolegramBubbles.nearRadiusDp()) : dp(Math.min(6, SharedConfig.bubbleRadius));
+    }
+
+    private boolean sgOutline() {
+        // (not on the selected/highlighted copy drawn over the normal bubble: one outline)
+        return sgStyled() && !isSelected && com.solegram.messenger.SolegramBubbles.outline() && !isCompact();
+    }
+
+    private void sgDrawOutline(Canvas canvas, Path path) {
+        if (sgOutlinePaint == null) {
+            sgOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sgOutlinePaint.setStyle(Paint.Style.STROKE);
+        }
+        final float w = AndroidUtilities.dpf2(com.solegram.messenger.SolegramBubbles.outlineDp());
+        final int text = getColor(isOut ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
+        sgOutlinePaint.setStrokeWidth(w * 2);
+        sgOutlinePaint.setColor(ColorUtils.setAlphaComponent(text, (int) (0.30f * alpha)));
+        // inside the outline only: the stroke never pokes past the bubble's padding
+        canvas.save();
+        canvas.clipPath(path);
+        canvas.drawPath(path, sgOutlinePaint);
+        canvas.restore();
+    }
+
     private boolean isCompact() {
         return Theme.isCompactMode(resourcesProvider) && currentType != TYPE_PREVIEW && overrideColor == null;
     }
@@ -356,6 +403,7 @@ public class MessageDrawable extends Drawable {
     }
 
     public Drawable getBackgroundDrawable() {
+        sgCheckGen();
         int newRad;
         if (overrideRoundRadius != 0) {
             newRad = overrideRoundRadius;
@@ -395,7 +443,8 @@ public class MessageDrawable extends Drawable {
             color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
         }
 
-        boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact();
+        boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact()
+            && (!sgStyled() || com.solegram.messenger.SolegramBubbles.shadow());
         int shadowColor = getColor(isOut ? Theme.key_chat_outBubbleShadow : Theme.key_chat_inBubbleShadow);
         if (lastDrawWithShadow != drawWithShadow || currentBackgroundDrawableRadius[idx2][idx] != newRad || (drawWithShadow && shadowDrawableColor[idx] != shadowColor) || backgroundDrawableColor[idx2][idx] != color) {
             currentBackgroundDrawableRadius[idx2][idx] = newRad;
@@ -481,6 +530,10 @@ public class MessageDrawable extends Drawable {
 
     public Drawable getShadowDrawable() {
         if (isCrossfadeBackground || isCompact()) {
+            return null;
+        }
+        sgCheckGen();
+        if (sgStyled() && !com.solegram.messenger.SolegramBubbles.shadow()) {
             return null;
         }
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
@@ -596,12 +649,16 @@ public class MessageDrawable extends Drawable {
             return;
         }
         Rect bounds = getBounds();
+        boolean sgPictureDrawn = false;
         if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
                 background.draw(canvas);
-                return;
+                if (!sgOutline() || renderingBackgroundCache) {
+                    return;
+                }
+                sgPictureDrawn = true; // Solegram: the outline still needs the path below
             }
         }
 
@@ -619,7 +676,7 @@ public class MessageDrawable extends Drawable {
             nearRad = dp(6);
         } else {
             rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            nearRad = sgNearRad();
         }
         int smallRad = dp(6);
 
@@ -654,11 +711,16 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
-        canvas.drawPath(path, p);
-        if (gradientShader != null && isSelected && paintToUse == null) {
-            int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
-            selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
-            canvas.drawPath(path, selectedPaint);
+        if (!sgPictureDrawn) {
+            canvas.drawPath(path, p);
+            if (gradientShader != null && isSelected && paintToUse == null) {
+                int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
+                selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
+                canvas.drawPath(path, selectedPaint);
+            }
+        }
+        if (paintToUse == null && !renderingBackgroundCache && sgOutline()) {
+            sgDrawOutline(canvas, path);
         }
     }
 
@@ -682,7 +744,7 @@ public class MessageDrawable extends Drawable {
             nearRad = dp(6);
         } else {
             rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            nearRad = sgNearRad();
         }
         int smallRad = dp(6);
         int top = Math.max(bounds.top, 0);
@@ -715,12 +777,20 @@ public class MessageDrawable extends Drawable {
         if (rad > heightHalf) {
             rad = heightHalf;
         }
+        if (nearRad > heightHalf) {
+            nearRad = heightHalf;
+        }
+        // Solegram: the tail of a text bubble (classic / small / none); the body stays where it is
+        final int sgTail = currentType == TYPE_TEXT && sgStyled() ? com.solegram.messenger.SolegramBubbles.tail() : com.solegram.messenger.SolegramBubbles.TAIL_CLASSIC;
+        final float sgK = 0.55f;
         if (isOut) {
             // LEFT-BOTTOM <- RIGHT-BOTTOM
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                 int radToUse = botButtonsBottom ? nearRad : rad;
-                if (currentType == TYPE_MEDIA) {
+                if (currentType == TYPE_MEDIA || sgTail == com.solegram.messenger.SolegramBubbles.TAIL_NONE) {
                     path.moveTo(bounds.right - dp(8) - radToUse, bounds.bottom - padding);
+                } else if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_SMALL) {
+                    path.moveTo(bounds.right - dp(8) + AndroidUtilities.dpf2(5.4f) * sgK, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.right - dp(2.6f), bounds.bottom - padding);
                 }
@@ -771,9 +841,22 @@ public class MessageDrawable extends Drawable {
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
-                    path.lineTo(bounds.right - dp(8), bounds.bottom - padding - smallRad - dp(3));
-                    rect.set(bounds.right - dp(8), bounds.bottom - padding - smallRad * 2 - dp(9), bounds.right - dp(7) + smallRad * 2, bounds.bottom - padding - dp(1));
-                    path.arcTo(rect, 180, -83, false);
+                    if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_NONE) {
+                        final int r = botButtonsBottom ? nearRad : rad;
+                        path.lineTo(bounds.right - dp(8), bounds.bottom - padding - r);
+                        rect.set(bounds.right - dp(8) - r * 2, bounds.bottom - padding - r * 2, bounds.right - dp(8), bounds.bottom - padding);
+                        path.arcTo(rect, 0, 90, false);
+                    } else if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_SMALL) {
+                        final float r8 = bounds.right - dp(8);
+                        final float b = bounds.bottom - padding;
+                        path.lineTo(r8, b - (smallRad + dp(3)) * sgK);
+                        rect.set(r8, b - dp(1) - AndroidUtilities.dpf2(20) * sgK, r8 + AndroidUtilities.dpf2(13) * sgK, b - dp(1));
+                        path.arcTo(rect, 180, -83, false);
+                    } else {
+                        path.lineTo(bounds.right - dp(8), bounds.bottom - padding - smallRad - dp(3));
+                        rect.set(bounds.right - dp(8), bounds.bottom - padding - smallRad * 2 - dp(9), bounds.right - dp(7) + smallRad * 2, bounds.bottom - padding - dp(1));
+                        path.arcTo(rect, 180, -83, false);
+                    }
                 } else {
                     path.lineTo(bounds.right - dp(8), top - topY + currentBackgroundHeight);
                 }
@@ -782,8 +865,10 @@ public class MessageDrawable extends Drawable {
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                 int radToUse = botButtonsBottom ? nearRad : rad;
 
-                if (currentType == TYPE_MEDIA) {
+                if (currentType == TYPE_MEDIA || sgTail == com.solegram.messenger.SolegramBubbles.TAIL_NONE) {
                     path.moveTo(bounds.left + dp(8) + radToUse, bounds.bottom - padding);
+                } else if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_SMALL) {
+                    path.moveTo(bounds.left + dp(8) - AndroidUtilities.dpf2(5.4f) * sgK, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.left + dp(2.6f), bounds.bottom - padding);
                 }
@@ -828,9 +913,22 @@ public class MessageDrawable extends Drawable {
                 }
             } else {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
-                    path.lineTo(bounds.left + dp(8), bounds.bottom - padding - smallRad - dp(3));
-                    rect.set(bounds.left + dp(7) - smallRad * 2, bounds.bottom - padding - smallRad * 2 - dp(9), bounds.left + dp(8), bounds.bottom - padding - dp(1));
-                    path.arcTo(rect, 0, 83, false);
+                    if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_NONE) {
+                        final int r = botButtonsBottom ? nearRad : rad;
+                        path.lineTo(bounds.left + dp(8), bounds.bottom - padding - r);
+                        rect.set(bounds.left + dp(8), bounds.bottom - padding - r * 2, bounds.left + dp(8) + r * 2, bounds.bottom - padding);
+                        path.arcTo(rect, 180, -90, false);
+                    } else if (sgTail == com.solegram.messenger.SolegramBubbles.TAIL_SMALL) {
+                        final float l8 = bounds.left + dp(8);
+                        final float b = bounds.bottom - padding;
+                        path.lineTo(l8, b - (smallRad + dp(3)) * sgK);
+                        rect.set(l8 - AndroidUtilities.dpf2(13) * sgK, b - dp(1) - AndroidUtilities.dpf2(20) * sgK, l8, b - dp(1));
+                        path.arcTo(rect, 0, 83, false);
+                    } else {
+                        path.lineTo(bounds.left + dp(8), bounds.bottom - padding - smallRad - dp(3));
+                        rect.set(bounds.left + dp(7) - smallRad * 2, bounds.bottom - padding - smallRad * 2 - dp(9), bounds.left + dp(8), bounds.bottom - padding - dp(1));
+                        path.arcTo(rect, 0, 83, false);
+                    }
                 } else {
                     path.lineTo(bounds.left + dp(8), top - topY + currentBackgroundHeight);
                 }
@@ -845,6 +943,10 @@ public class MessageDrawable extends Drawable {
 
     @Override
     public void setAlpha(int alpha) {
+        // Solegram: the Bubbles page's opacity (the bubbles let the wallpaper through)
+        if (sgStyled() && com.solegram.messenger.SolegramBubbles.translucent()) {
+            alpha = Math.round(alpha * com.solegram.messenger.SolegramBubbles.opacity());
+        }
         if (this.alpha != alpha || this.paint.getAlpha() != alpha) {
             this.alpha = alpha;
             paint.setAlpha(alpha);
@@ -901,8 +1003,13 @@ public class MessageDrawable extends Drawable {
         boolean lastDrawFullTop;
         boolean lastDrawFullBottom;
 
+        int sgGen = -1;
+
         public boolean invalidatePath(Rect bounds, boolean drawFullBottom, boolean drawFullTop) {
-            boolean invalidate = lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom;
+            final int g = com.solegram.messenger.SolegramBubbles.generation();
+            final boolean sgNew = sgGen != g;
+            sgGen = g;
+            boolean invalidate = sgNew || lastRect.isEmpty() || lastRect.top != bounds.top || lastRect.bottom != bounds.bottom || lastRect.right != bounds.right || lastRect.left != bounds.left || lastDrawFullTop != drawFullTop || lastDrawFullBottom != drawFullBottom || !drawFullTop || !drawFullBottom;
             lastDrawFullTop = drawFullTop;
             lastDrawFullBottom = drawFullBottom;
             lastRect.set(bounds);

@@ -89,6 +89,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     public static final int PAGE_SIZES = 17;
     /** «Вибрация»: on/off, how it feels, its strength, where it plays and Solegram's own moments. */
     public static final int PAGE_HAPTICS = 18;
+    /** «Пузырьки сообщений»: shape, tail, colours, opacity, outline and shadow of the chat bubbles, with a live preview. */
+    public static final int PAGE_BUBBLES = 19;
 
     private final int page;
 
@@ -219,6 +221,19 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_CAPTURE_USERNAME = 4524;
     private static final int ID_CAPTURE_BIO = 4525;
     private static final int ID_CAPTURE_BIRTHDAY = 4526;
+    private static final int ID_BUBBLES_PAGE = 4531;
+    private static final int ID_BUBBLE_TAIL_CLASSIC = 4532;
+    private static final int ID_BUBBLE_TAIL_SMALL = 4533;
+    private static final int ID_BUBBLE_TAIL_NONE = 4534;
+    private static final int ID_BUBBLE_OUT_THEME = 4535;
+    private static final int ID_BUBBLE_OUT_COLOR = 4536;
+    private static final int ID_BUBBLE_OUT_GRADIENT = 4537;
+    private static final int ID_BUBBLE_OUT_PICK = 4538;
+    private static final int ID_BUBBLE_IN_THEME = 4539;
+    private static final int ID_BUBBLE_IN_COLOR = 4540;
+    private static final int ID_BUBBLE_IN_PICK = 4541;
+    private static final int ID_BUBBLE_SHADOW = 4542;
+    private static final int ID_BUBBLE_RESET = 4543;
     private static final int ID_NO_LINK_PREVIEWS = 211;
     private static final int ID_VOICE_ONLY = 212;
     private static final int ID_NO_SWIPE_REPLY = 213;
@@ -523,6 +538,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case PAGE_HAPTICS:
                 fillHaptics(items);
                 break;
+            case PAGE_BUBBLES:
+                fillBubbles(items);
+                break;
             default:
                 fillMain(items);
         }
@@ -633,6 +651,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(tile(UItem.asButton(ID_SIZES_PAGE, R.drawable.msg_photo_text_regular, getString(R.string.SG_UiScale),
             com.solegram.messenger.SolegramUiScale.saved() + "%"), TILE_TEAL));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
+        items.add(tile(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_Bubbles)), TILE_GREEN));
         items.add(tile(UItem.asButton(ID_LAUNCH_ANIMATION, R.drawable.msg_gif, getString(R.string.SG_LaunchAnimation),
             getString(com.solegram.messenger.SolegramLaunchMedia.mode() == com.solegram.messenger.SolegramLaunchMedia.MODE_DEFAULT ? R.string.SG_LaunchDefaultShort : R.string.SG_LaunchOwnShort)), TILE_PURPLE));
         items.add(tile(UItem.asButton(ID_THEMES, R.drawable.msg_theme, getString(R.string.SG_ThemesAndIcons)), TILE_BLUE));
@@ -1141,6 +1160,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asIntSlideView(1, 0, org.telegram.messenger.SharedConfig.bubbleRadius, 17,
             v -> v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
             SolegramSettingsActivity::applyBubbleRadius));
+        items.add(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_BubblesMore)));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.SG_Sending)));
@@ -1378,6 +1398,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_SYSTEM_FONT, R.string.SG_Font, -1},
         {PAGE_APPEARANCE, ID_LAUNCH_ANIMATION, R.string.SG_LaunchAnimation, -1},
         {PAGE_SIZES, ID_UI_SCALE, R.string.SG_UiScale, -1},
+        {PAGE_BUBBLES, 0, R.string.SG_Bubbles, -1},
+        {PAGE_BUBBLES, ID_BUBBLE_TAIL_CLASSIC, R.string.SG_BubbleTail, -1},
+        {PAGE_BUBBLES, ID_BUBBLE_OUT_THEME, R.string.SG_BubbleOut, -1},
+        {PAGE_BUBBLES, ID_BUBBLE_SHADOW, R.string.SG_BubbleShadow, -1},
         {PAGE_APPEARANCE, 0, R.string.SG_AvatarShape, -1},
         {PAGE_MAIN_SCREEN, ID_MAIN_TITLE, R.string.SG_MainTitle, -1},
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
@@ -1649,6 +1673,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return LocaleController.getString(R.string.SG_UiScale);
             case PAGE_HAPTICS:
                 return LocaleController.getString(R.string.SG_Haptics);
+            case PAGE_BUBBLES:
+                return LocaleController.getString(R.string.SG_Bubbles);
             case PAGE_UPDATES:
                 return LocaleController.getString(R.string.SG_Updates);
             case PAGE_ABOUT:
@@ -2470,6 +2496,190 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     }
 
+    // region bubbles
+
+    private org.telegram.ui.Cells.ThemePreviewMessagesCell bubblePreview;
+    private Runnable bubbleColorsApply;
+
+    private void fillBubbles(ArrayList<UItem> items) {
+        if (bubblePreview == null && getContext() != null) {
+            bubblePreview = new org.telegram.ui.Cells.ThemePreviewMessagesCell(getContext(), getParentLayout(), 0);
+            bubblePreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
+        if (bubblePreview != null) {
+            items.add(UItem.asCustom(bubblePreview));
+        }
+        items.add(UItem.asShadow(null));
+
+        // shape
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleRadius)));
+        items.add(UItem.asIntSlideView(1, 0, org.telegram.messenger.SharedConfig.bubbleRadius, 17,
+            v -> v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
+            v -> {
+                applyBubbleRadius(v);
+                bubbleShapeChanged();
+            }));
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleNearRadius)));
+        items.add(UItem.asIntSlideView(1, -1, SolegramConfig.bubbleNearRadius, 17,
+            v -> v < 0 ? getString(R.string.SG_BubbleAuto) : v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
+            v -> bubbleIntQuiet("bubbleNearRadius", v)));
+        items.add(UItem.asShadow(getString(R.string.SG_BubbleNearRadiusInfo)));
+
+        final int tail = SolegramConfig.bubbleTail;
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleTail)));
+        items.add(UItem.asRadio(ID_BUBBLE_TAIL_CLASSIC, getString(R.string.SG_BubbleTailClassic)).setChecked(tail == 0));
+        items.add(UItem.asRadio(ID_BUBBLE_TAIL_SMALL, getString(R.string.SG_BubbleTailSmall)).setChecked(tail == 1));
+        items.add(UItem.asRadio(ID_BUBBLE_TAIL_NONE, getString(R.string.SG_BubbleTailNone)).setChecked(tail == 2));
+        items.add(UItem.asShadow(null));
+
+        // colours
+        final int outMode = SolegramConfig.bubbleOutMode;
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleOut)));
+        items.add(UItem.asRadio(ID_BUBBLE_OUT_THEME, getString(R.string.SG_BubbleFromTheme)).setChecked(outMode == 0));
+        items.add(UItem.asRadio(ID_BUBBLE_OUT_COLOR, getString(R.string.SG_BubbleOwnColor)).setChecked(outMode == 1));
+        items.add(UItem.asRadio(ID_BUBBLE_OUT_GRADIENT, getString(R.string.SG_BubbleGradient)).setChecked(outMode == 2));
+        if (outMode != 0) {
+            items.add(UItem.asButton(ID_BUBBLE_OUT_PICK, bubbleSwatch(SolegramConfig.bubbleOutColor, outMode == 2 ? SolegramConfig.bubbleOutColor2 : 0),
+                getString(outMode == 2 ? R.string.SG_BubblePickColors : R.string.SG_BubblePickColor)));
+        }
+        items.add(UItem.asShadow(null));
+
+        final int inMode = SolegramConfig.bubbleInMode;
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleIn)));
+        items.add(UItem.asRadio(ID_BUBBLE_IN_THEME, getString(R.string.SG_BubbleFromTheme)).setChecked(inMode == 0));
+        items.add(UItem.asRadio(ID_BUBBLE_IN_COLOR, getString(R.string.SG_BubbleOwnColor)).setChecked(inMode == 1));
+        if (inMode != 0) {
+            items.add(UItem.asButton(ID_BUBBLE_IN_PICK, bubbleSwatch(SolegramConfig.bubbleInColor, 0), getString(R.string.SG_BubblePickColor)));
+        }
+        items.add(UItem.asShadow(getString(R.string.SG_BubbleColorsInfo)));
+
+        // look
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleOpacity)));
+        items.add(UItem.asIntSlideView(1, 30, SolegramConfig.bubbleOpacity, 100,
+            v -> v + "%",
+            v -> bubbleIntQuiet("bubbleOpacity", v)));
+        items.add(UItem.asHeader(getString(R.string.SG_BubbleOutline)));
+        items.add(UItem.asIntSlideView(1, 0, SolegramConfig.bubbleOutline, 30,
+            v -> v == 0 ? getString(R.string.SG_Off) : String.format(java.util.Locale.US, "%.1f", v / 10f),
+            v -> bubbleIntQuiet("bubbleOutline", v)));
+        items.add(UItem.asCheck(ID_BUBBLE_SHADOW, getString(R.string.SG_BubbleShadow)).setChecked(SolegramConfig.bubbleShadow));
+        items.add(UItem.asShadow(getString(R.string.SG_BubbleLookInfo)));
+
+        items.add(UItem.asButton(ID_BUBBLE_RESET, R.drawable.msg_reset, getString(R.string.SG_BubblesReset)).red());
+        items.add(UItem.asShadow(null));
+    }
+
+    /** A round swatch of one colour, or of two (a diagonal gradient). */
+    private android.graphics.drawable.Drawable bubbleSwatch(int c1, int c2) {
+        final android.graphics.drawable.GradientDrawable d = c2 != 0
+            ? new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{c1 | 0xFF000000, c2 | 0xFF000000})
+            : new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        if (c2 == 0) {
+            d.setColor(c1 | 0xFF000000);
+        }
+        d.setStroke(AndroidUtilities.dp(1), 0x33808080);
+        d.setSize(AndroidUtilities.dp(24), AndroidUtilities.dp(24));
+        return d;
+    }
+
+    /** A radio choice: saved, the list re-built (rows come and go), shape or colours re-applied. */
+    private void bubbleInt(String key, int value, boolean shape) {
+        SolegramConfig.putInt(key, value);
+        if (shape) {
+            bubbleShapeChanged();
+        } else {
+            bubbleColorsChanged();
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
+    /** A slider step: saved without re-building the list. */
+    private void bubbleIntQuiet(String key, int value) {
+        SolegramConfig.prefs().edit().putInt(key, value).apply();
+        switch (key) {
+            case "bubbleNearRadius": SolegramConfig.bubbleNearRadius = value; break;
+            case "bubbleOpacity": SolegramConfig.bubbleOpacity = value; break;
+            case "bubbleOutline": SolegramConfig.bubbleOutline = value; break;
+        }
+        com.solegram.messenger.SolegramBubbles.changed();
+        bubbleShapeChanged();
+    }
+
+    private void bubbleShapeChanged() {
+        AndroidUtilities.runOnUIThread(SolegramSettingsActivity::redrawEverything);
+        if (bubblePreview != null) {
+            for (org.telegram.ui.Cells.ChatMessageCell cell : bubblePreview.getCells()) {
+                if (cell == null || cell.getMessageObject() == null) {
+                    continue;
+                }
+                cell.getMessageObject().resetLayout();
+                cell.forceResetMessageObject();
+                cell.requestLayout();
+                cell.invalidate();
+            }
+            bubblePreview.invalidate();
+        }
+    }
+
+    /** The colours go into the theme's colour table (at most every 60 ms while a picker is dragged). */
+    private void bubbleColorsChanged() {
+        if (bubbleColorsApply != null) {
+            return;
+        }
+        bubbleColorsApply = () -> {
+            bubbleColorsApply = null;
+            Theme.refreshThemeColors(false, true);
+            if (bubblePreview != null) {
+                bubblePreview.invalidate();
+                for (org.telegram.ui.Cells.ChatMessageCell cell : bubblePreview.getCells()) {
+                    if (cell != null) {
+                        cell.invalidate();
+                    }
+                }
+            }
+        };
+        AndroidUtilities.runOnUIThread(bubbleColorsApply, 60);
+    }
+
+    private void pickBubbleColors(boolean out) {
+        if (getContext() == null) {
+            return;
+        }
+        final org.telegram.ui.ActionBar.BottomSheet sheet;
+        if (out && SolegramConfig.bubbleOutMode == 2) {
+            sheet = new SolegramGradientPickerSheet(getContext(), getResourceProvider(), SolegramConfig.bubbleOutColor, SolegramConfig.bubbleOutColor2, (top, bottom) -> {
+                SolegramConfig.bubbleOutColor = top | 0xFF000000;
+                SolegramConfig.bubbleOutColor2 = bottom | 0xFF000000;
+                SolegramConfig.prefs().edit().putInt("bubbleOutColor", SolegramConfig.bubbleOutColor).putInt("bubbleOutColor2", SolegramConfig.bubbleOutColor2).apply();
+                bubbleColorsChanged();
+            }).labels(getString(R.string.SG_BubbleOut), getString(R.string.SG_BubbleGradientFirst), getString(R.string.SG_BubbleGradientSecond));
+        } else {
+            final int start = out ? SolegramConfig.bubbleOutColor : SolegramConfig.bubbleInColor;
+            sheet = SolegramGradientPickerSheet.single(getContext(), getResourceProvider(), start, getString(out ? R.string.SG_BubbleOut : R.string.SG_BubbleIn), c -> {
+                final int color = c | 0xFF000000;
+                if (out) {
+                    SolegramConfig.bubbleOutColor = color;
+                    SolegramConfig.prefs().edit().putInt("bubbleOutColor", color).apply();
+                } else {
+                    SolegramConfig.bubbleInColor = color;
+                    SolegramConfig.prefs().edit().putInt("bubbleInColor", color).apply();
+                }
+                bubbleColorsChanged();
+            });
+        }
+        sheet.setOnDismissListener(d -> {
+            if (listView != null && listView.adapter != null) {
+                listView.adapter.update(true);
+            }
+        });
+        sheet.show();
+    }
+
+    // endregion
+
     private void fillHaptics(ArrayList<UItem> items) {
         items.add(UItem.asHeader(getString(R.string.SG_Haptics)));
         items.add(UItem.asButtonCheck(ID_HAPTIC_ON, getString(R.string.SG_HapticOn), getString(R.string.SG_HapticOnInfo))
@@ -2695,6 +2905,46 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_SIZES_PAGE:
                 presentFragment(new SolegramSettingsActivity(PAGE_SIZES));
+                return;
+            case ID_BUBBLES_PAGE:
+                presentFragment(new SolegramSettingsActivity(PAGE_BUBBLES));
+                return;
+            case ID_BUBBLE_TAIL_CLASSIC:
+            case ID_BUBBLE_TAIL_SMALL:
+            case ID_BUBBLE_TAIL_NONE:
+                bubbleInt("bubbleTail", item.id - ID_BUBBLE_TAIL_CLASSIC, true);
+                return;
+            case ID_BUBBLE_OUT_THEME:
+            case ID_BUBBLE_OUT_COLOR:
+            case ID_BUBBLE_OUT_GRADIENT:
+                bubbleInt("bubbleOutMode", item.id - ID_BUBBLE_OUT_THEME, false);
+                return;
+            case ID_BUBBLE_IN_THEME:
+            case ID_BUBBLE_IN_COLOR:
+                bubbleInt("bubbleInMode", item.id - ID_BUBBLE_IN_THEME, false);
+                return;
+            case ID_BUBBLE_OUT_PICK:
+                pickBubbleColors(true);
+                return;
+            case ID_BUBBLE_IN_PICK:
+                pickBubbleColors(false);
+                return;
+            case ID_BUBBLE_SHADOW:
+                SolegramConfig.putBoolean("bubbleShadow", !SolegramConfig.bubbleShadow);
+                if (view instanceof org.telegram.ui.Cells.TextCheckCell) {
+                    ((org.telegram.ui.Cells.TextCheckCell) view).setChecked(SolegramConfig.bubbleShadow);
+                }
+                bubbleShapeChanged();
+                return;
+            case ID_BUBBLE_RESET:
+                confirm(getString(R.string.SG_BubblesReset), getString(R.string.SG_BubblesResetConfirm), getString(R.string.SG_Reset), () -> {
+                    com.solegram.messenger.SolegramBubbles.reset();
+                    bubbleColorsChanged();
+                    bubbleShapeChanged();
+                    if (listView != null && listView.adapter != null) {
+                        listView.adapter.update(true);
+                    }
+                });
                 return;
             case ID_HAPTICS_PAGE:
                 presentFragment(new SolegramSettingsActivity(PAGE_HAPTICS));

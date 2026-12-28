@@ -10541,7 +10541,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else {
                     rad = dp(SharedConfig.bubbleRadius);
                 }
-                int nearRad = Math.min(dp(3), rad);
+                // Solegram: the photo's group corners follow the bubble's (it sits ~3dp inside it)
+                int nearRad = com.solegram.messenger.SolegramConfig.bubbleNearRadius < 0 ? Math.min(dp(3), rad)
+                    : Math.min(rad, Math.max(0, dp(com.solegram.messenger.SolegramBubbles.nearRadiusDp()) - dp(3)));
                 tl = tr = bl = br = rad;
                 if (minRad > tl) {
                     minRad = tl;
@@ -17392,7 +17394,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         float far = 0, near = 0;
         if (pkPassAtTop) {
             far = dp(SharedConfig.bubbleRadius);
-            near = drawPinnedTop ? dp(Math.min(6, SharedConfig.bubbleRadius)) : far;
+            near = drawPinnedTop ? dp(com.solegram.messenger.SolegramBubbles.nearRadiusDp()) : far;
         }
         final float tl = out ? far : near;
         final float tr = out ? near : far;
@@ -18498,7 +18500,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     currentBackgroundShadowDrawable.draw(canvas);
                 }
 
-                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null) {
+                // Solegram: the tail's fade-in is a second bubble layer — not with another tail or see-through bubbles
+                if (transitionParams.changePinnedBottomProgress != 1f && currentPosition == null
+                        && com.solegram.messenger.SolegramBubbles.tail() == com.solegram.messenger.SolegramBubbles.TAIL_CLASSIC
+                        && !com.solegram.messenger.SolegramBubbles.translucent()) {
                     if (currentMessageObject.isOutOwner()) {
                         MessageDrawable drawable = outBubbleDrawable(Theme.key_drawable_msgOut);
 

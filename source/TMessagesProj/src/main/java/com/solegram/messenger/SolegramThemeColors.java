@@ -249,7 +249,107 @@ public final class SolegramThemeColors {
             }
             paint(s.id, p.getInt(key, 0), colors, keys, dark);
         }
+        // the message bubbles' own colours (Bubbles page) go over everything else and survive theme changes
+        paintBubbles(colors, keys);
+        // tables, code blocks and dividers are worked out from the bubble colours: again, from the repainted ones
+        if (keys.get(Theme.key_chat_outBubble) || keys.get(Theme.key_chat_inBubble) || keys.get(Theme.key_chat_outBubbleGradient1)) {
+            for (int k : Theme.solegramRecalcBubbleDerived(colors, dark)) {
+                if (colors.indexOfKey(k) >= 0) {
+                    keys.put(k, true);
+                }
+            }
+        }
         painted = keys;
+    }
+
+    /** Text colours readable on {@code bubble}: [text, sub text, seek bar]. Telegram's own rule for custom bubbles. */
+    private static int[] textOn(int bubble) {
+        final boolean black = org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(bubble | 0xFF000000) > 0.705f;
+        return black ? new int[]{Theme.MSG_OUT_COLOR_BLACK, 0xff555555, 0x4d000000} : new int[]{Theme.MSG_OUT_COLOR_WHITE, 0xffeeeeee, 0x4dffffff};
+    }
+
+    private static double contrast(int a, int b) {
+        return ColorUtils.calculateContrast(a | 0xFF000000, b | 0xFF000000);
+    }
+
+    private static void paintBubbles(SparseIntArray colors, SparseBooleanArray keys) {
+        try {
+            SolegramConfig.load(); // the theme may build its first colour table before the app's settings are read
+        } catch (Throwable ignore) {
+            return;
+        }
+        final int outMode = SolegramConfig.bubbleOutMode;
+        if (outMode != 0) {
+            final int c1 = SolegramConfig.bubbleOutColor | 0xFF000000;
+            final int c2 = SolegramConfig.bubbleOutColor2 | 0xFF000000;
+            final boolean gradient = outMode == 2;
+            final int avg = gradient ? org.telegram.messenger.AndroidUtilities.getAverageColor(c1, c2) : c1;
+            put(colors, keys, Theme.key_chat_outBubble, c1);
+            put(colors, keys, Theme.key_chat_outBubbleSelected, pressed(c1));
+            put(colors, keys, Theme.key_chat_outBubbleGradient1, gradient ? c2 : 0);
+            put(colors, keys, Theme.key_chat_outBubbleGradient2, 0);
+            put(colors, keys, Theme.key_chat_outBubbleGradient3, 0);
+            final int[] t = textOn(avg);
+            final int text = t[0], sub = t[1], seek = t[2];
+            for (int k : new int[]{Theme.key_chat_outAudioProgress, Theme.key_chat_outAudioSelectedProgress, Theme.key_chat_outAudioSeekbar,
+                    Theme.key_chat_outAudioCacheSeekbar, Theme.key_chat_outAudioSeekbarSelected, Theme.key_chat_outVoiceSeekbar,
+                    Theme.key_chat_outVoiceSeekbarSelected}) {
+                put(colors, keys, k, seek);
+            }
+            for (int k : new int[]{Theme.key_chat_outAudioSeekbarFill, Theme.key_chat_outVoiceSeekbarFill, Theme.key_chat_messageLinkOut,
+                    Theme.key_chat_outForwardedNameText, Theme.key_chat_outViaBotNameText, Theme.key_chat_outReplyLine, Theme.key_chat_outReplyLine2,
+                    Theme.key_chat_outReplyNameText, Theme.key_chat_outPreviewLine, Theme.key_chat_outSiteNameText, Theme.key_chat_outInstant,
+                    Theme.key_chat_outInstantSelected, Theme.key_chat_outPreviewInstantText, Theme.key_chat_outViews, Theme.key_chat_outViewsSelected,
+                    Theme.key_chat_outAudioTitleText, Theme.key_chat_outFileNameText, Theme.key_chat_outContactNameText,
+                    Theme.key_chat_outAudioPerformerText, Theme.key_chat_outAudioPerformerSelectedText, Theme.key_chat_outSentCheck,
+                    Theme.key_chat_outSentCheckSelected, Theme.key_chat_outSentCheckRead, Theme.key_chat_outSentCheckReadSelected,
+                    Theme.key_chat_outSentClock, Theme.key_chat_outSentClockSelected, Theme.key_chat_outMenu, Theme.key_chat_outMenuSelected,
+                    Theme.key_chat_outTimeText, Theme.key_chat_outTimeSelectedText, Theme.key_chat_outLoader, Theme.key_chat_outLoaderSelected,
+                    Theme.key_chat_outReplyMessageText, Theme.key_chat_outReplyMediaMessageText,
+                    Theme.key_chat_outReplyMediaMessageSelectedText, Theme.key_chat_messageTextOut}) {
+                put(colors, keys, k, text);
+            }
+            for (int k : new int[]{Theme.key_chat_outAudioDurationText, Theme.key_chat_outAudioDurationSelectedText, Theme.key_chat_outContactPhoneText,
+                    Theme.key_chat_outContactPhoneSelectedText, Theme.key_chat_outFileInfoText, Theme.key_chat_outFileInfoSelectedText,
+                    Theme.key_chat_outVenueInfoText, Theme.key_chat_outVenueInfoSelectedText}) {
+                put(colors, keys, k, sub);
+            }
+            for (int k : new int[]{Theme.key_chat_outFileProgress, Theme.key_chat_outFileProgressSelected, Theme.key_chat_outMediaIcon,
+                    Theme.key_chat_outMediaIconSelected}) {
+                put(colors, keys, k, avg);
+            }
+        }
+        if (SolegramConfig.bubbleInMode != 0) {
+            final int c = SolegramConfig.bubbleInColor | 0xFF000000;
+            put(colors, keys, Theme.key_chat_inBubble, c);
+            put(colors, keys, Theme.key_chat_inBubbleSelected, pressed(c));
+            final int[] t = textOn(c);
+            final int text = t[0], sub = t[1];
+            final int faded = ColorUtils.blendARGB(text, c, 0.4f);
+            put(colors, keys, Theme.key_chat_messageTextIn, text);
+            for (int k : new int[]{Theme.key_chat_inTimeText, Theme.key_chat_inTimeSelectedText, Theme.key_chat_inViews, Theme.key_chat_inViewsSelected,
+                    Theme.key_chat_inMenu, Theme.key_chat_inMenuSelected}) {
+                put(colors, keys, k, faded);
+            }
+            for (int k : new int[]{Theme.key_chat_inFileInfoText, Theme.key_chat_inFileInfoSelectedText, Theme.key_chat_inAudioDurationText,
+                    Theme.key_chat_inAudioDurationSelectedText, Theme.key_chat_inContactPhoneText, Theme.key_chat_inContactPhoneSelectedText,
+                    Theme.key_chat_inVenueInfoText, Theme.key_chat_inVenueInfoSelectedText}) {
+                put(colors, keys, k, sub);
+            }
+            for (int k : new int[]{Theme.key_chat_inFileNameText, Theme.key_chat_inAudioTitleText, Theme.key_chat_inContactNameText,
+                    Theme.key_chat_inAudioPerformerText, Theme.key_chat_inAudioPerformerSelectedText, Theme.key_chat_inReplyMessageText,
+                    Theme.key_chat_inReplyMediaMessageText, Theme.key_chat_inReplyMediaMessageSelectedText}) {
+                put(colors, keys, k, text);
+            }
+            // links, names and reply lines keep the theme's accent while it reads on the new colour
+            for (int k : new int[]{Theme.key_chat_messageLinkIn, Theme.key_chat_inReplyNameText, Theme.key_chat_inReplyLine,
+                    Theme.key_chat_inForwardedNameText, Theme.key_chat_inViaBotNameText, Theme.key_chat_inSiteNameText,
+                    Theme.key_chat_inPreviewLine}) {
+                if (contrast(current(colors, k), c) < 3.0) {
+                    put(colors, keys, k, text);
+                }
+            }
+        }
     }
 
     private static void put(SparseIntArray colors, SparseBooleanArray keys, int key, int color) {

@@ -5789,6 +5789,10 @@ public class Theme {
                 continue;
             }
             final int color = colors.get(key, defaultColors[key]);
+            // Solegram: a gradient key set to 0 means "no gradient", not black (it darkened the tables of one-colour bubbles)
+            if (key != key_chat_outBubble && color == 0) {
+                continue;
+            }
             r += Color.red(color);
             g += Color.green(color);
             b += Color.blue(color);
@@ -5820,6 +5824,21 @@ public class Theme {
             final int replyText = colors.get(key_chat_inReplyMessageText, defaultColors[key_chat_inReplyMessageText]);
             colors.put(key_chat_inDivider, multAlpha(replyText, .2f));
         }
+    }
+
+    /**
+     * Solegram: the table / code-block / divider colours are worked out from the bubble colours before the picked colours
+     * (SolegramThemeColors) repaint the bubbles; this works them out again from the repainted bubbles. Returns the keys it
+     * set (the default theme must read them from the table).
+     */
+    public static int[] solegramRecalcBubbleDerived(SparseIntArray colors, boolean isDarkTheme) {
+        final SparseIntArray source = currentColorsNoAccent != null ? currentColorsNoAccent : new SparseIntArray();
+        applyCalculatedTableColors(source, colors, isDarkTheme);
+        applyCalculatedArticleCodeColors(source, colors, isDarkTheme);
+        return new int[]{key_chat_inTableBackground, key_chat_outTableBackground, key_chat_inTableBorder, key_chat_outTableBorder,
+            key_chat_outDivider, key_chat_inDivider, key_chat_inArticleCodeBackground, key_chat_inArticleCodeScrollbarBackground,
+            key_chat_inArticleCodeScrollbar, key_chat_outArticleCodeScrollbarBackground, key_chat_outArticleCodeScrollbar,
+            key_chat_inArticleDetailsArrow, key_chat_outArticleDetailsArrow, key_chat_inArticleDetailsLine, key_chat_outArticleDetailsLine};
     }
 
     private static void applyCalculatedArticleCodeColors(SparseIntArray sourceColors, SparseIntArray colors, boolean isDarkTheme) {

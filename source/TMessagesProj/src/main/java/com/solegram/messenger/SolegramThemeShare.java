@@ -53,12 +53,15 @@ public final class SolegramThemeShare {
         "glassPreviewLook", "glassHeaderButtons", "glassCallScreen", "frostedHeaders", "liquidControls", "liquidMotion",
         "iosInputBar", "tabsLayout", "typingAnimation", "shapeProgress", "streaks", "newPlayer", "animatedAvatars",
         "nowPlayingBlurBackground", "nowPlayingVinyl", "nowPlayingProgress", "nowPlayingEqualizer", "nowPlayingAccent",
-        "smoothTransitions", "pressScale", "fluidTouch", "animateLists", "neutralOverscroll", "stickerSize", "profileGiftsOrbit");
+        "smoothTransitions", "pressScale", "fluidTouch", "animateLists", "neutralOverscroll", "stickerSize", "profileGiftsOrbit",
+        "bubbleTail", "bubbleNearRadius", "bubbleOutline", "bubbleShadow", "bubbleOpacity", "bubbleOutMode", "bubbleOutColor",
+        "bubbleOutColor2", "bubbleInMode", "bubbleInColor");
 
     /** Of the look's settings: these are numbers, this one text (a comma list of tab names), the rest switches. */
     private static final List<String> INTS = Arrays.asList("avatarCorners", "mainTitle", "iconPack", "glassThickness", "glassRefraction",
         "glassIndex", "glassDispersion", "glassRim", "glassOpacity", "glassBlur", "glassHighlight", "glassTint", "glassTintAmount",
-        "nowPlayingAccent", "stickerSize");
+        "nowPlayingAccent", "stickerSize", "bubbleTail", "bubbleNearRadius", "bubbleOutline", "bubbleOpacity", "bubbleOutMode",
+        "bubbleOutColor", "bubbleOutColor2", "bubbleInMode", "bubbleInColor");
     private static final List<String> STRINGS = Arrays.asList("tabsLayout");
 
     /** Whether a value fits the type the app keeps the setting in (a wrong type would break reading the settings). */

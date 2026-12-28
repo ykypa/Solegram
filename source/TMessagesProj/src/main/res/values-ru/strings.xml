@@ -2880,5 +2880,30 @@
     <string name="SG_CaptureBio">О себе</string>
     <string name="SG_CaptureBirthday">День рождения</string>
     <string name="SG_CaptureInfo">Выбранные данные показываются точками в вашем профиле и в настройках — только на этом телефоне, другие видят ваш профиль как обычно. Нажмите на них, чтобы увидеть на 6 секунд.</string>
+    <string name="SG_Bubbles">Пузырьки сообщений</string>
+    <string name="SG_BubblesMore">Вид пузырьков: форма, цвета, обводка</string>
+    <string name="SG_BubbleNearRadius">Скругление внутри группы</string>
+    <string name="SG_BubbleAuto">Авто</string>
+    <string name="SG_BubbleNearRadiusInfo">Углы между сообщениями, отправленными подряд.</string>
+    <string name="SG_BubbleTail">Хвостик</string>
+    <string name="SG_BubbleTailClassic">Классический</string>
+    <string name="SG_BubbleTailSmall">Маленький</string>
+    <string name="SG_BubbleTailNone">Без хвостика</string>
+    <string name="SG_BubbleOut">Мои сообщения</string>
+    <string name="SG_BubbleIn">Сообщения собеседника</string>
+    <string name="SG_BubbleFromTheme">Как в теме</string>
+    <string name="SG_BubbleOwnColor">Свой цвет</string>
+    <string name="SG_BubbleGradient">Градиент</string>
+    <string name="SG_BubblePickColor">Выбрать цвет</string>
+    <string name="SG_BubblePickColors">Выбрать цвета</string>
+    <string name="SG_BubbleGradientFirst">Первый</string>
+    <string name="SG_BubbleGradientSecond">Второй</string>
+    <string name="SG_BubbleColorsInfo">Цвет текста подбирается сам, чтобы его было легко читать. Свои цвета сохраняются при смене темы; у чатов с отдельной темой цвета остаются из той темы.</string>
+    <string name="SG_BubbleOpacity">Непрозрачность</string>
+    <string name="SG_BubbleOutline">Обводка</string>
+    <string name="SG_BubbleShadow">Тень под пузырьками</string>
+    <string name="SG_BubbleLookInfo">Полупрозрачные пузырьки показывают обои чата.</string>
+    <string name="SG_BubblesReset">Сбросить вид пузырьков</string>
+    <string name="SG_BubblesResetConfirm">Вернуть пузырькам вид по умолчанию? Скругление останется прежним.</string>
     <!-- SOLEGRAM END -->
 </resources>

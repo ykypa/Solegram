@@ -90,6 +90,17 @@ public class SolegramConfig {
     public static int glassIndex = 130;
     public static int glassDispersion = 40;
     public static int glassRim = 35;
+    // message bubbles (SolegramBubbles): shape, colours, look
+    public static int bubbleTail = 0;          // 0 classic, 1 small, 2 none
+    public static int bubbleNearRadius = -1;   // -1 auto (Telegram's min(6, radius)), else 0..17 dp
+    public static int bubbleOutline = 0;       // 0 off, else tenths of a dp (5..30)
+    public static boolean bubbleShadow = true;
+    public static int bubbleOpacity = 100;     // 30..100 %
+    public static int bubbleOutMode = 0;       // 0 theme, 1 own colour, 2 gradient
+    public static int bubbleOutColor = 0xFF5E8FD8;
+    public static int bubbleOutColor2 = 0xFF9B6BE0;
+    public static int bubbleInMode = 0;        // 0 theme, 1 own colour
+    public static int bubbleInColor = 0xFF2B2F36;
     /** Tint layer opacity in percent: 85 = Telegram's liquid glass. */
     public static int glassOpacity = 35;
     public static int glassBlur = 40;
@@ -620,6 +631,17 @@ public class SolegramConfig {
         glassIndex = clamp(p.getInt("glassIndex", 130), 100, 250);
         glassDispersion = clamp(p.getInt("glassDispersion", 40), 0, 100);
         glassRim = clamp(p.getInt("glassRim", 35), 0, 100);
+        bubbleTail = clamp(p.getInt("bubbleTail", 0), 0, 2);
+        bubbleNearRadius = clamp(p.getInt("bubbleNearRadius", -1), -1, 17);
+        bubbleOutline = clamp(p.getInt("bubbleOutline", 0), 0, 30);
+        bubbleShadow = p.getBoolean("bubbleShadow", true);
+        bubbleOpacity = clamp(p.getInt("bubbleOpacity", 100), 30, 100);
+        bubbleOutMode = clamp(p.getInt("bubbleOutMode", 0), 0, 2);
+        bubbleOutColor = p.getInt("bubbleOutColor", 0xFF5E8FD8) | 0xFF000000;
+        bubbleOutColor2 = p.getInt("bubbleOutColor2", 0xFF9B6BE0) | 0xFF000000;
+        bubbleInMode = clamp(p.getInt("bubbleInMode", 0), 0, 1);
+        bubbleInColor = p.getInt("bubbleInColor", 0xFF2B2F36) | 0xFF000000;
+        com.solegram.messenger.SolegramBubbles.changed();
         glassOpacity = clamp(p.getInt("glassOpacity", 35), 10, 100);
         glassBlur = clamp(p.getInt("glassBlur", 40), 0, 300);
         transferBoost = clamp(p.getInt("transferBoost", 1), 0, 2);
@@ -1001,6 +1023,7 @@ public class SolegramConfig {
 
     private static boolean defaultBoolean(String key) {
         switch (key) {
+            case "bubbleShadow":
             case "sendRing":
             case "hapticTaps":
             case "hapticLong":

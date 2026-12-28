@@ -14792,5 +14792,30 @@
     <string name="SG_CaptureBio">Bio</string>
     <string name="SG_CaptureBirthday">Birthday</string>
     <string name="SG_CaptureInfo">The chosen data is shown as dots on your profile and in settings, only on this phone: others see your profile as usual. Tap it to see it for 6 seconds.</string>
+    <string name="SG_Bubbles">Message bubbles</string>
+    <string name="SG_BubblesMore">Bubble look: shape, colours, outline</string>
+    <string name="SG_BubbleNearRadius">Corners inside a group</string>
+    <string name="SG_BubbleAuto">Auto</string>
+    <string name="SG_BubbleNearRadiusInfo">The corners between messages sent one after another.</string>
+    <string name="SG_BubbleTail">Tail</string>
+    <string name="SG_BubbleTailClassic">Classic</string>
+    <string name="SG_BubbleTailSmall">Small</string>
+    <string name="SG_BubbleTailNone">No tail</string>
+    <string name="SG_BubbleOut">My messages</string>
+    <string name="SG_BubbleIn">Other person\'s messages</string>
+    <string name="SG_BubbleFromTheme">From the theme</string>
+    <string name="SG_BubbleOwnColor">Own colour</string>
+    <string name="SG_BubbleGradient">Gradient</string>
+    <string name="SG_BubblePickColor">Pick a colour</string>
+    <string name="SG_BubblePickColors">Pick colours</string>
+    <string name="SG_BubbleGradientFirst">First</string>
+    <string name="SG_BubbleGradientSecond">Second</string>
+    <string name="SG_BubbleColorsInfo">The text colour is picked so it stays easy to read. Own colours stay when the theme changes; chats with their own theme keep that theme\'s colours.</string>
+    <string name="SG_BubbleOpacity">Opacity</string>
+    <string name="SG_BubbleOutline">Outline</string>
+    <string name="SG_BubbleShadow">Shadow under bubbles</string>
+    <string name="SG_BubbleLookInfo">See-through bubbles show the chat wallpaper.</string>
+    <string name="SG_BubblesReset">Reset bubble look</string>
+    <string name="SG_BubblesResetConfirm">Bring the bubbles back to the default look? The corner radius stays as it is.</string>
     <!-- SOLEGRAM END -->
 </resources>
