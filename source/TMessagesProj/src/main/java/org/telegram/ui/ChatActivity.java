@@ -19879,9 +19879,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (sgHeaderAvatar && avatarContainer != null && avatarContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-                    // Solegram: the name's pill stays short (about 60% of the bar) between the back button and the avatar
+                    // Solegram: the name's pill stays short (under half the bar) between the back button and the avatar
                     final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams();
-                    final int cap = Math.max(AndroidUtilities.dp(170), Math.round(widthSize * 0.6f));
+                    final int cap = Math.max(AndroidUtilities.dp(150), Math.round(widthSize * 0.46f));
                     lp.rightMargin = Math.max(lp.rightMargin, widthSize - lp.leftMargin - cap);
                 }
                 if (showSearchAsIcon) {
@@ -46954,7 +46954,9 @@ public class ChatActivity extends BaseFragment implements
                 contentView.setSkipBackgroundDrawing(true);
                 avatarContainer.setTranslationY(AndroidUtilities.dp(8));
                 avatarContainer.getAvatarImageView().setAlpha(0);
-                avatarContainer.getAvatarImageView().setTranslationY(-AndroidUtilities.dp(8));
+                if (!avatarContainer.sgAvatarRight) { // (an avatar on the right is not inside the moving container)
+                    avatarContainer.getAvatarImageView().setTranslationY(-AndroidUtilities.dp(8));
+                }
                 toPullingDownTransition = true;
                 ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
 
@@ -46974,10 +46976,14 @@ public class ChatActivity extends BaseFragment implements
                     previousChat.setTransitionToChatProgress(progress);
                     float y = AndroidUtilities.dp(8) * (1f - progress);
                     avatarContainer.setTranslationY(y);
-                    avatarContainer.getAvatarImageView().setTranslationY(-y);
+                    if (!avatarContainer.sgAvatarRight) {
+                        avatarContainer.getAvatarImageView().setTranslationY(-y);
+                    }
                     y = -AndroidUtilities.dp(8) * progress;
                     previousChat.avatarContainer.setTranslationY(y);
-                    previousChat.avatarContainer.getAvatarImageView().setTranslationY(-y);
+                    if (!previousChat.avatarContainer.sgAvatarRight) {
+                        previousChat.avatarContainer.getAvatarImageView().setTranslationY(-y);
+                    }
                     avatarContainer.getAvatarImageView().setScaleX(0.8f + 0.2f * progress);
                     avatarContainer.getAvatarImageView().setScaleY(0.8f + 0.2f * progress);
                     avatarContainer.getAvatarImageView().setAlpha(progress);

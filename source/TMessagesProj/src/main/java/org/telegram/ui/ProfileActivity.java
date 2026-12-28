@@ -8042,6 +8042,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) avatarContainer.getLayoutParams();
         avatarX = listView.getMeasuredWidth() / 2f - (params.width * avatarScale * 0.5f);
         if (openAnimationInProgress) {
+            sgRefreshPrevAvatar();
             avatarX = lerp(prevAvatarTranslation, avatarX, avatarAnimationProgress);
         }
         avatarContainer.setTranslationX(avatarX);
@@ -10252,6 +10253,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void backwardAnimationLayout() {
         if (backwardInitialValues == null) return;
+        sgRefreshPrevAvatar();
 
         if (expandAnimator != null && expandAnimator.isRunning()) {
             expandAnimator.cancel();
@@ -10989,6 +10991,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         int maxWidth = startWidth != 0 ? startWidth : (int) (maxOnlineWidth / maxScale);
 
         int width = AndroidUtilities.lerp(minWidth, maxWidth, CubicBezierInterpolator.EASE_IN.getInterpolation(diff));
+        // Solegram: flying to/from a chat whose name sits in a short pill (avatar on the right), the name is no wider
+        // than that pill's name, so a long one never runs over the avatar on its way
+        final ChatActivity sgChat = diff < 1f && (openAnimationInProgress || backwardInitialValues != null) ? sgPrevChatRight() : null;
+        if (sgChat != null) {
+            final View t = sgChat.getAvatarContainer().getTitleTextView();
+            if (t != null && t.getMeasuredWidth() > 0) {
+                final int cap = (int) (t.getMeasuredWidth() / Math.max(0.1f, nameTextView.getScaleX()));
+                width = AndroidUtilities.lerp(Math.min(width, cap), width, CubicBezierInterpolator.EASE_IN.getInterpolation(diff));
+            }
+        }
         layoutParams = (FrameLayout.LayoutParams) nameTextView.getLayoutParams();
         int prevWidth = layoutParams.width;
         layoutParams.width = (int) Math.ceil(width);
@@ -11002,6 +11014,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         width = AndroidUtilities.lerp(minOnlineWidth, maxOnlineWidth, CubicBezierInterpolator.EASE_IN.getInterpolation(diff));
+        if (sgChat != null) {
+            final View st = sgChat.getAvatarContainer().getSubtitleTextView();
+            if (st != null && st.getMeasuredWidth() > 0) {
+                final int cap = (int) (st.getMeasuredWidth() / Math.max(0.1f, onlineTextView.getScaleX()));
+                width = AndroidUtilities.lerp(Math.min(width, cap), width, CubicBezierInterpolator.EASE_IN.getInterpolation(diff));
+            }
+        }
         layoutParams = (FrameLayout.LayoutParams) onlineTextView.getLayoutParams();
         prevWidth = layoutParams.width;
         layoutParams.width = (int) Math.ceil(width);
@@ -11935,6 +11954,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Keep
     public void setAvatarAnimationProgress(float progress) {
         avatarAnimationProgress = currentExpandAnimatorValue = progress;
+        sgRefreshPrevAvatar(); // Solegram: the chat's right avatar is followed live
         checkPhotoDescriptionAlpha();
         if (simpleActionBar != null) {
             simpleActionBar.setAlpha(progress);
@@ -12042,6 +12062,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * gift bubbles — is drawn into that same pill, the way a Dynamic Island takes things in: squeezed towards it (more
      * in height than in width) and fading at the very end. {@code p}: 1 the profile, 0 the chat.
      */
+    private final Rect sgPillRect = new Rect();
+
     private void sgPourIntoPill(float p) {
         final View[] views = {listView, topView, actionsView, musicView, giftsView, giftsView != null ? giftsView.sgFront : null};
         final ChatAvatarContainer pill = previousTransitionFragment != null ? previousTransitionFragment.getAvatarContainer() : null;
@@ -12062,10 +12084,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         sgPoured = true;
         // where the pill is, in the profile's own coordinates
-        pill.getLocationInWindow(sgPillAt);
         fragmentView.getLocationInWindow(sgRootAt);
-        final float tx = sgPillAt[0] - sgRootAt[0] + pill.getWidth() / 2f;
-        final float ty = sgPillAt[1] - sgRootAt[1] + pill.getHeight() / 2f;
+        float tx, ty;
+        final ActionBar bar = previousTransitionFragment.getActionBar();
+        if (pill.sgAvatarRight && bar != null && bar.getCenterGlassRect(sgPillRect)) {
+            // the pill's glass hugs the name: pour into it, not into the whole (wider) title container
+            bar.getLocationInWindow(sgPillAt);
+            tx = sgPillAt[0] - sgRootAt[0] + sgPillRect.exactCenterX();
+            ty = sgPillAt[1] - sgRootAt[1] + sgPillRect.exactCenterY();
+        } else {
+            pill.getLocationInWindow(sgPillAt);
+            tx = sgPillAt[0] - sgRootAt[0] + pill.getWidth() / 2f;
+            ty = sgPillAt[1] - sgRootAt[1] + pill.getHeight() / 2f;
+        }
         final float e = CubicBezierInterpolator.EASE_OUT.getInterpolation(p);
         final float sx = AndroidUtilities.lerp(0.16f, 1f, e), sy = AndroidUtilities.lerp(0.05f, 1f, (float) Math.pow(e, 0.85f));
         final float fade = Utilities.clamp01((p - 0.04f) / 0.45f);
@@ -12481,6 +12512,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * of the chat's header (ChatAvatarContainer.sgAvatarRight) the name is in the middle pill, so its place is measured.
      */
     private float sgPrevNameAnchor() {
+        final ChatActivity chat = sgPrevChatRight();
+        final ChatAvatarContainer c = chat != null ? chat.getAvatarContainer() : null;
+        if (c != null && c.getTitleTextView() != null) {
+            final View root = sgPrevRoot(chat);
+            if (root instanceof ViewGroup && ViewPositionWatcher.computeRectInParent(c.getTitleTextView(), (ViewGroup) root, sgPrevNameRect)) {
+                return sgPrevNameRect.left - dp(48.66f);
+            }
+        }
+        return prevAvatarTranslation;
+    }
+
+    /** Solegram: the chat under this profile when its header has the avatar on the right (else null). */
+    private ChatActivity sgPrevChatRight() {
         ChatActivity chat = previousTransitionFragment instanceof ChatActivity ? (ChatActivity) previousTransitionFragment : null;
         if (chat == null && parentLayout != null && parentLayout.getFragmentStack().size() > 1) {
             final BaseFragment f = parentLayout.getFragmentStack().get(parentLayout.getFragmentStack().size() - 2);
@@ -12489,13 +12533,27 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         final ChatAvatarContainer c = chat != null ? chat.getAvatarContainer() : null;
-        if (c != null && c.sgAvatarRight && c.getTitleTextView() != null) {
-            final View root = chat == previousTransitionFragment ? getPreviousTransitionRoot() : chat.getFragmentView();
-            if (root instanceof ViewGroup && ViewPositionWatcher.computeRectInParent(c.getTitleTextView(), (ViewGroup) root, sgPrevNameRect)) {
-                return sgPrevNameRect.left - dp(48.66f);
-            }
+        return c != null && c.sgAvatarRight ? chat : null;
+    }
+
+    private View sgPrevRoot(ChatActivity chat) {
+        return chat == previousTransitionFragment ? getPreviousTransitionRoot() : chat.getFragmentView();
+    }
+
+    /**
+     * Solegram: the avatar on the right of the chat's header can move while the profile flies (the menu lays out again:
+     * the paperclip, a resume): its place is read again every frame of the flight, centre to centre.
+     */
+    private void sgRefreshPrevAvatar() {
+        final ChatActivity chat = sgPrevChatRight();
+        if (chat == null) {
+            return;
         }
-        return prevAvatarTranslation;
+        final View root = sgPrevRoot(chat);
+        final View av = chat.getAvatarContainer().getAvatarImageView();
+        if (root != null && av != null && ViewPositionWatcher.computeRectInParent(av, root, sgPrevNameRect)) {
+            prevAvatarTranslation = sgPrevNameRect.centerX() - dp(21);
+        }
     }
 
     /** Where the avatar of the previous header is on the screen: the topics in the side panel are not in their content view. */
@@ -12514,6 +12572,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * The header of the topics lays them out other than the chat's, so they are measured instead of {@code fallback}.
      */
     private float getPreviousHeaderTranslationX(View view, int which, float fallback) {
+        // Solegram: a chat with the avatar on the right centres its name and status apart: each flies to its own place
+        final ChatActivity sgChat = which != PREVIOUS_HEADER_BACK ? sgPrevChatRight() : null;
+        if (sgChat != null && fragmentView != null && view.getParent() instanceof View) {
+            final ChatAvatarContainer c = sgChat.getAvatarContainer();
+            final View pv = which == PREVIOUS_HEADER_TITLE ? c.getTitleTextView() : c.getSubtitleTextView();
+            final View root = sgPrevRoot(sgChat);
+            if (pv != null && root != null && ViewPositionWatcher.computeRectInParent(pv, root, previousAvatarRect)) {
+                final float previousX = previousAvatarRect.left;
+                if (ViewPositionWatcher.computeRectInParent((View) view.getParent(), fragmentView, previousAvatarRect)) {
+                    return previousX + pv.getPaddingLeft() - (previousAvatarRect.left + view.getLeft() + view.getPaddingLeft());
+                }
+            }
+            return fallback;
+        }
         if (previousTransitionFragment == null || previousTransitionFragment instanceof ChatActivity || fragmentView == null || !(view.getParent() instanceof View)) {
             return fallback;
         }

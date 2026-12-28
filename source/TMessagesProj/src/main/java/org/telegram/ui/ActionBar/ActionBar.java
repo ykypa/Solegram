@@ -3226,12 +3226,103 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
      * an avatar with square-ish corners never sticks out of a round pill. Only the avatar's end follows it; with other
      * buttons beside it the far end stays round.
      */
+    private final Path solegramMenuShape = new Path(), solegramMenuGrown = new Path(), solegramMenuBody = new Path(),
+        solegramMenuOutline = new Path();
+    private final float[] solegramMenuKey = new float[9], solegramMenuKeyNow = new float[9];
+    private Object solegramMenuShapeOf;
+    private boolean solegramMenuShapeFailed;
+
+    /**
+     * Solegram: an avatar with its own shape (heart, star…) in the menu's pill: the glass round it IS that shape grown by
+     * the even gap (alone), or the shape joined to the pill's round left end (with the paperclip / other buttons). Set
+     * on the glass itself, so blur, tint, shadow and light edge follow it. Null = the plain rounded pill.
+     */
+    private void solegramShapeMenuPill(View av, org.telegram.messenger.ImageReceiver receiver, int form, boolean alone) {
+        final Rect v = glassDrawableMenu.getPaddedBounds();
+        float cx = receiver.getImageWidth() > 0 ? receiver.getCenterX() : av.getWidth() / 2f;
+        float cy = receiver.getImageHeight() > 0 ? receiver.getCenterY() : av.getHeight() / 2f;
+        View cur = av;
+        while (cur != null && cur != this) {
+            cx += cur.getX();
+            cy += cur.getY();
+            cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+        }
+        if (form < 0 || cur != this || v.height() <= 0 || cx <= v.left || cx >= v.right) {
+            if (glassDrawableMenu.solegramHasShape()) {
+                glassDrawableMenu.solegramSetShape(null);
+            }
+            return;
+        }
+        final float half = (receiver.getImageWidth() > 0 ? receiver.getImageWidth() : av.getWidth()) / 2f;
+        final float[] key = solegramMenuKeyNow;
+        key[0] = form;
+        key[1] = Math.round(cx * 4);
+        key[2] = Math.round(cy * 4);
+        key[3] = Math.round(half * 4);
+        key[4] = v.left;
+        key[5] = v.top;
+        key[6] = v.right;
+        key[7] = v.bottom;
+        key[8] = alone ? 1 : 0;
+        if (solegramMenuShapeOf == glassDrawableMenu && java.util.Arrays.equals(key, solegramMenuKey)
+                && (glassDrawableMenu.solegramHasShape() || solegramMenuShapeFailed)) {
+            return;
+        }
+        System.arraycopy(key, 0, solegramMenuKey, 0, key.length);
+        solegramMenuShapeOf = glassDrawableMenu;
+        solegramMenuShapeFailed = true; // until it is built (a failing op is not retried every frame)
+        try {
+            if (solegramPillGrow == null) {
+                solegramPillGrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                solegramPillGrow.setStyle(Paint.Style.FILL_AND_STROKE);
+                solegramPillGrow.setStrokeJoin(Paint.Join.ROUND);
+                solegramPillGrow.setStrokeCap(Paint.Cap.ROUND);
+                solegramPillRegion = new android.graphics.Region();
+                solegramPillRegionClip = new android.graphics.Region();
+            }
+            AndroidUtilities.rectTmp.set(cx - half, cy - half, cx + half, cy + half);
+            com.solegram.messenger.SolegramAvatarShape.fill(form, AndroidUtilities.rectTmp, solegramPillMatrix, solegramMenuShape);
+            solegramPillGrow.setStrokeWidth(AndroidUtilities.dpf2(2.33f) * 2f);
+            solegramMenuGrown.rewind();
+            solegramPillGrow.getFillPath(solegramMenuShape, solegramMenuGrown);
+            solegramMenuOutline.rewind();
+            if (alone) {
+                solegramMenuOutline.set(solegramMenuGrown);
+            } else {
+                // the other buttons on the left: the pill's round left end up to the avatar's centre, joined to the shape
+                final float round = Math.min(dp(23), v.height() / 2f);
+                solegramMenuBody.rewind();
+                AndroidUtilities.rectTmp.set(v.left, v.top, cx, v.bottom);
+                solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{round, round, 0, 0, 0, 0, round, round}, Path.Direction.CW);
+                if (!solegramMenuOutline.op(solegramMenuBody, solegramMenuGrown, Path.Op.UNION)) {
+                    glassDrawableMenu.solegramSetShape(null);
+                    return;
+                }
+            }
+            // never past the pill's bounds (the glass's picture is clipped to them)
+            solegramMenuBody.rewind();
+            solegramMenuBody.addRect(v.left, v.top, v.right, v.bottom, Path.Direction.CW);
+            if (!solegramMenuOutline.op(solegramMenuBody, Path.Op.INTERSECT)) {
+                glassDrawableMenu.solegramSetShape(null);
+                return;
+            }
+            glassDrawableMenu.solegramSetShape(solegramMenuOutline);
+            solegramMenuShapeFailed = false;
+        } catch (Throwable e) {
+            org.telegram.messenger.FileLog.e(e);
+            glassDrawableMenu.solegramSetShape(null);
+        }
+    }
+
     private void solegramFitMenuPill(int menuWidth) {
         if (solegramMenuAvatar == null && solegramMenuRadiusOf == null) {
             return; // other bars keep their pill as it was made
         }
         final float round = dp(23);
         float left = round, right = round;
+        int sgForm = -1;
+        View sgAv = null;
+        org.telegram.messenger.ImageReceiver sgReceiver = null;
         final View av = solegramMenuAvatar;
         final View item = av != null && av.getParent() instanceof View ? (View) av.getParent() : null;
         if (av instanceof org.telegram.ui.Components.BackupImageView && item != null && item.getParent() == menu
@@ -3249,6 +3340,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (menuWidth <= dp(52)) {
                 left = right; // the avatar alone in the pill
             }
+            sgForm = form;
+            sgAv = av;
+            sgReceiver = receiver;
+        }
+        if (sgAv != null) {
+            solegramShapeMenuPill(sgAv, sgReceiver, sgForm, menuWidth <= dp(52));
+        } else if (glassDrawableMenu.solegramHasShape()) {
+            glassDrawableMenu.solegramSetShape(null);
         }
         if (solegramMenuRadiusOf != glassDrawableMenu || Math.abs(left - solegramMenuRadiusL) > 0.25f || Math.abs(right - solegramMenuRadiusR) > 0.25f) {
             solegramMenuRadiusOf = glassDrawableMenu;
@@ -3432,6 +3531,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                             + p + dp(3);
                     chatAvatarContainer.setTranslationX(translationX);
                     chatAvatarContainer.setPivotX((chatAvatarContainer.getMeasuredWidth()) / 2f - translationX );
+                    chatAvatarContainer.sgCentreText(width - p * 2 - dp(34)); // Solegram: avatar on the right
                 } else {
                     left = leftDefault;
                     right = rightDefault;
@@ -3450,8 +3550,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             solegramDrawFluid(canvas, glassDrawableBack, backButtonImageView); // fluid touch: the bubble follows its button
         }
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay() && !solegramButtonsGlass) {
-            solegramFitMenuPill(menuWidth);
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
+            solegramFitMenuPill(menuWidth);
             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             solegramDrawFluid(canvas, glassDrawableMenu, menu); // fluid touch: the bubble follows its buttons
         }

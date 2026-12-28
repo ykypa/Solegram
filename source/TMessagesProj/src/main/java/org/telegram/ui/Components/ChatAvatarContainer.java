@@ -792,16 +792,17 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             avatarImageView.layout(1 + leftPadding, 1 + viewTop, 1 + leftPadding + avatarImageView.getMeasuredWidth(), 1 + viewTop + avatarImageView.getMeasuredHeight());
         }
         int l = leftPadding + (sgAvatarInside() ? dp(glassMode ? 49.66f : 55) : dp(glassMode ? 13 : 1)) + rightAvatarPadding;
+        final int lt = l, ls = l; // (with the avatar on the right the texts are centred by sgCentreText)
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (getSubtitleTextView().getVisibility() != GONE) {
-            titleTextView.layout(l, viewTop + dp(1.66f) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(1.66f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
+            titleTextView.layout(lt, viewTop + dp(1.66f) - titleTextView.getPaddingTop(), lt + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(1.66f) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(1.66f), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.66f));
+                titleTextLargerCopyView.layout(lt, viewTop + dp(1.66f), lt + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(1.66f));
             }
         } else {
-            titleTextView.layout(l, viewTop + dp(11) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
+            titleTextView.layout(lt, viewTop + dp(11) - titleTextView.getPaddingTop(), lt + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(10), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(10));
+                titleTextLargerCopyView.layout(lt, viewTop + dp(10), lt + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(10));
             }
         }
         if (communityItem != null && !sgAvatarRight) {
@@ -826,13 +827,13 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             starFgItem.layout(leftPadding + dp(28), viewTop + dp(24), leftPadding + dp(28) + starFgItem.getMeasuredWidth(), viewTop + dp(24) + starFgItem.getMeasuredHeight());
         }
         if (subtitleTextView != null) {
-            subtitleTextView.layout(l, subtitleTop, l + subtitleTextView.getMeasuredWidth(), subtitleTop + subtitleTextView.getTextHeight());
+            subtitleTextView.layout(ls, subtitleTop, ls + subtitleTextView.getMeasuredWidth(), subtitleTop + subtitleTextView.getTextHeight());
         } else if (animatedSubtitleTextView != null) {
             animatedSubtitleTextView.layout(l, subtitleTop, l + animatedSubtitleTextView.getMeasuredWidth(), subtitleTop + animatedSubtitleTextView.getTextHeight());
         }
         SimpleTextView subtitleTextLargerCopyView = this.subtitleTextLargerCopyView.get();
         if (subtitleTextLargerCopyView != null) {
-            subtitleTextLargerCopyView.layout(l, subtitleTop, l + subtitleTextLargerCopyView.getMeasuredWidth(), subtitleTop + subtitleTextLargerCopyView.getTextHeight());
+            subtitleTextLargerCopyView.layout(ls, subtitleTop, ls + subtitleTextLargerCopyView.getMeasuredWidth(), subtitleTop + subtitleTextLargerCopyView.getTextHeight());
         }
     }
 
@@ -1835,11 +1836,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             ((android.view.ViewGroup) host.getParent()).setClipChildren(false);
         }
         // the badges keep their place on the avatar (offsets of their centres from the avatar's centre)
-        sgMoveBadge(host, timeItem, 34, 34, 15.33f, -12f);
+        // (the same offsets as the profile's badges, so they land where the profile's fade out)
+        sgMoveBadge(host, timeItem, 34, 34, 12f, -14f);
         if (timeItem != null) {
             timeItem.setClickable(false); // a tap on the avatar opens the menu (auto-delete is in it), not the timer
         }
-        sgMoveBadge(host, communityItem, 14, 14, 15f, 13.33f);
+        sgMoveBadge(host, communityItem, 14, 14, 14f, 12.5f);
         sgMoveBadge(host, starBgItem, 20, 20, 17f, 13f);
         sgMoveBadge(host, starFgItem, 20, 20, 17f, 13f);
         requestLayout();
@@ -1857,7 +1859,53 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         badge.setTranslationY(dp(dy));
     }
 
+    /** Solegram: the text room of the title pill with the avatar on the right (the container's own width). */
+    private float sgTextRoom() {
+        return Math.max(0, getMeasuredWidth() - leftPadding - dp(glassMode ? 13 : 1) - rightAvatarPadding - dp(16));
+    }
+
+    private float sgTitleWidth() {
+        return titleTextView != null ? titleTextView.getExactWidth() : 0;
+    }
+
+    private float sgSubtitleWidth() {
+        final View sub = getSubtitleTextView();
+        return sub instanceof SimpleTextView && sub.getVisibility() != GONE ? ((SimpleTextView) sub).getExactWidth() : 0;
+    }
+
+    /**
+     * Solegram: with the avatar on the right the pill holds only the name and the status, each centred in the pill's
+     * text block of width {@code block} (the bar passes its animated width every frame, so nothing jumps while the pill
+     * grows or shrinks); a name too long for the pill starts at its left edge and fades.
+     */
+    public void sgCentreText(float block) {
+        if (!sgAvatarRight) {
+            return;
+        }
+        final float tx = Math.round(Math.max(0, (block - sgTitleWidth()) / 2f));
+        final float sx = Math.round(Math.max(0, (block - sgSubtitleWidth()) / 2f));
+        if (titleTextView != null && titleTextView.getTranslationX() != tx) {
+            titleTextView.setTranslationX(tx);
+        }
+        final SimpleTextView tc = titleTextLargerCopyView.get();
+        if (tc != null && tc.getTranslationX() != tx) {
+            tc.setTranslationX(tx);
+        }
+        final View sub = getSubtitleTextView();
+        if (sub != null && sub.getTranslationX() != sx) {
+            sub.setTranslationX(sx);
+        }
+        final SimpleTextView sc = subtitleTextLargerCopyView.get();
+        if (sc != null && sc.getTranslationX() != sx) {
+            sc.setTranslationX(sx);
+        }
+    }
+
     public int getVisualWidth() {
+        if (sgAvatarRight) {
+            // the pill hugs the text, never wider than the room the (capped) container gives it
+            return (int) (Math.min(Math.max(sgTitleWidth(), sgSubtitleWidth()), sgTextRoom()) + dp(34));
+        }
         float width = 0;
 
         if (titleTextView != null) {
