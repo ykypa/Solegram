@@ -122,14 +122,15 @@ half4 main(in float2 fragCoord) {
     half far = clamp(-facing, 0.0, 1.0);
     half e = edge;                                               // 1 at the outline, 0 past the bevel
     half strength = 0.55 + rim / 0.35 * 0.45;
-    // a broad soft glow across the lit part of the bevel and a crisp line on the outline
-    half outline = 1.0 - smoothstep(0.6, 2.2, -sd);
-    half glow = e * e * (0.26 * lit + 0.06) * strength;
-    half line = outline * (0.45 * lit + 0.14) * strength;
+    // nothing on the glass itself: only a faint light right at the edge (a thin line and a short fade into it)
+    half outline = 1.0 - smoothstep(0.6, 2.0, -sd);
+    half e4 = e * e * e * e;
+    half glow = e4 * e4 * (0.10 * lit + 0.02) * strength;
+    half line = outline * (0.26 * lit + 0.07) * strength;
     half spec = clamp(glow + line, 0.0, 1.0);
     color.rgb = color.rgb + half3(spec) * (half3(color.a) - color.rgb);
-    // the far (lower) inner edge in a soft shade: the glass's thickness
-    color.rgb *= 1.0 - 0.11 * strength * far * e * e;
+    // a faint shade only along the far (lower) edge
+    color.rgb *= 1.0 - 0.05 * strength * far * e4;
   } else if (rim > 0.0 && sdRaw < 0.0) {
     // light from the top left, as on real glass: the edges facing it and the opposite ones shine, the flanks
     // much less; a crisp line right on the outline gives the glass its edge, a soft glow across the bevel its

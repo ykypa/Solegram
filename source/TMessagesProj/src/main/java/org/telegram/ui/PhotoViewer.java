@@ -2764,13 +2764,36 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     old.setBounds(x, y, x + sizeScaled, y + sizeScaled);
                     old.draw(canvas);
                 }
-                if (sgTrio == null || !sgTrio.isFor(containerView, playPauseDrawable)) {
-                    // (a rebuilt viewer — new activity after a theme / language change — has a new view and drawable)
+                if (sgTrio == null || !sgTrio.isFor(containerView)) {
+                    // (a rebuilt viewer — new activity after a theme / language change — has a new view; one trio and one
+                    // set of glass per view: swiping between media only hands it the new play/pause drawable)
                     sgTrio = new com.solegram.messenger.ui.SolegramGlassTrio(containerView, playPauseDrawable);
                     sgTrioTouch = false;
+                    if (iBlur3FactoryFrostedLiquidGlass != null) {
+                        // the viewer's own liquid glass (the caption field's), so the buttons refract the video under them
+                        final BlurredBackgroundDrawable[] g = new BlurredBackgroundDrawable[3];
+                        for (int i = 0; i < 3; i++) {
+                            g[i] = iBlur3FactoryFrostedLiquidGlass.create(containerView)
+                                .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(null))
+                                .setPadding(0);
+                            g[i].sgSetPressable(false); // the trio swells its buttons itself
+                        }
+                        sgTrio.setGlass(g);
+                    }
                 }
+                sgTrio.setPlay(playPauseDrawable);
+                sgTrio.setCanvasOffset(sgTrioTx + sgTrioShiftX, sgTrioTy);
                 sgTrio.setPaused(backgroundState == PROGRESS_PLAY);
-                sgTrio.draw(canvas, x + sizeScaled / 2f, y + sizeScaled / 2f, fromOther ? (1f - animatedAlphaValue) * alpha : alpha);
+                final float trioAlpha = fromOther ? (1f - animatedAlphaValue) * alpha : alpha;
+                if (sgInBlurRecording) {
+                    // the glass samples the very picture being recorded here: drawn after it, on the real canvas
+                    sgTrioPending = true;
+                    sgTrioCx = x + sizeScaled / 2f;
+                    sgTrioCy = y + sizeScaled / 2f;
+                    sgTrioAlpha = trioAlpha;
+                } else {
+                    sgTrio.draw(canvas, x + sizeScaled / 2f, y + sizeScaled / 2f, trioAlpha);
+                }
                 updateAnimation(previousBackgroundState != -2); // also moves the indexed alphas
                 return;
             }
@@ -19287,7 +19310,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         // Solegram: the Material glass buttons of a video take their own taps (press, slide away, release)
         if (sgTrio != null && currentEditMode == EDIT_MODE_NONE) {
             final int act = ev.getActionMasked();
-            final float px = ev.getX() - sgTrioTx, py = ev.getY() - sgTrioTy;
+            final float px = ev.getX() - sgTrioTx - sgTrioShiftX, py = ev.getY() - sgTrioTy;
             if (act == MotionEvent.ACTION_DOWN && ev.getPointerCount() == 1 && sgTrioActive() && photoProgressViews[0] != null
                     && photoProgressViews[0].isVisible() && sgTrio.press(px, py)) {
                 sgTrioTouch = true;
@@ -19920,6 +19943,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 float scale = alpha = animationInProgress == 1 ? t : 1f - t;
                 realCanvas.scale(scale, scale, realCanvas.getWidth() / 2f, realCanvas.getHeight() / 2f);
             }
+            sgTrioShiftX = padImageForHorizontalInsets ? getLeftInset() / 2 - getRightInset() / 2 : 0;
             drawProgress(realCanvas, 0, 1, 0, alpha);
             if (animatingImageView != null) {
                 realCanvas.restore();
@@ -20563,7 +20587,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
         }
+        sgInBlurRecording = BLUR_RENDERNODE();
+        sgTrioShiftX = padImageForHorizontalInsets ? getLeftInset() / 2 - getRightInset() / 2 : 0;
         drawProgress(canvas, translateX, currentScale, currentTranslationY, alpha);
+        sgInBlurRecording = false;
 
         if (sideImage == leftImage) {
             if (sideImage.hasBitmapImage()) {
@@ -20680,6 +20707,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             canvas = realCanvas;
             renderNode.endRecording();
             canvas.drawRenderNode(renderNode);
+        }
+        if (sgTrioPending && sgTrio != null) {
+            // Solegram: the video's glass buttons, over the recorded picture they refract
+            sgTrioPending = false;
+            canvas.save();
+            canvas.translate(sgTrioTx + sgTrioShiftX, sgTrioTy);
+            sgTrio.draw(canvas, sgTrioCx, sgTrioCy, sgTrioAlpha);
+            canvas.restore();
         }
 
         drawFancyShadows(canvas);
@@ -23860,8 +23895,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private Object sgGlowPlayer;
     // region Solegram: Material glass buttons of a video (SolegramGlassTrio)
     private com.solegram.messenger.ui.SolegramGlassTrio sgTrio;
-    private float sgTrioTx, sgTrioTy;
-    private boolean sgTrioTouch;
+    private float sgTrioTx, sgTrioTy, sgTrioShiftX, sgTrioCx, sgTrioCy, sgTrioAlpha;
+    private boolean sgTrioTouch, sgInBlurRecording, sgTrioPending;
 
     private boolean sgTrioActive() {
         return com.solegram.messenger.SolegramGlass.material() && videoPlayer != null && containerView != null

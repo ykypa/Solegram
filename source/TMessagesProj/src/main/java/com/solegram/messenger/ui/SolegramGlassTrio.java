@@ -36,7 +36,7 @@ public class SolegramGlassTrio {
 
     private static final float SIDE = 0.8f, MID_PLAY = 1.25f, MID_PAUSED = 1.55f;
     private final View host;
-    private final PlayPauseDrawable play;
+    private PlayPauseDrawable play;
     private final float[] wv = {SIDE, MID_PLAY, SIDE}, wvel = new float[3];
     private final float[] cv = {1f, 0.46f, 1f}, cvel = new float[3];
     private final float[] hv = {1f, 1f, 1f}, hvel = new float[3];
@@ -53,10 +53,27 @@ public class SolegramGlassTrio {
     private final Path path = new Path(), arrow = new Path();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG),
         glow = new Paint(Paint.ANTI_ALIAS_FLAG), icon = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private LinearGradient topGlow, bottomShade, rimGrad;
+    private LinearGradient rimGrad;
     private RadialGradient lightGrad;
     private final android.graphics.Matrix m = new android.graphics.Matrix();
     private final RectF tmp = new RectF();
+
+    // the host's own glass (blur + liquid lens of what is under it), one per button; null = a drawn tint only
+    private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable[] glass;
+    private float offX, offY;
+    private final float[] glassRadius = {-1, -1, -1};
+
+    /** Real glass for the buttons: drawables of the host's glass factory (they refract what is under them). */
+    public void setGlass(org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable[] glass) {
+        this.glass = glass != null && glass.length == 3 ? glass : null;
+        java.util.Arrays.fill(glassRadius, -1);
+    }
+
+    /** The canvas is translated by this from the host's own coordinates (the glass samples in the host's). */
+    public void setCanvasOffset(float x, float y) {
+        offX = x;
+        offY = y;
+    }
 
     public SolegramGlassTrio(View host, PlayPauseDrawable play) {
         this.host = host;
@@ -69,8 +86,15 @@ public class SolegramGlassTrio {
     }
 
     /** Made for this view and this play/pause drawable (a rebuilt viewer has new ones). */
-    public boolean isFor(View host, PlayPauseDrawable play) {
-        return this.host == host && this.play == play;
+    public boolean isFor(View host) {
+        return this.host == host;
+    }
+
+    /** The play/pause drawable of the centre button now (swiping between media changes it). */
+    public void setPlay(PlayPauseDrawable play) {
+        if (play != null) {
+            this.play = play;
+        }
     }
 
     public void setPaused(boolean paused) {
@@ -208,12 +232,13 @@ public class SolegramGlassTrio {
         final int accent = Theme.getColor(Theme.key_chats_actionBackground) | 0xFF000000;
         final int lightTone = ColorUtils.blendARGB(accent, Color.WHITE, 0.72f);
         final int deepTone = ColorUtils.blendARGB(accent, Color.WHITE, 0.08f);
-        final int iconOnLight = ColorUtils.blendARGB(accent, Color.BLACK, 0.45f);
+        // over real glass the side icons are white (the glass is dark and clear); over the drawn tint, dark
+        final int iconOnLight = glass != null ? Color.WHITE : ColorUtils.blendARGB(accent, Color.BLACK, 0.45f);
         for (int i = 0; i < 3; i++) {
             final RectF r = rects[i];
             final float radius = Math.min(r.width(), r.height()) / 2f * cv[i];
             final boolean deep = i == 1;
-            drawGlass(canvas, r, radius, deep ? deepTone : lightTone, deep ? 0.86f : 0.74f, alpha,
+            drawGlass(canvas, i, r, radius, deep ? deepTone : lightTone, deep ? 0.86f : 0.74f, alpha,
                 i == pressed || (pressed < 0 && i == lastPressed) ? light : 0f);
             if (i == 1) {
                 final int s = dp(26);
@@ -244,17 +269,48 @@ public class SolegramGlassTrio {
         }
     }
 
-    private void drawGlass(Canvas canvas, RectF r, float radius, int tone, float density, float alpha, float lit) {
+    private void drawGlass(Canvas canvas, int index, RectF r, float radius, int tone, float density, float alpha, float lit) {
         if (r.width() < 1 || r.height() < 1) {
             return;
         }
-        if (topGlow == null) {
-            topGlow = new LinearGradient(0, 0, 0, 1, new int[]{0x40FFFFFF, 0x0CFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.35f, 0.6f}, Shader.TileMode.CLAMP);
-            bottomShade = new LinearGradient(0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0x1F000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
-            rimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0xB3FFFFFF, 0x33FFFFFF, 0x1AFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        if (rimGrad == null) {
+            rimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0x59FFFFFF, 0x1AFFFFFF, 0x0FFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             lightGrad = new RadialGradient(0, 0, 1, new int[]{0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         }
         path.rewind();
+        if (glass != null && glass[index] != null) {
+            // the app's own glass: blur and lens of the video under it, its tint, rim and shadow
+            final org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable g = glass[index];
+            final int l = Math.round(r.left + offX), t = Math.round(r.top + offY), rt = Math.round(r.right + offX), b = Math.round(r.bottom + offY);
+            // (set only when changed: each change rebuilds the glass's shape and records it again)
+            if (glassRadius[index] != radius) {
+                glassRadius[index] = radius;
+                g.setRadius(radius);
+            }
+            final android.graphics.Rect gb = g.getBounds();
+            if (gb.left != l || gb.top != t || gb.right != rt || gb.bottom != b) {
+                g.setBounds(l, t, rt, b);
+            }
+            g.setAlpha(Math.round(255 * alpha));
+            canvas.save();
+            canvas.translate(-offX, -offY);
+            g.draw(canvas);
+            canvas.restore();
+            // the tint and the light follow the glass's own (whole-pixel) outline
+            tmp.set(l - offX, t - offY, rt - offX, b - offY);
+            path.addRoundRect(tmp, radius, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(path);
+            if (index == PLAY) {
+                // the main button keeps the theme's colour, as a tinted glass (the video still shows through)
+                fill.setShader(null);
+                fill.setColor(ColorUtils.setAlphaComponent(tone, Math.round(255 * 0.5f * alpha)));
+                canvas.drawRect(r, fill);
+            }
+            drawLight(canvas, r, alpha, lit);
+            canvas.restore();
+            return;
+        }
         path.addRoundRect(r, radius, radius, Path.Direction.CW);
         // a soft shadow under the glass
         glow.setShader(null);
@@ -272,27 +328,7 @@ public class SolegramGlassTrio {
         fill.setShader(null);
         fill.setColor(ColorUtils.setAlphaComponent(tone, Math.round(255 * density * alpha)));
         canvas.drawRect(r, fill);
-        m.setScale(1, r.height());
-        m.postTranslate(r.left, r.top);
-        topGlow.setLocalMatrix(m);
-        fill.setColor(Color.WHITE);
-        fill.setAlpha(Math.round(255 * alpha));
-        fill.setShader(topGlow);
-        canvas.drawRect(r, fill);
-        bottomShade.setLocalMatrix(m);
-        fill.setShader(bottomShade);
-        canvas.drawRect(r, fill);
-        fill.setShader(null);
-        if (lit > 0.004f) {
-            final float lr = Math.max(r.width(), r.height()) * 0.6f;
-            m.setScale(lr, lr);
-            m.postTranslate(lightX, lightY);
-            lightGrad.setLocalMatrix(m);
-            glow.setShader(lightGrad);
-            glow.setAlpha(Math.round(255 * lit * alpha));
-            canvas.drawCircle(lightX, lightY, lr, glow);
-            glow.setShader(null);
-        }
+        drawLight(canvas, r, alpha, lit);
         canvas.restore();
         final float sw = AndroidUtilities.dpf2(1.1f), in = sw / 2f, rr = Math.max(0, radius - in);
         m.setScale(1, r.height());
@@ -304,6 +340,20 @@ public class SolegramGlassTrio {
         rim.setAlpha(Math.round(255 * alpha));
         tmp.set(r.left + in, r.top + in, r.right - in, r.bottom - in);
         canvas.drawRoundRect(tmp, rr, rr, rim);
+    }
+
+    private void drawLight(Canvas canvas, RectF r, float alpha, float lit) {
+        if (lit <= 0.004f) {
+            return;
+        }
+        final float lr = Math.max(r.width(), r.height()) * 0.6f;
+        m.setScale(lr, lr);
+        m.postTranslate(lightX, lightY);
+        lightGrad.setLocalMatrix(m);
+        glow.setShader(lightGrad);
+        glow.setAlpha(Math.round(255 * lit * alpha));
+        canvas.drawCircle(lightX, lightY, lr, glow);
+        glow.setShader(null);
     }
 
     /** A round arrow (back / forward) with «10» inside. */

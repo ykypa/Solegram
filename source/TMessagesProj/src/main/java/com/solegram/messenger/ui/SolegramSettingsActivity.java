@@ -2545,19 +2545,24 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderStyle)));
         items.add(UItem.asRadio2(ID_HEADER_NEW, getString(R.string.SG_ChatHeaderNew), getString(R.string.SG_ChatHeaderNewInfo)).setChecked(isNew));
         items.add(UItem.asRadio2(ID_HEADER_CLASSIC, getString(R.string.SG_ChatHeaderClassic), getString(R.string.SG_ChatHeaderClassicInfo)).setChecked(!isNew));
-        items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderStyleInfo)));
+        items.add(UItem.asShadow(getString(isNew ? R.string.SG_ChatHeaderNewHint : R.string.SG_ChatHeaderClassicHint)));
         if (isNew) {
-            final int pos = SolegramConfig.chatHeaderPillPos;
-            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderPillPos)));
-            items.add(UItem.asRadio(ID_HEADER_POS_CENTER, getString(R.string.SG_ChatHeaderPosCenter)).setChecked(pos == 0));
-            items.add(UItem.asRadio(ID_HEADER_POS_LEFT, getString(R.string.SG_ChatHeaderPosLeft)).setChecked(pos == 1));
-            items.add(UItem.asRadio(ID_HEADER_POS_RIGHT, getString(R.string.SG_ChatHeaderPosRight)).setChecked(pos == 2));
-            items.add(UItem.asShadow(null));
+            // the name pill: full width or where it stands, and where its text sits
             items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderLook)));
-            items.add(UItem.asCheck(ID_HEADER_WIDE, getString(R.string.SG_ChatHeaderWide)).setChecked(SolegramConfig.chatHeaderWide));
-            items.add(UItem.asCheck(ID_HEADER_TEXT_START, getString(R.string.SG_ChatHeaderTextStart)).setChecked(SolegramConfig.chatHeaderTextStart));
-            items.add(UItem.asCheck(ID_HEADER_CALL, getString(R.string.SG_ChatHeaderCall)).setChecked(SolegramConfig.chatHeaderCall));
-            items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderLookInfo)));
+            items.add(UItem.asButtonCheck(ID_HEADER_WIDE, getString(R.string.SG_ChatHeaderWide), getString(R.string.SG_ChatHeaderWideInfo)).setChecked(SolegramConfig.chatHeaderWide));
+            items.add(UItem.asButtonCheck(ID_HEADER_TEXT_START, getString(R.string.SG_ChatHeaderTextStart), getString(R.string.SG_ChatHeaderTextStartInfo)).setChecked(SolegramConfig.chatHeaderTextStart));
+            items.add(UItem.asShadow(null));
+            if (!SolegramConfig.chatHeaderWide) {
+                final int pos = SolegramConfig.chatHeaderPillPos;
+                items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderPillPos)));
+                items.add(UItem.asRadio(ID_HEADER_POS_CENTER, getString(R.string.SG_ChatHeaderPosCenter)).setChecked(pos == 0));
+                items.add(UItem.asRadio(ID_HEADER_POS_LEFT, getString(R.string.SG_ChatHeaderPosLeft)).setChecked(pos == 1));
+                items.add(UItem.asRadio(ID_HEADER_POS_RIGHT, getString(R.string.SG_ChatHeaderPosRight)).setChecked(pos == 2));
+                items.add(UItem.asShadow(null));
+            }
+            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderRight)));
+            items.add(UItem.asButtonCheck(ID_HEADER_CALL, getString(R.string.SG_ChatHeaderCall), getString(R.string.SG_ChatHeaderCallInfo)).setChecked(SolegramConfig.chatHeaderCall));
+            items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderLiveInfo)));
         }
         items.add(UItem.asButton(ID_HEADER_RESET, R.drawable.msg_reset, getString(R.string.SG_ChatHeaderReset)).red());
         items.add(UItem.asShadow(null));
@@ -2570,7 +2575,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             listView.adapter.update(true);
         }
         if (headerPreview != null) {
-            headerPreview.invalidate();
+            headerPreview.refresh(); // the pills glide to their new places
         }
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "chatHeader");
     }

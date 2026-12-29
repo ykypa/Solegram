@@ -1471,20 +1471,10 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         if (sgTopGlow == null) {
             sgTopGlow = new LinearGradient(0, 0, 0, 1, new int[]{0x38FFFFFF, 0x0CFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.35f, 0.6f}, Shader.TileMode.CLAMP);
             sgBottomShade = new LinearGradient(0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0x1C000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
-            sgRimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0xA6FFFFFF, 0x30FFFFFF, 0x1AFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            sgRimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0x59FFFFFF, 0x1AFFFFFF, 0x0FFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             sgLightGrad = new RadialGradient(0, 0, 1, new int[]{0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         }
-        sgM.setScale(1, r.height());
-        sgM.postTranslate(r.left, r.top);
-        sgTopGlow.setLocalMatrix(sgM);
-        sgFill.setColor(Color.WHITE);
-        sgFill.setAlpha(Math.round(255 * alpha));
-        sgFill.setShader(sgTopGlow);
-        canvas.drawRect(r, sgFill);
-        sgBottomShade.setLocalMatrix(sgM);
-        sgFill.setShader(sgBottomShade);
-        canvas.drawRect(r, sgFill);
-        sgFill.setShader(null);
+        sgFill.setShader(null); // no gradient bands: clean tinted glass, its light is only the rim
         if (light > 0.004f) {
             final float lr = Math.max(r.width(), r.height()) * 0.6f;
             sgM.setScale(lr, lr);
