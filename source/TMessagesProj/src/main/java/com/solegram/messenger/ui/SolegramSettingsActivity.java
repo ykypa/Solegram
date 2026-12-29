@@ -284,6 +284,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_GLASS_PRESET_REAL = 4478;
     private static final int ID_GLASS_PRESET_FROST = 4479;
     private static final int ID_GLASS_PRESET_SIMPLE = 4480;
+    private static final int ID_GLASS_PRESET_MATERIAL = 4545;
     private static final int ID_UI_SCALE = 4481;
     private static final int ID_LAUNCH_ANIMATION = 4485;
     private static final int ID_MONO_AVATARS_LETTERS = 4475;
@@ -816,6 +817,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             // ready-made looks; the sliders below fine-tune whichever is picked
             final int preset = SolegramConfig.glassPresetNow();
             items.add(UItem.asHeader(getString(R.string.SG_GlassPresets)));
+            items.add(UItem.asRadio2(ID_GLASS_PRESET_MATERIAL, getString(R.string.SG_GlassPresetMaterial), getString(R.string.SG_GlassPresetMaterialInfo))
+                .setChecked(preset == SolegramConfig.GLASS_MATERIAL));
             items.add(UItem.asRadio2(ID_GLASS_PRESET_REAL, getString(R.string.SG_GlassPresetReal), getString(R.string.SG_GlassPresetRealInfo))
                 .setChecked(preset == SolegramConfig.GLASS_REALISTIC));
             items.add(UItem.asRadio2(ID_GLASS_PRESET_FROST, getString(R.string.SG_GlassPresetFrost), getString(R.string.SG_GlassPresetFrostInfo))
@@ -3571,8 +3574,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_GLASS_PRESET_REAL:
             case ID_GLASS_PRESET_FROST:
-            case ID_GLASS_PRESET_SIMPLE: {
-                final int preset = item.id == ID_GLASS_PRESET_REAL ? SolegramConfig.GLASS_REALISTIC
+            case ID_GLASS_PRESET_SIMPLE:
+            case ID_GLASS_PRESET_MATERIAL: {
+                final int preset = item.id == ID_GLASS_PRESET_MATERIAL ? SolegramConfig.GLASS_MATERIAL
+                    : item.id == ID_GLASS_PRESET_REAL ? SolegramConfig.GLASS_REALISTIC
                     : item.id == ID_GLASS_PRESET_FROST ? SolegramConfig.GLASS_FROSTED : SolegramConfig.GLASS_SIMPLE;
                 if (SolegramConfig.glassPresetNow() != preset) {
                     SolegramConfig.applyGlassPreset(preset);

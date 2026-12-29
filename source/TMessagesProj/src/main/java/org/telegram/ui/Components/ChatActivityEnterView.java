@@ -2512,6 +2512,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             lockBackgroundDrawable = factory.create(this, colorProvider);
+            lockBackgroundDrawable.sgSetPressable(false); // Solegram: the voice lock island is not a button
             lockBackgroundDrawable.setRadius(dp(18));
             lockBackgroundDrawable.setPadding(dp(3));
 
@@ -2542,6 +2543,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (c == null || c.blurredBackgroundDrawable == null || c.blurredBackgroundDrawable.getColorProvider() == null) return;
             final org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider p = c.blurredBackgroundDrawable.getColorProvider();
             lockBackgroundDrawable = newVoiceGlassFactory.create(this, p);
+            lockBackgroundDrawable.sgSetPressable(false); // Solegram: the voice lock island is not a button
             lockBackgroundDrawable.setRadius(dp(18));
             lockBackgroundDrawable.setPadding(dp(3));
             lockBackgroundDrawable.setShadowAlpha(0f);

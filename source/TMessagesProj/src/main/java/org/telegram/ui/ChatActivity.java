@@ -31908,6 +31908,7 @@ public class ChatActivity extends BaseFragment implements
                             .setShadowColor(0x20000000, 0x20000000)
                             .setShadowLayer(dp(6), 0, dp(2)).build() : BlurredBackgroundProviderImpl.bulletin(themeDelegate))
                     .setRadius(dp(bulletin.isPillStyle() ? 24 : 16))
+                    .sgNotPressable() // Solegram: a notice, not a glass button
                 );
             }
         });

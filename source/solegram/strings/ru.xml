@@ -2410,7 +2410,7 @@
     <string name="SG_CrashCopied">Отчёт скопирован</string>
     <string name="SG_GlassPresets">Стиль стекла</string>
     <string name="SG_GlassPresetReal">Реалистик</string>
-    <string name="SG_GlassPresetRealInfo">Живое стекло с преломлением и бликами — как сейчас</string>
+    <string name="SG_GlassPresetRealInfo">Живое стекло с преломлением и бликами — прежний вид</string>
     <string name="SG_GlassPresetFrost">Фростед</string>
     <string name="SG_GlassPresetFrostInfo">Сильнее размыто: мягкое матовое стекло почти без преломления</string>
     <string name="SG_GlassPresetSimple">Симпл</string>
@@ -2653,4 +2653,6 @@
     <string name="SG_BubblesResetConfirm">Вернуть пузырькам вид по умолчанию? Скругление останется прежним.</string>
     <string name="SG_ChatHeaderAvatar">Аватарка справа в шапке чата</string>
     <string name="SG_ChatHeaderAvatarInfo">Посередине — имя (нажмите, чтобы открыть профиль), справа — аватарка: нажатие открывает меню со звонками и действиями чата. Для новых открытых чатов.</string>
+    <string name="SG_GlassPresetMaterial">Material Glass</string>
+    <string name="SG_GlassPresetMaterialInfo">Плотное цветное матовое стекло с толстым светящимся краем; стеклянные кнопки пружинят при нажатии</string>
 </resources>

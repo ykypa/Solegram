@@ -12,6 +12,9 @@ uniform float refract_intensity;
 uniform float4 foreground_color_premultiplied;
 uniform float dispersion;
 uniform float rim;
+// Material glass (0 = off, 1 = on): dense tinted frost with a thick lit rim, an inner shade at the far edge,
+// a milky scatter and two soft diagonal light streaks inside
+uniform float material;
 // the iOS-like shape (SolegramSquircle): half the base's size and how much its sides are puffed out (beta: top and
 // bottom, gamma: left and right); x = 0 for a plain rounded rect
 uniform float4 squircle;
@@ -109,7 +112,34 @@ half4 main(in float2 fragCoord) {
                   c0.a * 0.15 + c1.a * 0.2 + color.a * 0.3 + c3.a * 0.2 + c4.a * 0.15);
     color.rgb = min(color.rgb, half3(color.a));
   }
-  if (rim > 0.0 && sdRaw < 0.0) {
+  if (material > 0.5 && sdRaw < 0.0) {
+    half2 n2 = half2(sdX - sd, sdY - sd);
+    half nl = length(n2);
+    n2 = nl > 0.0001 ? n2 / nl : half2(0.0, -1.0);
+    // light from above, a little from the left
+    half facing = dot(n2, half2(-0.42, -0.91));
+    half lit = clamp(facing, 0.0, 1.0);
+    half far = clamp(-facing, 0.0, 1.0);
+    half e = edge;                                               // 1 at the outline, 0 past the bevel
+    half strength = 0.55 + rim / 0.35 * 0.45;
+    // milky scatter: the frost lifts the colours a little everywhere
+    color.rgb = color.rgb + half3(0.035) * (half3(color.a) - color.rgb);
+    // a broad soft glow across the lit part of the bevel and a crisp line on the outline
+    half outline = 1.0 - smoothstep(0.6, 2.2, -sd);
+    half glow = e * e * (0.34 * lit + 0.10) * strength;
+    half line = outline * (0.55 * lit + 0.18) * strength;
+    // two soft streaks of light across the body, from the top left down to the right
+    float2 q = pf / max(size, float2(1.0));
+    float d = (q.x + q.y) * 0.7071;
+    float s1 = (d + 0.3) / 0.2;
+    float s2 = (d - 0.22) / 0.1;
+    half streak = half(0.06 * exp(-s1 * s1) + 0.035 * exp(-s2 * s2));
+    streak *= half(1.0 - smoothstep(0.75, 1.0, length(q)));
+    half spec = clamp(glow + line + streak * strength, 0.0, 1.0);
+    color.rgb = color.rgb + half3(spec) * (half3(color.a) - color.rgb);
+    // the far (lower) inner edge in a soft shade: the glass's thickness
+    color.rgb *= 1.0 - 0.16 * strength * far * e * e;
+  } else if (rim > 0.0 && sdRaw < 0.0) {
     // light from the top left, as on real glass: the edges facing it and the opposite ones shine, the flanks
     // much less; a crisp line right on the outline gives the glass its edge, a soft glow across the bevel its
     // thickness, and a faint shade along the far inner edge its depth (it used to be one even glow all round)

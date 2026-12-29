@@ -165,6 +165,11 @@ public class BlurredBackgroundDrawableViewFactory {
 
         drawable.setColorProvider(provider);
         drawable.setOutset(outsetX, outsetY);
+        if (view != null) {
+            // Solegram: Material glass press watches touches and finds the glass by its host's place on the screen
+            drawable.sgSetHost(view);
+            com.solegram.messenger.ui.SolegramGlassPress.register(drawable);
+        }
 
         if (linkedViews != null && view != null) {
             linkedViews.add(view);

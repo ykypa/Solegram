@@ -105,6 +105,8 @@ public class SolegramConfig {
     public static int glassOpacity = 35;
     public static int glassBlur = 40;
     public static int glassHighlight = 0;
+    /** Material glass (3.6.3-beta9): dense tonal frost with a thick lit rim — the «Material Glass» style, the default. */
+    public static boolean glassMaterial = true;
     /** Faster transfers: 0 as Telegram, 1 fast (larger parts, more at once), 2 the most the servers take. */
     public static volatile int transferBoost = 1;
     /** The glass switch of the Glass page; off takes the glass of menus, sheets, controls and the rest with it. */
@@ -647,6 +649,7 @@ public class SolegramConfig {
         glassBlur = clamp(p.getInt("glassBlur", 40), 0, 300);
         transferBoost = clamp(p.getInt("transferBoost", 1), 0, 2);
         glassHighlight = clamp(p.getInt("glassHighlight", 0), 0, 300);
+        glassMaterial = p.getBoolean("glassMaterial", true);
         glassOn = p.getBoolean("glassOn", true);
         glassTint = clamp(p.getInt("glassTint", 0), 0, SolegramGlass.TINT_COLORS.length - 1);
         glassTintAmount = clamp(p.getInt("glassTintAmount", 25), 0, 60);
@@ -1305,14 +1308,35 @@ public class SolegramConfig {
     private static void migrateGlassDefaults() {
         try {
             final SharedPreferences p = prefs();
-            if (p.getInt("glassDefaultsVersion", 0) >= GLASS_DEFAULTS_VERSION) {
+            if (p.getInt("glassDefaultsVersion", 0) < GLASS_DEFAULTS_VERSION) {
+                final SharedPreferences.Editor editor = p.edit();
+                writeGlassDefaults(editor);
+                editor.putInt("glassDefaultsVersion", GLASS_DEFAULTS_VERSION).commit();
+                // textured glass is Telegram's own setting: switched on a moment later, once the app is up
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(SolegramConfig::enableTexturedGlass);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        migrateMaterialGlass(); // last: a fresh install gets the defaults above, then the Material look over them
+    }
+
+    /** Once (3.6.3-beta9): everyone gets the Material Glass look; the other styles stay a tap away on the Glass page. */
+    private static void migrateMaterialGlass() {
+        try {
+            final SharedPreferences p = prefs();
+            if (p.getBoolean("glassMaterialDefault", false)) {
                 return;
             }
+            // only the look (sliders + material): glass switched off for speed stays off
             final SharedPreferences.Editor editor = p.edit();
-            writeGlassDefaults(editor);
-            editor.putInt("glassDefaultsVersion", GLASS_DEFAULTS_VERSION).commit();
-            // textured glass is Telegram's own setting: switched on a moment later, once the app is up
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(SolegramConfig::enableTexturedGlass);
+            for (int i = 0; i < GLASS_PRESET_KEYS.length; i++) {
+                editor.putInt(GLASS_PRESET_KEYS[i], GLASS_PRESETS[GLASS_MATERIAL][i]);
+            }
+            editor.putBoolean("glassMaterial", true).putBoolean("glassMaterialDefault", true).commit();
+            if (p.getBoolean("glassOn", true)) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(SolegramConfig::enableTexturedGlass);
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -1332,13 +1356,17 @@ public class SolegramConfig {
         }
     }
 
-    /** Glass presets: «Реалистик» = Solegram's look (the defaults), «Фростед» = more blur, little refraction, «Симпл» = nearly plain panels. */
-    public static final int GLASS_REALISTIC = 0, GLASS_FROSTED = 1, GLASS_SIMPLE = 2;
+    /**
+     * Glass presets: «Реалистик» = Solegram's former look, «Фростед» = more blur, little refraction, «Симпл» = nearly plain
+     * panels, «Material Glass» = dense tonal frost with a thick lit rim (the shader's material mode), the default since 3.6.3.
+     */
+    public static final int GLASS_REALISTIC = 0, GLASS_FROSTED = 1, GLASS_SIMPLE = 2, GLASS_MATERIAL = 3;
     // thickness, refraction, index, dispersion, rim, opacity, blur, highlight
     private static final int[][] GLASS_PRESETS = {
         {75, 35, 130, 40, 35, 35, 40, 0},
         {55, 8, 115, 0, 25, 55, 150, 0},
         {25, 0, 100, 0, 0, 90, 130, 0},
+        {150, 110, 140, 0, 60, 42, 80, 0},
     };
     private static final String[] GLASS_PRESET_KEYS = {"glassThickness", "glassRefraction", "glassIndex", "glassDispersion",
         "glassRim", "glassOpacity", "glassBlur", "glassHighlight"};
@@ -1348,21 +1376,26 @@ public class SolegramConfig {
             return;
         }
         final SharedPreferences.Editor editor = prefs().edit();
+        writeGlassPreset(editor, preset);
+        editor.commit();
+        reload();
+    }
+
+    private static void writeGlassPreset(SharedPreferences.Editor editor, int preset) {
         for (int i = 0; i < GLASS_PRESET_KEYS.length; i++) {
             editor.putInt(GLASS_PRESET_KEYS[i], GLASS_PRESETS[preset][i]);
         }
         editor.putBoolean("glassOn", true)
             .putBoolean("glassPreviewLook", preset != GLASS_SIMPLE)
-            .putBoolean("glassVibrancy", false);
-        editor.commit();
-        reload();
+            .putBoolean("glassVibrancy", false)
+            .putBoolean("glassMaterial", preset == GLASS_MATERIAL);
     }
 
     /** The preset the glass sliders match now, or -1 (the user's own mix). */
     public static int glassPresetNow() {
         final int[] now = {glassThickness, glassRefraction, glassIndex, glassDispersion, glassRim, glassOpacity, glassBlur, glassHighlight};
         for (int p = 0; p < GLASS_PRESETS.length; p++) {
-            if (java.util.Arrays.equals(now, GLASS_PRESETS[p])) {
+            if ((p == GLASS_MATERIAL) == glassMaterial && java.util.Arrays.equals(now, GLASS_PRESETS[p])) {
                 return p;
             }
         }
@@ -1373,6 +1406,7 @@ public class SolegramConfig {
     public static void resetGlass() {
         final SharedPreferences.Editor editor = prefs().edit();
         writeGlassDefaults(editor);
+        writeGlassPreset(editor, GLASS_MATERIAL); // the default look since 3.6.3
         editor.commit();
         reload();
         enableTexturedGlass();

@@ -2410,7 +2410,7 @@
     <string name="SG_CrashCopied">Report copied</string>
     <string name="SG_GlassPresets">Glass style</string>
     <string name="SG_GlassPresetReal">Realistic</string>
-    <string name="SG_GlassPresetRealInfo">Living glass with refraction and highlights — as now</string>
+    <string name="SG_GlassPresetRealInfo">Living glass with refraction and highlights — the former look</string>
     <string name="SG_GlassPresetFrost">Frosted</string>
     <string name="SG_GlassPresetFrostInfo">More blur: soft matte glass with almost no refraction</string>
     <string name="SG_GlassPresetSimple">Simple</string>
@@ -2653,4 +2653,6 @@
     <string name="SG_BubblesResetConfirm">Bring the bubbles back to the default look? The corner radius stays as it is.</string>
     <string name="SG_ChatHeaderAvatar">Avatar on the right of the chat header</string>
     <string name="SG_ChatHeaderAvatarInfo">The name in the middle (tap to open the profile), the avatar on the right: a tap opens the menu with calls and chat actions. For chats opened afterwards.</string>
+    <string name="SG_GlassPresetMaterial">Material Glass</string>
+    <string name="SG_GlassPresetMaterialInfo">Dense coloured frost with a thick glowing edge; glass buttons swell when pressed</string>
 </resources>

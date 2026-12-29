@@ -111,8 +111,46 @@ public final class SolegramGlass {
         return SolegramConfig.glassVibrancy;
     }
 
+    /** Material glass on (the «Material Glass» style and the glass switched on). */
+    public static boolean material() {
+        return SolegramConfig.glassMaterial && SolegramConfig.glassOn;
+    }
+
+    /**
+     * Material glass's tonal colour: the tint (or the theme's accent) as a Material "container" — light and soft on a light
+     * theme, deep and muted on a dark one, so the glass reads as coloured frost, not as a coloured plate.
+     */
+    public static int materialContainer() {
+        int base = tintColor();
+        if (base == 0) {
+            base = Theme.getColor(Theme.key_chats_actionBackground) | 0xFF000000;
+        }
+        final float[] hsl = new float[3];
+        ColorUtils.colorToHSL(base, hsl);
+        if (Theme.isCurrentThemeDark()) {
+            hsl[1] = Math.min(hsl[1], 0.38f);
+            hsl[2] = 0.3f;
+        } else {
+            hsl[1] = Math.min(hsl[1], 0.62f);
+            hsl[2] = 0.86f;
+        }
+        return ColorUtils.HSLToColor(hsl);
+    }
+
     /** Glass fill colour with the chosen tint mixed in; the alpha stays as Telegram computed it. */
     public static int tint(int color) {
+        if (material() && color != 0) {
+            // the container's hue; its lightness only where the colour is a surface near it (a dark veil over media
+            // under white icons keeps its darkness, so the icons stay readable)
+            final float[] c = new float[3], t = new float[3];
+            ColorUtils.colorToHSL(color | 0xFF000000, c);
+            ColorUtils.colorToHSL(materialContainer(), t);
+            final float near = Math.abs(c[2] - t[2]) < 0.3f ? 0.72f : 0.12f;
+            c[0] = t[0];
+            c[1] = c[1] + (t[1] - c[1]) * (c[1] < 0.1f || near > 0.5f ? 0.72f : 0.3f);
+            c[2] = c[2] + (t[2] - c[2]) * near;
+            return ColorUtils.setAlphaComponent(ColorUtils.HSLToColor(c), Color.alpha(color));
+        }
         final int tint = tintColor();
         if (tint == 0 || SolegramConfig.glassTintAmount <= 0) {
             return color;

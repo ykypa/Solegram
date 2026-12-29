@@ -49,7 +49,7 @@ public final class SolegramThemeShare {
         "avatarCorners", "useSystemFont", "centerTitle", "monetAccent", "showSeconds", "mainTitle",
         "iconPack", "iconSolarDefault",
         "glassOn", "glassThickness", "glassRefraction", "glassIndex", "glassDispersion", "glassRim", "glassOpacity", "glassBlur",
-        "glassHighlight", "glassTint", "glassTintAmount", "glassShadow", "glassSquircle", "glassVibrancy", "glassMenus",
+        "glassHighlight", "glassTint", "glassTintAmount", "glassShadow", "glassSquircle", "glassVibrancy", "glassMaterial", "glassMenus",
         "glassPreviewLook", "glassHeaderButtons", "glassCallScreen", "frostedHeaders", "liquidControls", "liquidMotion",
         "iosInputBar", "tabsLayout", "typingAnimation", "shapeProgress", "streaks", "newPlayer", "animatedAvatars",
         "nowPlayingBlurBackground", "nowPlayingVinyl", "nowPlayingProgress", "nowPlayingEqualizer", "nowPlayingAccent",

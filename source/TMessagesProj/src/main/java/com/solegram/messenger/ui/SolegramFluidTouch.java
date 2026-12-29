@@ -128,6 +128,11 @@ public final class SolegramFluidTouch {
         if (root == null || event == null) {
             return;
         }
+        try {
+            SolegramGlassPress.onTouch(root, event); // Material glass buttons swell under the finger (only watches too)
+        } catch (Throwable e) {
+            org.telegram.messenger.FileLog.e(e);
+        }
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             releaseNow();

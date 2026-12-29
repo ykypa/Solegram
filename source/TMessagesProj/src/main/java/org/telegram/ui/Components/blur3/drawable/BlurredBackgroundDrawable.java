@@ -1223,10 +1223,99 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
 
 
+    // region Solegram: Material glass press (SolegramGlassPress): a spring swell and a soft light at the finger, draw-time only
+    private java.lang.ref.WeakReference<android.view.View> sgHostRef;
+    private boolean sgPressableFlag = true;
+    public float sgScale = 1f, sgLight;
+    private float sgLightX, sgLightY;
+    public androidx.dynamicanimation.animation.SpringAnimation sgScaleSpring, sgLightSpring;
+    private android.graphics.Paint sgLightPaint;
+    private final android.graphics.Matrix sgLightMatrix = new android.graphics.Matrix();
+
+    /** The view whose canvas draws this glass (its bounds are in that view's coordinates). */
+    public void sgSetHost(android.view.View host) {
+        sgHostRef = host != null ? new java.lang.ref.WeakReference<>(host) : null;
+    }
+
+    public android.view.View sgHost() {
+        return sgHostRef != null ? sgHostRef.get() : null;
+    }
+
+    /** Off for glass that is not a button (big islands, panels). */
+    public void sgSetPressable(boolean pressable) {
+        sgPressableFlag = pressable;
+    }
+
+    /** {@link #sgSetPressable}(false), for chains. */
+    public BlurredBackgroundDrawable sgNotPressable() {
+        sgPressableFlag = false;
+        return this;
+    }
+
+    public boolean sgPressable() {
+        return sgPressableFlag;
+    }
+
+    public float sgBoundsLeft() {
+        return boundProps.boundsWithPadding.left;
+    }
+
+    public float sgBoundsTop() {
+        return boundProps.boundsWithPadding.top;
+    }
+
+    public void sgLightTo(float x, float y) {
+        sgLightX = x;
+        sgLightY = y;
+    }
+
+    private void sgDrawLight(Canvas canvas) {
+        final android.graphics.Rect b = boundProps.boundsWithPadding;
+        final float r = Math.max(b.width(), b.height()) * 0.55f;
+        if (r <= 1) {
+            return;
+        }
+        if (sgLightPaint == null) {
+            sgLightPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            sgLightPaint.setShader(new android.graphics.RadialGradient(0, 0, 1,
+                new int[]{0x66FFFFFF, 0x26FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        }
+        final android.graphics.Matrix m = sgLightMatrix;
+        m.setScale(r, r);
+        m.postTranslate(sgLightX, sgLightY);
+        sgLightPaint.getShader().setLocalMatrix(m);
+        sgLightPaint.setAlpha(Math.round(255 * sgLight * (getAlpha() / 255f)));
+        canvas.save();
+        if (boundProps.path != null && !boundProps.path.isEmpty()) {
+            canvas.clipPath(boundProps.path);
+        } else {
+            canvas.clipRect(b);
+        }
+        canvas.drawCircle(sgLightX, sgLightY, r, sgLightPaint);
+        canvas.restore();
+    }
+    // endregion
+
     /* Drawing */
 
     @Override
     public void draw(@NonNull Canvas canvas) {
+        final boolean sgPressing = sgScale != 1f || sgLight > 0.004f;
+        if (sgPressing) {
+            final android.graphics.Rect b = boundProps.boundsWithPadding;
+            canvas.save();
+            canvas.scale(sgScale, sgScale, b.exactCenterX(), b.exactCenterY());
+            sgDrawInner(canvas);
+            if (sgLight > 0.004f && !boundProps.boundsWithPadding.isEmpty()) {
+                sgDrawLight(canvas);
+            }
+            canvas.restore();
+        } else {
+            sgDrawInner(canvas);
+        }
+    }
+
+    private void sgDrawInner(@NonNull Canvas canvas) {
         checkThemeColors();
         checkGlassSettings();
         if (boundProps.squircleSetting != com.solegram.messenger.ui.SolegramSquircle.enabled()) {
