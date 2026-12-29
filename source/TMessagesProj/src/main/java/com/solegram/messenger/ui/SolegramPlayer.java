@@ -135,7 +135,8 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
     private LyricsView lyricsView;
     private TextView titleView, artistView, timeLeft, timeRight, sourceView;
     private SolegramCometProgress progress;
-    private ImageView playButton, prevButton, nextButton, shuffleButton, repeatButton, lyricsButton, queueButton;
+    private ImageView shuffleButton, repeatButton, lyricsButton, queueButton;
+    private MaterialControls sgControlsView;
     private PlayPauseDrawable playDrawable;
 
     private SolegramPlayer(Activity activity) {
@@ -398,44 +399,17 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         controls.setClipChildren(false);
         controls.setClipToPadding(false);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        shuffleButton = iconButton(context, R.drawable.player_new_shuffle, 26);
-        prevButton = iconButton(context, R.drawable.sg_player_prev, 40);
-        nextButton = iconButton(context, R.drawable.sg_player_next, 40);
-        repeatButton = iconButton(context, R.drawable.player_new_repeatall, 26);
-        playButton = new ImageView(context);
+        shuffleButton = iconButton(context, R.drawable.player_new_shuffle, 24);
+        repeatButton = iconButton(context, R.drawable.player_new_repeatall, 24);
         playDrawable = new PlayPauseDrawable(28);
-        playDrawable.setColor(0xFF111111);
-        playButton.setImageDrawable(playDrawable);
-        playButton.setScaleType(ImageView.ScaleType.CENTER);
-        playButton.setBackground(Theme.createCircleDrawable(dp(72), Color.WHITE));
-        controls.addView(shuffleButton, LayoutHelper.createLinear(0, 48, 1f));
-        controls.addView(prevButton, LayoutHelper.createLinear(0, 56, 1f));
-        controls.addView(playButton, LayoutHelper.createLinear(72, 72, 8, 0, 8, 0));
-        controls.addView(nextButton, LayoutHelper.createLinear(0, 56, 1f));
-        controls.addView(repeatButton, LayoutHelper.createLinear(0, 48, 1f));
+        playDrawable.setColor(Color.WHITE);
+        // prev / play / next: Material glass buttons that swell and change shape under the finger
+        sgControlsView = new MaterialControls(context);
+        controls.addView(shuffleButton, LayoutHelper.createLinear(44, 44, Gravity.CENTER_VERTICAL));
+        controls.addView(sgControlsView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 6, 0, 6, 0));
+        controls.addView(repeatButton, LayoutHelper.createLinear(44, 44, Gravity.CENTER_VERTICAL));
         content.addView(controls, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 80, 0, 10, 0, 0));
 
-        playButton.setOnClickListener(v -> {
-            final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-            if (mo == null) {
-                return;
-            }
-            v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).withEndAction(() ->
-                v.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start()).start();
-            if (MediaController.getInstance().isMessagePaused()) {
-                MediaController.getInstance().playMessage(mo);
-            } else {
-                MediaController.getInstance().pauseMessage(mo);
-            }
-        });
-        prevButton.setOnClickListener(v -> {
-            nudge(v, -1);
-            MediaController.getInstance().playPreviousMessage();
-        });
-        nextButton.setOnClickListener(v -> {
-            nudge(v, 1);
-            MediaController.getInstance().playNextMessage();
-        });
         shuffleButton.setOnClickListener(v -> {
             SolegramIconMotion.play(v, SolegramIconMotion.POP);
             MediaController.getInstance().setPlaybackOrderType(SharedConfig.shuffleMusic ? 0 : 2);
@@ -611,7 +585,19 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             v.setScaleType(ImageView.ScaleType.FIT_CENTER);
             v.setPadding((int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f));
         }
-        v.setBackground(Theme.createSelectorDrawable(0x26FFFFFF, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        final GlassChip chip = new GlassChip(v);
+        v.setBackground(chip);
+        sgChips.add(chip);
+        // the chip swells under the finger by itself (the icon's own motions keep the view's scale)
+        v.setOnTouchListener((view, e) -> {
+            final int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                chip.press(true);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                chip.press(false);
+            }
+            return false;
+        });
         return v;
     }
 
@@ -760,6 +746,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             tint = 0xFF2A2A35;
             tint2 = 0xFF111118;
             background.invalidate();
+            sgGlassChanged();
             return;
         }
         try {
@@ -780,11 +767,15 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             blurred = null;
         }
         background.invalidate();
+        sgGlassChanged();
     }
 
     private void updatePlayState(boolean animated) {
         final boolean paused = MediaController.getInstance().isMessagePaused();
         playDrawable.setPause(!paused, animated);
+        if (sgControlsView != null) {
+            sgControlsView.setPaused(paused, animated);
+        }
         progress.setPlaying(!paused);
         cover.setPlaying(!paused);
     }
@@ -812,13 +803,16 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         if (shuffleButton == null) {
             return;
         }
-        shuffleButton.setAlpha(SharedConfig.shuffleMusic ? 1f : 0.45f);
+        shuffleButton.setImageAlpha(SharedConfig.shuffleMusic ? 255 : 110);
+        sgChip(shuffleButton, SharedConfig.shuffleMusic);
         final int mode = SharedConfig.repeatMode;
-        repeatButton.setAlpha(mode == 0 ? 0.45f : 1f);
+        repeatButton.setImageAlpha(mode == 0 ? 110 : 255);
+        sgChip(repeatButton, mode != 0);
         final android.graphics.drawable.Drawable d = getContext().getResources().getDrawable(mode == 2 ? R.drawable.player_new_repeatone : R.drawable.player_new_repeatall).mutate();
         d.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
         repeatButton.setImageDrawable(d);
-        lyricsButton.setAlpha(showingLyrics ? 1f : 0.6f);
+        lyricsButton.setImageAlpha(showingLyrics ? 255 : 150);
+        sgChip(lyricsButton, showingLyrics);
     }
 
     // ------------------------------------------------------------------ lyrics
@@ -934,6 +928,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         chipRow(column, R.string.SG_PlayerBackground, new int[]{R.string.SG_PlayerBgCover, R.string.SG_PlayerBgGradient, R.string.SG_PlayerBgDark}, () -> bgStyle, i -> {
             bgStyle = i;
             background.invalidate();
+            sgGlassChanged();
         });
         chipRow(column, R.string.SG_PlayerCover, new int[]{R.string.SG_PlayerCoverSquare, R.string.SG_PlayerCoverRound, R.string.SG_PlayerCoverVinyl}, () -> coverStyle, i -> {
             coverStyle = i;
@@ -1008,10 +1003,33 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
 
         @Override
         protected void onDraw(Canvas canvas) {
-            final int w = getWidth(), h = getHeight();
+            paintBackground(canvas, getWidth(), getHeight());
+        }
+
+        /** The background as drawn on the screen (also what the glass buttons refract). */
+        // shaders made once per size / colours / style (the glass buttons paint this many times a frame)
+        private Shader shaderMain, shaderShade;
+        private long shaderKey = Long.MIN_VALUE;
+
+        private void ensureShaders(int w, int h) {
+            final long key = ((long) w * 31 + h) * 31 * 31 * 31 + ((long) tint * 31 + tint2) * 31 + bgStyle;
+            if (key == shaderKey && shaderMain != null) {
+                return;
+            }
+            shaderKey = key;
+            if (bgStyle == BG_DARK) {
+                shaderMain = new RadialGradient(w / 2f, h * 0.3f, Math.max(1, w), ColorUtils.setAlphaComponent(tint, 0x55), 0, Shader.TileMode.CLAMP);
+            } else {
+                shaderMain = new LinearGradient(0, 0, w * 0.4f, Math.max(1, h), tint, tint2, Shader.TileMode.CLAMP);
+            }
+            shaderShade = new LinearGradient(0, 0, 0, Math.max(1, h), new int[]{0x59000000, 0x40000000, 0xB3000000}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        }
+
+        void paintBackground(Canvas canvas, int w, int h) {
+            ensureShaders(w, h);
             if (bgStyle == BG_DARK) {
                 canvas.drawColor(0xFF0E0E12);
-                paint.setShader(new RadialGradient(w / 2f, h * 0.3f, w, ColorUtils.setAlphaComponent(tint, 0x55), 0, Shader.TileMode.CLAMP));
+                paint.setShader(shaderMain);
                 canvas.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
                 return;
@@ -1022,11 +1040,11 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 matrix.postScale(s, s);
                 matrix.postTranslate((w - blurred.getWidth() * s) / 2f, (h - blurred.getHeight() * s) / 2f);
                 canvas.drawBitmap(blurred, matrix, paint);
-                shade.setShader(new LinearGradient(0, 0, 0, h, new int[]{0x59000000, 0x40000000, 0xB3000000}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                shade.setShader(shaderShade);
                 canvas.drawRect(0, 0, w, h, shade);
                 return;
             }
-            paint.setShader(new LinearGradient(0, 0, w * 0.4f, h, tint, tint2, Shader.TileMode.CLAMP));
+            paint.setShader(shaderMain);
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
         }
@@ -1408,6 +1426,431 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
                 final TextView t = lines.get(at);
                 final int target = Math.max(0, t.getTop() + column.getTop() - getHeight() / 3);
                 glideTo(target);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Material glass (buttons of the player)
+
+    private final int[] sgLocA = new int[2], sgLocB = new int[2];
+    private final Path sgGlassPath = new Path();
+    private final Paint sgFill = new Paint(Paint.ANTI_ALIAS_FLAG), sgRim = new Paint(Paint.ANTI_ALIAS_FLAG), sgLight = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private LinearGradient sgTopGlow, sgBottomShade, sgRimGrad, sgStreak;
+    private RadialGradient sgLightGrad;
+    private final android.graphics.Matrix sgM = new android.graphics.Matrix();
+
+    private final java.util.ArrayList<GlassChip> sgChips = new java.util.ArrayList<>();
+
+    private void sgGlassChanged() {
+        if (sgControlsView != null) {
+            sgControlsView.invalidate();
+        }
+        for (GlassChip c : sgChips) {
+            c.invalidateSelf();
+            c.host.invalidate();
+        }
+    }
+
+    private void sgChip(ImageView v, boolean on) {
+        if (v.getBackground() instanceof GlassChip) {
+            ((GlassChip) v.getBackground()).setOn(on);
+        }
+    }
+
+    /** The glass's tone: the cover's colour as a light container (deep = the strong one under white icons). */
+    private int sgTone(boolean deep) {
+        return deep ? ColorUtils.blendARGB(tint, Color.WHITE, 0.24f) : ColorUtils.blendARGB(tint, Color.WHITE, 0.66f);
+    }
+
+    /** A dark icon for light glass, in the cover's hue. */
+    private int sgIconOnLight() {
+        return ColorUtils.blendARGB(tint, Color.BLACK, 0.45f);
+    }
+
+    /**
+     * One piece of Material glass: what is behind (the player's background) a little magnified, the tone over it, a soft
+     * light at the top, a shade at the bottom, a faint streak, a light rim, and the finger's light.
+     */
+    private void sgDrawGlass(Canvas canvas, View host, RectF r, float radius, boolean deep, float alpha, float lx, float ly, float light) {
+        if (r.width() < 1 || r.height() < 1) {
+            return;
+        }
+        sgGlassPath.rewind();
+        sgGlassPath.addRoundRect(r, radius, radius, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(sgGlassPath);
+        // the refraction: the background under the glass, magnified about its centre (a thick lens)
+        if (background != null && background.getWidth() > 0) {
+            host.getLocationInWindow(sgLocA);
+            background.getLocationInWindow(sgLocB);
+            final float dx = sgLocA[0] - sgLocB[0], dy = sgLocA[1] - sgLocB[1];
+            canvas.save();
+            canvas.scale(1.12f, 1.12f, r.centerX(), r.centerY());
+            canvas.translate(-dx, -dy);
+            background.paintBackground(canvas, background.getWidth(), background.getHeight());
+            canvas.restore();
+        }
+        final int tone = sgTone(deep);
+        sgFill.setShader(null);
+        sgFill.setColor(ColorUtils.setAlphaComponent(tone, Math.round((deep ? 0xC4 : 0x9E) * alpha)));
+        canvas.drawRect(r, sgFill);
+        if (sgTopGlow == null) {
+            sgTopGlow = new LinearGradient(0, 0, 0, 1, new int[]{0x38FFFFFF, 0x0CFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.35f, 0.6f}, Shader.TileMode.CLAMP);
+            sgBottomShade = new LinearGradient(0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0x1C000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+            sgRimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0xA6FFFFFF, 0x30FFFFFF, 0x1AFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            sgStreak = new LinearGradient(0, 0, 1, 1, new int[]{0x00FFFFFF, 0x10FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x0AFFFFFF, 0x00FFFFFF},
+                new float[]{0.12f, 0.24f, 0.36f, 0.56f, 0.64f, 0.72f}, Shader.TileMode.CLAMP);
+            sgLightGrad = new RadialGradient(0, 0, 1, new int[]{0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        }
+        sgM.setScale(1, r.height());
+        sgM.postTranslate(r.left, r.top);
+        sgTopGlow.setLocalMatrix(sgM);
+        sgFill.setColor(Color.WHITE);
+        sgFill.setAlpha(Math.round(255 * alpha));
+        sgFill.setShader(sgTopGlow);
+        canvas.drawRect(r, sgFill);
+        sgBottomShade.setLocalMatrix(sgM);
+        sgFill.setShader(sgBottomShade);
+        canvas.drawRect(r, sgFill);
+        sgM.setScale(r.width(), r.height());
+        sgM.postTranslate(r.left, r.top);
+        sgStreak.setLocalMatrix(sgM);
+        sgFill.setShader(sgStreak);
+        canvas.drawRect(r, sgFill);
+        sgFill.setShader(null);
+        if (light > 0.004f) {
+            final float lr = Math.max(r.width(), r.height()) * 0.6f;
+            sgM.setScale(lr, lr);
+            sgM.postTranslate(lx, ly);
+            sgLightGrad.setLocalMatrix(sgM);
+            sgLight.setShader(sgLightGrad);
+            sgLight.setAlpha(Math.round(255 * light * alpha));
+            canvas.drawCircle(lx, ly, lr, sgLight);
+        }
+        canvas.restore();
+        // the rim: bright at the top, faint at the bottom
+        final float sw = AndroidUtilities.dpf2(1.1f);
+        sgM.setScale(1, r.height());
+        sgM.postTranslate(r.left, r.top);
+        sgRimGrad.setLocalMatrix(sgM);
+        sgRim.setStyle(Paint.Style.STROKE);
+        sgRim.setStrokeWidth(sw);
+        sgRim.setShader(sgRimGrad);
+        sgRim.setAlpha(Math.round(255 * alpha));
+        final float in = sw / 2f;
+        final float rr = Math.max(0, radius - in);
+        canvas.drawRoundRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rr, rr, sgRim);
+    }
+
+    /** A round glass chip behind an icon button (light glass; brighter when its mode is on). */
+    private class GlassChip extends android.graphics.drawable.Drawable {
+        final View host;
+        private final RectF rect = new RectF();
+        private boolean on;
+        private float scale = 1f;
+        private ValueAnimator anim;
+
+        void press(boolean down) {
+            if (anim != null) {
+                anim.cancel();
+            }
+            anim = ValueAnimator.ofFloat(scale, down ? 1.1f : 1f);
+            anim.setDuration(down ? 140 : 420);
+            anim.setInterpolator(down ? CubicBezierInterpolator.EASE_OUT : new android.view.animation.OvershootInterpolator(2.6f));
+            anim.addUpdateListener(a -> {
+                scale = (float) a.getAnimatedValue();
+                invalidateSelf();
+                host.invalidate();
+            });
+            anim.start();
+        }
+
+        GlassChip(View host) {
+            this.host = host;
+        }
+
+        void setOn(boolean on) {
+            if (this.on != on) {
+                this.on = on;
+                invalidateSelf();
+            }
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            final android.graphics.Rect b = getBounds();
+            final float d = (Math.min(b.width(), b.height()) - dp(4)) * scale;
+            rect.set(b.centerX() - d / 2f, b.centerY() - d / 2f, b.centerX() + d / 2f, b.centerY() + d / 2f);
+            sgDrawGlass(canvas, host, rect, d / 2f, false, on ? 0.62f : 0.4f, 0, 0, 0);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Previous / play-pause / next as Material glass: side pills and a rounded square in the middle (a wide pill while
+     * paused). Under the finger a button swells on a spring and changes its shape (a pill gets squarer, the square
+     * rounds into a pill), its neighbours make room, a soft light follows the finger; released, it springs back.
+     */
+    private class MaterialControls extends View {
+        private static final float SIDE = 0.66f, MID_PLAY = 1.3f, MID_PAUSED = 1.6f;
+        private final float[] wv = {SIDE, MID_PLAY, SIDE}, wvel = new float[3];
+        private final float[] cv = {1f, 0.46f, 1f}, cvel = new float[3];
+        private final float[] hv = {1f, 1f, 1f}, hvel = new float[3];
+        private final RectF[] rects = {new RectF(), new RectF(), new RectF()};
+        private final android.graphics.drawable.Drawable prevIcon, nextIcon;
+        private boolean paused;
+        private int pressed = -1;
+        private float lightX, lightY, light, lightVel;
+        private long lastFrame;
+        private boolean moving;
+
+        MaterialControls(Context context) {
+            super(context);
+            prevIcon = context.getResources().getDrawable(R.drawable.sg_player_prev).mutate();
+            nextIcon = context.getResources().getDrawable(R.drawable.sg_player_next).mutate();
+            playDrawable.setCallback(this);
+            setContentDescription(getString(R.string.SG_PlayerNowPlaying));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setFocusable(true);
+            // TalkBack: previous / play-pause / next as actions of this one view
+            setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.sg_player_prev_action, getString(R.string.AccDescrPrevious)));
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,
+                        getString(paused ? R.string.AccActionPlay : R.string.AccActionPause)));
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.sg_player_next_action, getString(R.string.Next)));
+                }
+
+                @Override
+                public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    if (action == R.id.sg_player_prev_action) {
+                        click(0);
+                        return true;
+                    }
+                    if (action == R.id.sg_player_next_action) {
+                        click(2);
+                        return true;
+                    }
+                    if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) {
+                        click(1);
+                        return true;
+                    }
+                    return super.performAccessibilityAction(host, action, args);
+                }
+            });
+        }
+
+        @Override
+        protected boolean verifyDrawable(@NonNull android.graphics.drawable.Drawable who) {
+            return who == playDrawable || super.verifyDrawable(who);
+        }
+
+        void setPaused(boolean paused, boolean animated) {
+            this.paused = paused;
+            if (!animated) {
+                for (int i = 0; i < 3; i++) {
+                    wv[i] = targetW(i);
+                    cv[i] = targetC(i);
+                    wvel[i] = cvel[i] = 0;
+                }
+            }
+            kick();
+        }
+
+        private float targetW(int i) {
+            float w = i == 1 ? (paused ? MID_PAUSED : MID_PLAY) : SIDE;
+            if (pressed >= 0) {
+                w *= i == pressed ? 1.24f : 0.88f;
+            }
+            return w;
+        }
+
+        private float targetC(int i) {
+            final boolean round = i != 1 || paused;  // pills; the playing middle is a rounded square
+            if (i == pressed) {
+                return round ? 0.6f : 1f;            // the shape turns: a pill squarer, the square into a pill
+            }
+            return round ? 1f : 0.46f;
+        }
+
+        private void kick() {
+            if (!moving) {
+                lastFrame = 0; // a new motion from rest (while moving, the frame clock goes on)
+            }
+            moving = true;
+            invalidate();
+        }
+
+        private float spring(float[] v, float[] vel, int i, float target, float dt, float k, float ratio) {
+            final float d = 2f * ratio * (float) Math.sqrt(k);
+            final float a = k * (target - v[i]) - d * vel[i];
+            vel[i] += a * dt;
+            v[i] += vel[i] * dt;
+            return Math.abs(target - v[i]) + Math.abs(vel[i]) * 0.02f;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            final long now = SystemClock.uptimeMillis();
+            float dt = lastFrame == 0 ? 0.016f : Math.min(0.032f, (now - lastFrame) / 1000f);
+            lastFrame = now;
+            float rest = dt <= 0 && moving ? 1f : 0f; // two draws in one millisecond: the motion goes on
+            // physics in small steps: steady on any refresh rate
+            while (dt > 0) {
+                final float step = Math.min(dt, 1 / 120f);
+                dt -= step;
+                rest = 0;
+                for (int i = 0; i < 3; i++) {
+                    final boolean in = i == pressed;
+                    rest += spring(wv, wvel, i, targetW(i), step, in ? 620f : 340f, in ? 0.62f : 0.48f);
+                    rest += spring(cv, cvel, i, targetC(i), step, in ? 520f : 300f, 0.55f);
+                    rest += spring(hv, hvel, i, in ? 1.05f : 1f, step, in ? 620f : 340f, 0.5f);
+                }
+                final float lt = pressed >= 0 ? 1f : 0f;
+                final float lk = pressed >= 0 ? 900f : 90f;
+                lightVel += (lk * (lt - light) - 2f * (float) Math.sqrt(lk) * lightVel) * step;
+                light = Math.max(0f, Math.min(1f, light + lightVel * step));
+                if (pressed < 0 && light < 0.01f) {
+                    light = 0;
+                    lightVel = 0;
+                }
+                rest += Math.abs(lt - light) * (pressed >= 0 ? 1 : 0.2f) + (pressed < 0 && light > 0 ? 1 : 0);
+            }
+            layoutRects();
+            for (int i = 0; i < 3; i++) {
+                final RectF r = rects[i];
+                final float radius = Math.min(r.width(), r.height()) / 2f * cv[i];
+                final boolean deep = i == 1;
+                final boolean lit = i == pressed || (pressed < 0 && light > 0.004f && i == lastPressed);
+                sgDrawGlass(canvas, this, r, radius, deep, 1f, lightX, lightY, lit ? light : 0f);
+                if (i == 1) {
+                    final int s = dp(28);
+                    playDrawable.setBounds((int) (r.centerX() - s / 2f), (int) (r.centerY() - s / 2f), (int) (r.centerX() + s / 2f), (int) (r.centerY() + s / 2f));
+                    playDrawable.draw(canvas);
+                } else {
+                    final android.graphics.drawable.Drawable icon = i == 0 ? prevIcon : nextIcon;
+                    final int ic = sgIconOnLight();
+                    if (iconFilter == null || iconFilterColor != ic) {
+                        iconFilterColor = ic;
+                        iconFilter = new android.graphics.PorterDuffColorFilter(ic, android.graphics.PorterDuff.Mode.SRC_IN);
+                    }
+                    icon.setColorFilter(iconFilter);
+                    final int s = Math.min(dp(30), (int) (Math.min(r.width(), r.height()) * 0.62f));
+                    icon.setBounds((int) (r.centerX() - s / 2f), (int) (r.centerY() - s / 2f), (int) (r.centerX() + s / 2f), (int) (r.centerY() + s / 2f));
+                    icon.draw(canvas);
+                }
+            }
+            moving = rest > 0.002f;
+            if (moving) {
+                postInvalidateOnAnimation();
+            } else {
+                lastFrame = 0;
+            }
+        }
+
+        private int lastPressed = -1;
+        private android.graphics.ColorFilter iconFilter;
+        private int iconFilterColor;
+
+        private void layoutRects() {
+            final float h = getHeight() - dp(6);
+            final float gap = dp(8);
+            float sum = wv[0] + wv[1] + wv[2];
+            float unit = h;
+            final float avail = getWidth() - 2 * gap;
+            if (sum * unit > avail) {
+                unit = avail / sum;
+            }
+            float x = (getWidth() - (sum * unit + 2 * gap)) / 2f;
+            final float cy = getHeight() / 2f;
+            // a narrow row: the buttons get lower too (half as much as narrower), so the side pills stay pills
+            final float hk = h > 0 ? 0.5f + 0.5f * Math.min(1f, unit / h) : 1f;
+            for (int i = 0; i < 3; i++) {
+                final float w = wv[i] * unit;
+                final float hh = h * hk * hv[i] / 2f;
+                rects[i].set(x, cy - hh, x + w, cy + hh);
+                x += w + gap;
+            }
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    layoutRects();
+                    pressed = -1;
+                    for (int i = 0; i < 3; i++) {
+                        final RectF r = rects[i];
+                        if (e.getX() >= r.left - dp(4) && e.getX() <= r.right + dp(4) && e.getY() >= r.top - dp(8) && e.getY() <= r.bottom + dp(8)) {
+                            pressed = i;
+                        }
+                    }
+                    if (pressed < 0) {
+                        return false;
+                    }
+                    lastPressed = pressed;
+                    lightX = e.getX();
+                    lightY = e.getY();
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    kick();
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE:
+                    if (pressed >= 0) {
+                        lightX = e.getX();
+                        lightY = e.getY();
+                        final RectF r = rects[pressed];
+                        if (e.getX() < r.left - dp(24) || e.getX() > r.right + dp(24) || e.getY() < r.top - dp(32) || e.getY() > r.bottom + dp(32)) {
+                            pressed = -1; // slid away: nothing happens
+                        }
+                        kick();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    final int which = pressed;
+                    pressed = -1;
+                    kick();
+                    if (which >= 0) {
+                        click(which);
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    pressed = -1;
+                    kick();
+                    return true;
+            }
+            return super.onTouchEvent(e);
+        }
+
+        private void click(int which) {
+            final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+            if (which == 0) {
+                MediaController.getInstance().playPreviousMessage();
+            } else if (which == 2) {
+                MediaController.getInstance().playNextMessage();
+            } else if (mo != null) {
+                if (MediaController.getInstance().isMessagePaused()) {
+                    MediaController.getInstance().playMessage(mo);
+                } else {
+                    MediaController.getInstance().pauseMessage(mo);
+                }
             }
         }
     }

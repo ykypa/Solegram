@@ -1326,6 +1326,14 @@ public class SolegramConfig {
         try {
             final SharedPreferences p = prefs();
             if (p.getBoolean("glassMaterialDefault", false)) {
+                // 3.6.3-beta10: the Material edge is thinner (80); beta9's untouched 150 follows
+                if (!p.getBoolean("glassMaterialEdge80", false)) {
+                    final SharedPreferences.Editor e = p.edit().putBoolean("glassMaterialEdge80", true);
+                    if (p.getBoolean("glassMaterial", false) && p.getInt("glassThickness", 0) == 150) {
+                        e.putInt("glassThickness", 80);
+                    }
+                    e.commit();
+                }
                 return;
             }
             // only the look (sliders + material): glass switched off for speed stays off
@@ -1333,7 +1341,7 @@ public class SolegramConfig {
             for (int i = 0; i < GLASS_PRESET_KEYS.length; i++) {
                 editor.putInt(GLASS_PRESET_KEYS[i], GLASS_PRESETS[GLASS_MATERIAL][i]);
             }
-            editor.putBoolean("glassMaterial", true).putBoolean("glassMaterialDefault", true).commit();
+            editor.putBoolean("glassMaterial", true).putBoolean("glassMaterialDefault", true).putBoolean("glassMaterialEdge80", true).commit();
             if (p.getBoolean("glassOn", true)) {
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(SolegramConfig::enableTexturedGlass);
             }
@@ -1366,7 +1374,7 @@ public class SolegramConfig {
         {75, 35, 130, 40, 35, 35, 40, 0},
         {55, 8, 115, 0, 25, 55, 150, 0},
         {25, 0, 100, 0, 0, 90, 130, 0},
-        {150, 110, 140, 0, 60, 42, 80, 0},
+        {80, 110, 140, 0, 60, 42, 80, 0},
     };
     private static final String[] GLASS_PRESET_KEYS = {"glassThickness", "glassRefraction", "glassIndex", "glassDispersion",
         "glassRim", "glassOpacity", "glassBlur", "glassHighlight"};

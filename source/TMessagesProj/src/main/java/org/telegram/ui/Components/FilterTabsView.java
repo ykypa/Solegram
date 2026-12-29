@@ -1611,13 +1611,15 @@ public class FilterTabsView extends FrameLayout {
                     int newW = positionToWidth.get(idx2);
                     float prevH = positionToCount.get(idx1) != 0 ? 1 : 0;
                     float newH = positionToCount.get(idx2) != 0 ? 1 : 0;
+                    // Solegram: on a tap the bubble goes straight for the new tab and its spring does the travel
+                    final float p = animatingIndicator && sgSpringOn() ? 1f : animatingIndicatorProgress;
                     if (additionalTabWidth != 0) {
-                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(TAB_PADDING_WIDTH / 2f);
+                        indicatorX = lerp(prevX, newX, p) + dp(TAB_PADDING_WIDTH / 2f);
                     } else {
                         int x = positionToX.get(position);
-                        indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(TAB_PADDING_WIDTH / 2f);
+                        indicatorX = lerp(prevX, newX, p) - (x - holder.itemView.getLeft()) + dp(TAB_PADDING_WIDTH / 2f);
                     }
-                    indicatorWidth = lerp(prevW, newW, animatingIndicatorProgress);
+                    indicatorWidth = lerp(prevW, newW, p);
                     counterVisible = lerp(prevH, newH, animatingIndicatorProgress);
                 }
             }
@@ -1647,7 +1649,24 @@ public class FilterTabsView extends FrameLayout {
             final float add = additionalTabWidth / 2f;
 
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
+            final float tl = indicatorX - dp(TAB_INTERNAL_PADDING) - add, tr = indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add;
+            if (sgSpringOn() && (animatingIndicator || manualScrollingToPosition != -1 || SystemClock.uptimeMillis() < sgSpringUntil)) {
+                if (animatingIndicator || manualScrollingToPosition != -1) {
+                    sgSpringUntil = SystemClock.uptimeMillis() + 50; // after the move: only until it settles
+                }
+                sgSpringStep(tl, tr);
+            } else {
+                sgL = tl;
+                sgR = tr;
+                sgLv = sgRv = 0;
+                sgSpringAt = 0;
+            }
+            // a stretched bubble gets a little thinner (its volume stays), a squeezed one a little taller
+            final float stretch = (sgR - sgL) / Math.max(1f, tr - tl);
+            final float hk = Math.max(0.8f, Math.min(1.08f, 1f / (float) Math.sqrt(Math.max(0.3f, stretch))));
+            final float hh = dp(14) * hk;
+            final float cy = y + dp(14);
+            selectorDrawable.setBounds((int) sgL, (int) (cy - hh), (int) sgR, (int) (cy + hh));
             selectorDrawable.setAlpha(31);
             selectorDrawable.draw(canvas);
             canvas.restore();
@@ -1655,6 +1674,55 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private final Path clipPath = new Path();
+
+    // region Solegram: the selection bubble moves on springs — its leading edge quicker than the trailing one, so it
+    // stretches like a drop on the way and settles with a small overshoot
+    private float sgL, sgR, sgLv, sgRv;
+    private long sgSpringAt, sgSpringUntil;
+
+    private static boolean sgSpringOn() {
+        return org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAGS_CHAT);
+    }
+
+    private void sgSpringStep(float tl, float tr) {
+        final long now = SystemClock.uptimeMillis();
+        if (sgSpringAt == 0 || sgR <= sgL) {
+            sgSpringAt = now;
+            if (sgR <= sgL) {
+                sgL = tl;
+                sgR = tr;
+            }
+        }
+        float dt = Math.min(0.034f, (now - sgSpringAt) / 1000f);
+        sgSpringAt = now;
+        final boolean right = (tl + tr) > (sgL + sgR);
+        while (dt > 0) {
+            final float st = Math.min(dt, 1 / 120f);
+            dt -= st;
+            // the edge in front pulls hard; the one behind follows softer
+            // a finger dragging between folders: stiffer, so the bubble keeps up with it
+            final float soft = manualScrollingToPosition != -1 ? 520f : 260f, hard = manualScrollingToPosition != -1 ? 900f : 620f;
+            final float kL = right ? soft : hard, kR = right ? hard : soft;
+            sgLv += (kL * (tl - sgL) - 2f * 0.6f * (float) Math.sqrt(kL) * sgLv) * st;
+            sgRv += (kR * (tr - sgR) - 2f * 0.6f * (float) Math.sqrt(kR) * sgRv) * st;
+            sgL += sgLv * st;
+            sgR += sgRv * st;
+        }
+        if (sgR - sgL < dp(16)) {
+            final float c = (sgL + sgR) / 2f;
+            sgL = c - dp(8);
+            sgR = c + dp(8);
+        }
+        if (Math.abs(tl - sgL) + Math.abs(tr - sgR) > 0.5f || Math.abs(sgLv) + Math.abs(sgRv) > 4f) {
+            sgSpringUntil = Math.max(sgSpringUntil, now + 50);
+            postInvalidateOnAnimation();
+        } else {
+            sgL = tl;
+            sgR = tr;
+            sgLv = sgRv = 0;
+        }
+    }
+    // endregion
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
