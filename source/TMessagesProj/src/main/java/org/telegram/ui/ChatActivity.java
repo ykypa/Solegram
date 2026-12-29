@@ -19881,7 +19881,9 @@ public class ChatActivity extends BaseFragment implements
                 if (sgHeaderAvatar && avatarContainer != null && avatarContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     // Solegram: the name's pill stays short (at most half the bar, its text 16dp in from each end)
                     final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams();
-                    final int cap = Math.max(AndroidUtilities.dp(130), Math.round(widthSize * 0.5f) - AndroidUtilities.dp(16));
+                    // (and never so wide that the gaps to the back button and the avatar, ActionBar.SOLEGRAM_PILL_GAP, shrink)
+                    final int cap = Math.min(Math.max(AndroidUtilities.dp(130), Math.round(widthSize * 0.5f) - AndroidUtilities.dp(16)),
+                        widthSize - AndroidUtilities.dp(2 * (58 + org.telegram.ui.ActionBar.ActionBar.SOLEGRAM_PILL_GAP) + 16));
                     lp.rightMargin = Math.max(lp.rightMargin, widthSize - lp.leftMargin - cap);
                 }
                 if (showSearchAsIcon) {

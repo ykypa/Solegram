@@ -1135,6 +1135,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child == chatAvatarContainer && chatAvatarContainer.sgAvatarRight && solegramPillRight > solegramPillLeft
+                && searchFactor == 0 && getActionModeFactor() == 0) {
+            // Solegram: the name never shows past its pill (a text longer than the pill fades out at its end)
+            canvas.save();
+            canvas.clipRect(solegramPillLeft + dp(4), 0, solegramPillRight - dp(4), getHeight());
+            final boolean r = solegramDrawChild(canvas, child, drawingTime);
+            canvas.restore();
+            return r;
+        }
+        return solegramDrawChild(canvas, child, drawingTime);
+    }
+
+    private boolean solegramDrawChild(Canvas canvas, View child, long drawingTime) {
         if (parentFragment != null && parentFragment.getParentLayout() != null && parentFragment.getParentLayout().isActionBarInCrossfade()) {
             return false;
         }
@@ -3383,8 +3396,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    /** Solegram: the gap between the name pill and the side pills (back, avatar), in dp. */
+    public static final int SOLEGRAM_PILL_GAP = 14;
     private int solegramPillLeft, solegramPillRight;
-    private boolean solegramPillTap, solegramPillTracking;
+    private boolean solegramPillTap, solegramPillTracking, solegramPillForward;
     private float solegramPillTapX, solegramPillTapY;
 
     /**
@@ -3394,7 +3409,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean solegramPillTouch(MotionEvent ev) {
         final ChatAvatarContainer c = chatAvatarContainer;
         if (c == null || !c.sgAvatarRight || c.getVisibility() != VISIBLE || c.ignoreTouches || getActionModeFactor() > 0 || searchFactor > 0) {
-            solegramPillTap = solegramPillTracking = false;
+            if (solegramPillForward && c != null) {
+                // a gesture already handed to the pill must end there
+                final MotionEvent cancel = MotionEvent.obtain(ev);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                solegramForwardToPill(c, cancel);
+                cancel.recycle();
+            }
+            solegramPillTap = solegramPillTracking = solegramPillForward = false;
             return false;
         }
         final int action = ev.getActionMasked();
@@ -3405,14 +3427,28 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 : getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2;
             final float x = ev.getX(), y = ev.getY();
             final float cl = c.getX(), cr = c.getX() + c.getWidth();
-            solegramPillTap = x >= solegramPillLeft && x <= solegramPillRight && y >= t && y <= t + s && (x < cl || x > cr);
-            solegramPillTracking = solegramPillTap;
+            final boolean inPill = x >= solegramPillLeft && x <= solegramPillRight && y >= t && y <= t + s;
+            // the whole gesture goes to the name pill: inside the title view it gets it itself (press, long press for
+            // search, click), elsewhere on the glass a still tap opens the profile — nothing under the pill takes it
+            solegramPillForward = inPill && x >= cl && x <= cr;
+            solegramPillTap = inPill && !solegramPillForward;
+            solegramPillTracking = inPill;
             solegramPillTapX = x;
             solegramPillTapY = y;
-            return solegramPillTap;
+            if (solegramPillForward) {
+                solegramForwardToPill(c, ev);
+            }
+            return inPill;
         }
         if (!solegramPillTracking) {
             return false;
+        }
+        if (solegramPillForward) {
+            solegramForwardToPill(c, ev);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                solegramPillTracking = solegramPillForward = false;
+            }
+            return true;
         }
         // the whole gesture that started on the pill stays here (a moved finger just doesn't count as a tap)
         if (action == MotionEvent.ACTION_MOVE) {
@@ -3430,6 +3466,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             solegramPillTap = false;
         }
         return true;
+    }
+
+    private void solegramForwardToPill(ChatAvatarContainer c, MotionEvent ev) {
+        final MotionEvent e = MotionEvent.obtain(ev);
+        e.offsetLocation(-(c.getLeft() + c.getTranslationX()), -(c.getTop() + c.getTranslationY()));
+        try {
+            c.dispatchTouchEvent(e);
+        } finally {
+            e.recycle();
+        }
     }
 
     public void checkAvatarContainerWidth(boolean animated) {
@@ -3600,11 +3646,18 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     checkAvatarContainerWidth(true);
                 }
                 if (chatAvatarContainer != null) {
-                    final int width = lerp(Math.min(widthDefault, (int) animatorAvatarContainerWidth.getFactor() + p * 2), widthDefault, Math.max(searchFactor, actionModeFactor));
+                    // Solegram: with the avatar on the right the name pill keeps a clear gap to the side pills
+                    final int sgGap = chatAvatarContainer.sgAvatarRight ? dp(SOLEGRAM_PILL_GAP) : 0;
+                    if (chatAvatarContainer.sgAvatarRight) {
+                        // the text knows the room the pill really has (a wider menu pill, e.g. with the paperclip)
+                        chatAvatarContainer.sgBlockMax = Math.max(0, widthDefault - sgGap * 2 - p * 2 - dp(32));
+                    }
+                    final int width = lerp(Math.min(widthDefault - sgGap * 2, (int) animatorAvatarContainerWidth.getFactor() + p * 2), widthDefault, Math.max(searchFactor, actionModeFactor));
                     if (chatAvatarContainer.sgAvatarRight) {
                         // Solegram: the short name pill sits in the middle of the SCREEN (not between the buttons),
-                        // moved in only where a button would touch it; the search / selection stretch it as before
-                        final int centred = Math.max(leftDefault, Math.min(rightDefault - width, (getWidth() - width) / 2));
+                        // moved in only where it would come closer than the gap to a side pill; the search / selection
+                        // stretch it as before
+                        final int centred = Math.max(leftDefault + sgGap, Math.min(rightDefault - sgGap - width, (getWidth() - width) / 2));
                         left = lerp(centred, (rightDefault + leftDefault - width) / 2, Math.max(searchFactor, actionModeFactor));
                     } else {
                         left = (rightDefault + leftDefault - width) / 2;

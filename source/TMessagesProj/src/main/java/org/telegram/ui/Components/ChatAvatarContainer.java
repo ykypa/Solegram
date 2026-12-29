@@ -1860,8 +1860,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     /** Solegram: the text room of the title pill with the avatar on the right (the container's own width). */
+    /** Solegram: the widest text block the bar's name pill can hold right now (set by the bar each frame). */
+    public float sgBlockMax = Float.MAX_VALUE;
+
     private float sgTextRoom() {
-        return Math.max(0, getMeasuredWidth() - dp(16));
+        return Math.max(0, Math.min(getMeasuredWidth() - dp(16), sgBlockMax));
     }
 
     private float sgTitleWidth() {
