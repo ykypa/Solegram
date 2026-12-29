@@ -14821,5 +14821,23 @@
     <string name="SG_ChatHeaderAvatarInfo">The name in the middle (tap to open the profile), the avatar on the right: a tap opens the menu with calls and chat actions. For chats opened afterwards.</string>
     <string name="SG_GlassPresetMaterial">Material Glass</string>
     <string name="SG_GlassPresetMaterialInfo">Dense coloured frost with a thick glowing edge; glass buttons swell when pressed</string>
+    <string name="SG_ChatHeader">Chat header</string>
+    <string name="SG_ChatHeaderStyle">Look</string>
+    <string name="SG_ChatHeaderNew">Solegram</string>
+    <string name="SG_ChatHeaderNewInfo">Back on the left, a short name pill, the avatar with its menu on the right</string>
+    <string name="SG_ChatHeaderClassic">As in Telegram</string>
+    <string name="SG_ChatHeaderClassicInfo">The former header: the avatar in the wide name pill, call and menu on the right</string>
+    <string name="SG_ChatHeaderStyleInfo">Chats that are already open change when you open them again.</string>
+    <string name="SG_ChatHeaderPillPos">Name pill position</string>
+    <string name="SG_ChatHeaderPosCenter">In the middle of the screen</string>
+    <string name="SG_ChatHeaderPosLeft">By the back button</string>
+    <string name="SG_ChatHeaderPosRight">By the avatar</string>
+    <string name="SG_ChatHeaderLook">Name pill</string>
+    <string name="SG_ChatHeaderWide">Fill the whole width</string>
+    <string name="SG_ChatHeaderTextStart">Name and status on the left</string>
+    <string name="SG_ChatHeaderCall">Call button beside the avatar</string>
+    <string name="SG_ChatHeaderLookInfo">Without the call button, calls are in the avatar\'s menu.</string>
+    <string name="SG_ChatHeaderReset">Reset the header</string>
+    <string name="SG_ChatHeaderPreviewName">Anna</string>
     <!-- SOLEGRAM END -->
 </resources>

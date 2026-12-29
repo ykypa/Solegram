@@ -91,6 +91,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     public static final int PAGE_HAPTICS = 18;
     /** «Пузырьки сообщений»: shape, tail, colours, opacity, outline and shadow of the chat bubbles, with a live preview. */
     public static final int PAGE_BUBBLES = 19;
+    public static final int PAGE_CHAT_HEADER = 20;
 
     private final int page;
 
@@ -219,6 +220,17 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SEND_SILENTLY = 210;
     private static final int ID_SEND_RING = 4521;
     private static final int ID_HEADER_AVATAR = 4544;
+    private static final int ID_HEADER_PAGE = 4546;
+    private static final int ID_HEADER_NEW = 4547;
+    private static final int ID_HEADER_CLASSIC = 4548;
+    private static final int ID_HEADER_POS_CENTER = 4549;
+    private static final int ID_HEADER_POS_LEFT = 4550;
+    private static final int ID_HEADER_POS_RIGHT = 4551;
+    private static final int ID_HEADER_WIDE = 4552;
+    private static final int ID_HEADER_TEXT_START = 4553;
+    private static final int ID_HEADER_CALL = 4554;
+    private static final int ID_HEADER_RESET = 4555;
+    private SolegramChatHeaderPreview headerPreview;
     private static final int ID_CAPTURE_USERNAME = 4524;
     private static final int ID_CAPTURE_BIO = 4525;
     private static final int ID_CAPTURE_BIRTHDAY = 4526;
@@ -543,6 +555,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case PAGE_BUBBLES:
                 fillBubbles(items);
                 break;
+            case PAGE_CHAT_HEADER:
+                fillChatHeader(items);
+                break;
             default:
                 fillMain(items);
         }
@@ -654,6 +669,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             com.solegram.messenger.SolegramUiScale.saved() + "%"), TILE_TEAL));
         items.add(tile(UItem.asButton(ID_SYSTEM_FONT, R.drawable.msg_photo_text_regular, getString(R.string.SG_Font), fontValue()), TILE_BLUE));
         items.add(tile(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_Bubbles)), TILE_GREEN));
+        items.add(tile(UItem.asButton(ID_HEADER_PAGE, R.drawable.msg_customize, getString(R.string.SG_ChatHeader)), TILE_ORANGE));
         items.add(tile(UItem.asButton(ID_LAUNCH_ANIMATION, R.drawable.msg_gif, getString(R.string.SG_LaunchAnimation),
             getString(com.solegram.messenger.SolegramLaunchMedia.mode() == com.solegram.messenger.SolegramLaunchMedia.MODE_DEFAULT ? R.string.SG_LaunchDefaultShort : R.string.SG_LaunchOwnShort)), TILE_PURPLE));
         items.add(tile(UItem.asButton(ID_THEMES, R.drawable.msg_theme, getString(R.string.SG_ThemesAndIcons)), TILE_BLUE));
@@ -1165,7 +1181,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             v -> v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
             SolegramSettingsActivity::applyBubbleRadius));
         items.add(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_BubblesMore)));
-        items.add(UItem.asButtonCheck(ID_HEADER_AVATAR, getString(R.string.SG_ChatHeaderAvatar), getString(R.string.SG_ChatHeaderAvatarInfo)).setChecked(SolegramConfig.chatHeaderAvatar));
+        items.add(UItem.asButton(ID_HEADER_PAGE, R.drawable.msg_customize, getString(R.string.SG_ChatHeader)));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.SG_Sending)));
@@ -1404,7 +1420,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_APPEARANCE, ID_LAUNCH_ANIMATION, R.string.SG_LaunchAnimation, -1},
         {PAGE_SIZES, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_BUBBLES, 0, R.string.SG_Bubbles, -1},
-        {PAGE_CHATS, ID_HEADER_AVATAR, R.string.SG_ChatHeaderAvatar, -1},
+        {PAGE_CHAT_HEADER, 0, R.string.SG_ChatHeader, -1},
+        {PAGE_CHAT_HEADER, ID_HEADER_NEW, R.string.SG_ChatHeaderAvatar, -1},
+        {PAGE_CHAT_HEADER, ID_HEADER_POS_CENTER, R.string.SG_ChatHeaderPillPos, -1},
         {PAGE_BUBBLES, ID_BUBBLE_TAIL_CLASSIC, R.string.SG_BubbleTail, -1},
         {PAGE_BUBBLES, ID_BUBBLE_OUT_THEME, R.string.SG_BubbleOut, -1},
         {PAGE_BUBBLES, ID_BUBBLE_SHADOW, R.string.SG_BubbleShadow, -1},
@@ -1681,6 +1699,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return LocaleController.getString(R.string.SG_Haptics);
             case PAGE_BUBBLES:
                 return LocaleController.getString(R.string.SG_Bubbles);
+            case PAGE_CHAT_HEADER:
+                return LocaleController.getString(R.string.SG_ChatHeader);
             case PAGE_UPDATES:
                 return LocaleController.getString(R.string.SG_Updates);
             case PAGE_ABOUT:
@@ -2510,6 +2530,51 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     private org.telegram.ui.Cells.ThemePreviewMessagesCell bubblePreview;
     private Runnable bubbleColorsApply;
+
+    // region The chat header page: the new look (back · name · avatar) or Telegram's own, and where everything goes
+    private void fillChatHeader(ArrayList<UItem> items) {
+        if (headerPreview == null && getContext() != null) {
+            headerPreview = new SolegramChatHeaderPreview(getContext());
+            headerPreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
+        if (headerPreview != null) {
+            items.add(UItem.asCustom(headerPreview));
+        }
+        items.add(UItem.asShadow(null));
+        final boolean isNew = SolegramConfig.chatHeaderAvatar;
+        items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderStyle)));
+        items.add(UItem.asRadio2(ID_HEADER_NEW, getString(R.string.SG_ChatHeaderNew), getString(R.string.SG_ChatHeaderNewInfo)).setChecked(isNew));
+        items.add(UItem.asRadio2(ID_HEADER_CLASSIC, getString(R.string.SG_ChatHeaderClassic), getString(R.string.SG_ChatHeaderClassicInfo)).setChecked(!isNew));
+        items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderStyleInfo)));
+        if (isNew) {
+            final int pos = SolegramConfig.chatHeaderPillPos;
+            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderPillPos)));
+            items.add(UItem.asRadio(ID_HEADER_POS_CENTER, getString(R.string.SG_ChatHeaderPosCenter)).setChecked(pos == 0));
+            items.add(UItem.asRadio(ID_HEADER_POS_LEFT, getString(R.string.SG_ChatHeaderPosLeft)).setChecked(pos == 1));
+            items.add(UItem.asRadio(ID_HEADER_POS_RIGHT, getString(R.string.SG_ChatHeaderPosRight)).setChecked(pos == 2));
+            items.add(UItem.asShadow(null));
+            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderLook)));
+            items.add(UItem.asCheck(ID_HEADER_WIDE, getString(R.string.SG_ChatHeaderWide)).setChecked(SolegramConfig.chatHeaderWide));
+            items.add(UItem.asCheck(ID_HEADER_TEXT_START, getString(R.string.SG_ChatHeaderTextStart)).setChecked(SolegramConfig.chatHeaderTextStart));
+            items.add(UItem.asCheck(ID_HEADER_CALL, getString(R.string.SG_ChatHeaderCall)).setChecked(SolegramConfig.chatHeaderCall));
+            items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderLookInfo)));
+        }
+        items.add(UItem.asButton(ID_HEADER_RESET, R.drawable.msg_reset, getString(R.string.SG_ChatHeaderReset)).red());
+        items.add(UItem.asShadow(null));
+    }
+
+    /** A header setting changed: saved, the list and the preview re-drawn, open chats told. */
+    private void headerChanged(Runnable change) {
+        change.run();
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+        if (headerPreview != null) {
+            headerPreview.invalidate();
+        }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "chatHeader");
+    }
+    // endregion
 
     private void fillBubbles(ArrayList<UItem> items) {
         if (bubblePreview == null && getContext() != null) {
@@ -3670,6 +3735,36 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_HEADER_AVATAR:
                 toggleCheck(view, "chatHeaderAvatar");
+                return;
+            case ID_HEADER_PAGE:
+                presentFragment(new SolegramSettingsActivity(PAGE_CHAT_HEADER));
+                return;
+            case ID_HEADER_NEW:
+            case ID_HEADER_CLASSIC:
+                headerChanged(() -> SolegramConfig.putBoolean("chatHeaderAvatar", item.id == ID_HEADER_NEW));
+                return;
+            case ID_HEADER_POS_CENTER:
+            case ID_HEADER_POS_LEFT:
+            case ID_HEADER_POS_RIGHT:
+                headerChanged(() -> SolegramConfig.putInt("chatHeaderPillPos", item.id - ID_HEADER_POS_CENTER));
+                return;
+            case ID_HEADER_WIDE:
+                headerChanged(() -> SolegramConfig.putBoolean("chatHeaderWide", !SolegramConfig.chatHeaderWide));
+                return;
+            case ID_HEADER_TEXT_START:
+                headerChanged(() -> SolegramConfig.putBoolean("chatHeaderTextStart", !SolegramConfig.chatHeaderTextStart));
+                return;
+            case ID_HEADER_CALL:
+                headerChanged(() -> SolegramConfig.putBoolean("chatHeaderCall", !SolegramConfig.chatHeaderCall));
+                return;
+            case ID_HEADER_RESET:
+                headerChanged(() -> {
+                    SolegramConfig.putBoolean("chatHeaderAvatar", true);
+                    SolegramConfig.putInt("chatHeaderPillPos", 0);
+                    SolegramConfig.putBoolean("chatHeaderWide", false);
+                    SolegramConfig.putBoolean("chatHeaderTextStart", false);
+                    SolegramConfig.putBoolean("chatHeaderCall", false);
+                });
                 return;
             case ID_CAPTURE_USERNAME:
                 toggleCheck(view, "captureHideUsername");

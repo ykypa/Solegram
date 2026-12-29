@@ -3251,6 +3251,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean solegramMenuShapeFailed;
     private int solegramMenuForm = -1;
     private final RectF solegramMenuFormRect = new RectF();
+    private boolean solegramMenuHasBody;
+    private final RectF solegramMenuBodyRect = new RectF();
+    private float solegramMenuBodyRadius;
+
+    @Override
+    public boolean solegramMenuBody(RectF out, float[] radius) {
+        if (!solegramMenuHasBody || solegramMenuForm < 0) {
+            return false;
+        }
+        out.set(solegramMenuBodyRect);
+        radius[0] = solegramMenuBodyRadius;
+        return true;
+    }
 
     @Override
     public int solegramMenuShape(ActionBarMenuItem item, RectF out) {
@@ -3280,6 +3293,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
         }
         solegramMenuForm = -1;
+        solegramMenuHasBody = false;
         if (form < 0 || cur != this || v.height() <= 0 || cx <= v.left || cx >= v.right) {
             if (glassDrawableMenu.solegramHasShape()) {
                 glassDrawableMenu.solegramSetShape(null);
@@ -3287,11 +3301,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
         final float half = (receiver.getImageWidth() > 0 ? receiver.getImageWidth() : av.getWidth()) / 2f;
-        if (alone) {
-            // the menu opens out of / pours back into this shape (SimpleActionBarMenuOverlay)
+        {
+            // the menu opens out of / pours back into this outline (SimpleActionBarMenuOverlay): the shape, and with other
+            // buttons beside it the body joined to it — the same numbers as the build below
             final float g = AndroidUtilities.dpf2(2.33f);
             solegramMenuForm = form;
             solegramMenuFormRect.set(cx - half - g, cy - half - g, cx + half + g, cy + half + g);
+            if (!alone) {
+                final float round = Math.min(dp(23), v.height() / 2f);
+                final float top = lerp(cy, v.top, growth), bottom = lerp(cy, v.bottom, growth);
+                solegramMenuBodyRadius = Math.min(round, (bottom - top) / 2f);
+                solegramMenuBodyRect.set(lerp(cx - half, v.left, growth), top, cx, bottom);
+                solegramMenuHasBody = true;
+            }
         }
         final float[] key = solegramMenuKeyNow;
         key[0] = form;
@@ -3665,12 +3687,17 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                         // the text knows the room the pill really has (a wider menu pill, e.g. with the paperclip)
                         chatAvatarContainer.sgBlockMax = Math.max(0, widthDefault - sgGap * 2 - p * 2 - dp(32));
                     }
-                    final int width = lerp(Math.min(widthDefault - sgGap * 2, (int) animatorAvatarContainerWidth.getFactor() + p * 2), widthDefault, Math.max(searchFactor, actionModeFactor));
+                    // Solegram (header settings): a wide pill fills the room between the side pills
+                    final int sgFit = chatAvatarContainer.sgAvatarRight && com.solegram.messenger.SolegramConfig.chatHeaderWide
+                        ? widthDefault - sgGap * 2 : Math.min(widthDefault - sgGap * 2, (int) animatorAvatarContainerWidth.getFactor() + p * 2);
+                    final int width = lerp(sgFit, widthDefault, Math.max(searchFactor, actionModeFactor));
                     if (chatAvatarContainer.sgAvatarRight) {
                         // Solegram: the short name pill sits in the middle of the SCREEN (not between the buttons),
                         // moved in only where it would come closer than the gap to a side pill; the search / selection
-                        // stretch it as before
-                        final int centred = Math.max(leftDefault + sgGap, Math.min(rightDefault - sgGap - width, (getWidth() - width) / 2));
+                        // stretch it as before. The header settings may put it by the back button or by the avatar.
+                        final int pos = com.solegram.messenger.SolegramConfig.chatHeaderPillPos;
+                        final int wanted = pos == 1 ? leftDefault + sgGap : pos == 2 ? rightDefault - sgGap - width : (getWidth() - width) / 2;
+                        final int centred = Math.max(leftDefault + sgGap, Math.min(rightDefault - sgGap - width, wanted));
                         left = lerp(centred, (rightDefault + leftDefault - width) / 2, Math.max(searchFactor, actionModeFactor));
                     } else {
                         left = (rightDefault + leftDefault - width) / 2;

@@ -1298,6 +1298,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     /** Solegram: the avatar goes to the right, into the menu's pill; the call button joins the menu. */
+    /** The new header hides the call button (it is in the avatar's menu) unless the header settings keep it. */
+    private boolean sgHideCall() {
+        return sgHeaderAvatar && !com.solegram.messenger.SolegramConfig.chatHeaderCall;
+    }
+
     private void sgApplyHeaderAvatar() {
         if (sgHeaderAvatar || !sgWantsHeaderAvatar() || !avatarContainer.hasVisibleAvatar()) {
             return;
@@ -1311,12 +1316,16 @@ public class ChatActivity extends BaseFragment implements
         actionBar.setChatAvatarContainer(avatarContainer);
         avatarContainer.setActionBar(actionBar);
         actionBar.checkAvatarContainerWidth(false);
-        if (audioCallIconItem != null) {
-            audioCallIconItem.setVisibility(View.GONE);
-        }
-        if (showAudioCallAsIcon) {
-            showAudioCallAsIcon = false;
-            headerItem.showSubItem(call);
+        if (!sgHideCall()) {
+            // the header settings keep the call button beside the avatar
+        } else {
+            if (audioCallIconItem != null) {
+                audioCallIconItem.setVisibility(View.GONE);
+            }
+            if (showAudioCallAsIcon) {
+                showAudioCallAsIcon = false;
+                headerItem.showSubItem(call);
+            }
         }
         if (fragmentView != null) {
             fragmentView.requestLayout();
@@ -4542,7 +4551,7 @@ public class ChatActivity extends BaseFragment implements
                 audioCallIconItem = menu.lazilyAddItem(call, R.drawable.call, themeDelegate);
                 audioCallIconItem.setContentDescription(LocaleController.getString(R.string.Call));
                 userFull = getMessagesController().getUserFull(currentUser.id);
-                if (userFull != null && userFull.phone_calls_available && !(com.solegram.messenger.SolegramConfig.chatHeaderAvatar && !inPreviewMode && !inMenuMode && chatMode == 0 && !isThreadChat() && currentEncryptedChat == null)) {
+                if (userFull != null && userFull.phone_calls_available && !(com.solegram.messenger.SolegramConfig.chatHeaderAvatar && !com.solegram.messenger.SolegramConfig.chatHeaderCall && !inPreviewMode && !inMenuMode && chatMode == 0 && !isThreadChat() && currentEncryptedChat == null)) {
                     showAudioCallAsIcon = !inPreviewMode;
                     audioCallIconItem.setVisibility(View.VISIBLE);
                 } else {
@@ -19946,7 +19955,8 @@ public class ChatActivity extends BaseFragment implements
                     // Solegram: the name's pill stays short (at most half the bar, its text 16dp in from each end)
                     final ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams();
                     // (and never so wide that the gaps to the back button and the avatar, ActionBar.SOLEGRAM_PILL_GAP, shrink)
-                    final int cap = Math.min(Math.max(AndroidUtilities.dp(130), Math.round(widthSize * 0.5f) - AndroidUtilities.dp(16)),
+                    final int cap = Math.min(com.solegram.messenger.SolegramConfig.chatHeaderWide ? widthSize
+                            : Math.max(AndroidUtilities.dp(130), Math.round(widthSize * 0.5f) - AndroidUtilities.dp(16)),
                         widthSize - AndroidUtilities.dp(2 * (58 + org.telegram.ui.ActionBar.ActionBar.SOLEGRAM_PILL_GAP) + 16));
                     lp.rightMargin = Math.max(lp.rightMargin, widthSize - lp.leftMargin - cap);
                 }
@@ -25795,7 +25805,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (headerItem != null) {
-                    showAudioCallAsIcon = userInfo.phone_calls_available && !inPreviewMode && !sgHeaderAvatar;
+                    showAudioCallAsIcon = userInfo.phone_calls_available && !inPreviewMode && !sgHideCall();
                     if (userInfo.phone_calls_available) {
                         if (showAudioCallAsIcon) {
                             if (audioCallIconItem != null) {
@@ -31743,7 +31753,7 @@ public class ChatActivity extends BaseFragment implements
         super.setInPreviewMode(value);
         if (currentUser != null && audioCallIconItem != null) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(currentUser.id);
-            if (userFull != null && userFull.phone_calls_available && !sgHeaderAvatar) {
+            if (userFull != null && userFull.phone_calls_available && !sgHideCall()) {
                 showAudioCallAsIcon = !inPreviewMode;
                 audioCallIconItem.setVisibility(View.VISIBLE);
             } else {

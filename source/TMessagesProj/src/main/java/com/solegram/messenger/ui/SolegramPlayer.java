@@ -399,8 +399,8 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         controls.setClipChildren(false);
         controls.setClipToPadding(false);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        shuffleButton = iconButton(context, R.drawable.player_new_shuffle, 24);
-        repeatButton = iconButton(context, R.drawable.player_new_repeatall, 24);
+        shuffleButton = iconButton(context, R.drawable.player_new_shuffle, 26);
+        repeatButton = iconButton(context, R.drawable.player_new_repeatall, 26);
         playDrawable = new PlayPauseDrawable(28);
         playDrawable.setColor(Color.WHITE);
         // prev / play / next: Material glass buttons that swell and change shape under the finger
@@ -585,19 +585,7 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             v.setScaleType(ImageView.ScaleType.FIT_CENTER);
             v.setPadding((int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f), (int) ((dp(44) - s) / 2f));
         }
-        final GlassChip chip = new GlassChip(v);
-        v.setBackground(chip);
-        sgChips.add(chip);
-        // the chip swells under the finger by itself (the icon's own motions keep the view's scale)
-        v.setOnTouchListener((view, e) -> {
-            final int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) {
-                chip.press(true);
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                chip.press(false);
-            }
-            return false;
-        });
+        v.setBackground(Theme.createSelectorDrawable(0x26FFFFFF, Theme.RIPPLE_MASK_CIRCLE_20DP));
         return v;
     }
 
@@ -803,16 +791,14 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         if (shuffleButton == null) {
             return;
         }
-        shuffleButton.setImageAlpha(SharedConfig.shuffleMusic ? 255 : 110);
-        sgChip(shuffleButton, SharedConfig.shuffleMusic);
+        // the icon dims, not the view (the icons' tap motions keep and restore the view's alpha)
+        shuffleButton.setImageAlpha(SharedConfig.shuffleMusic ? 255 : 115);
         final int mode = SharedConfig.repeatMode;
-        repeatButton.setImageAlpha(mode == 0 ? 110 : 255);
-        sgChip(repeatButton, mode != 0);
+        repeatButton.setImageAlpha(mode == 0 ? 115 : 255);
         final android.graphics.drawable.Drawable d = getContext().getResources().getDrawable(mode == 2 ? R.drawable.player_new_repeatone : R.drawable.player_new_repeatall).mutate();
         d.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
         repeatButton.setImageDrawable(d);
-        lyricsButton.setImageAlpha(showingLyrics ? 255 : 150);
-        sgChip(lyricsButton, showingLyrics);
+        lyricsButton.setImageAlpha(showingLyrics ? 255 : 153);
     }
 
     // ------------------------------------------------------------------ lyrics
@@ -1435,25 +1421,13 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
     private final int[] sgLocA = new int[2], sgLocB = new int[2];
     private final Path sgGlassPath = new Path();
     private final Paint sgFill = new Paint(Paint.ANTI_ALIAS_FLAG), sgRim = new Paint(Paint.ANTI_ALIAS_FLAG), sgLight = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private LinearGradient sgTopGlow, sgBottomShade, sgRimGrad, sgStreak;
+    private LinearGradient sgTopGlow, sgBottomShade, sgRimGrad;
     private RadialGradient sgLightGrad;
     private final android.graphics.Matrix sgM = new android.graphics.Matrix();
-
-    private final java.util.ArrayList<GlassChip> sgChips = new java.util.ArrayList<>();
 
     private void sgGlassChanged() {
         if (sgControlsView != null) {
             sgControlsView.invalidate();
-        }
-        for (GlassChip c : sgChips) {
-            c.invalidateSelf();
-            c.host.invalidate();
-        }
-    }
-
-    private void sgChip(ImageView v, boolean on) {
-        if (v.getBackground() instanceof GlassChip) {
-            ((GlassChip) v.getBackground()).setOn(on);
         }
     }
 
@@ -1498,8 +1472,6 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
             sgTopGlow = new LinearGradient(0, 0, 0, 1, new int[]{0x38FFFFFF, 0x0CFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.35f, 0.6f}, Shader.TileMode.CLAMP);
             sgBottomShade = new LinearGradient(0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0x1C000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
             sgRimGrad = new LinearGradient(0, 0, 0, 1, new int[]{0xA6FFFFFF, 0x30FFFFFF, 0x1AFFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-            sgStreak = new LinearGradient(0, 0, 1, 1, new int[]{0x00FFFFFF, 0x10FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x0AFFFFFF, 0x00FFFFFF},
-                new float[]{0.12f, 0.24f, 0.36f, 0.56f, 0.64f, 0.72f}, Shader.TileMode.CLAMP);
             sgLightGrad = new RadialGradient(0, 0, 1, new int[]{0x70FFFFFF, 0x24FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         }
         sgM.setScale(1, r.height());
@@ -1511,11 +1483,6 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         canvas.drawRect(r, sgFill);
         sgBottomShade.setLocalMatrix(sgM);
         sgFill.setShader(sgBottomShade);
-        canvas.drawRect(r, sgFill);
-        sgM.setScale(r.width(), r.height());
-        sgM.postTranslate(r.left, r.top);
-        sgStreak.setLocalMatrix(sgM);
-        sgFill.setShader(sgStreak);
         canvas.drawRect(r, sgFill);
         sgFill.setShader(null);
         if (light > 0.004f) {
@@ -1540,62 +1507,6 @@ public class SolegramPlayer extends Dialog implements NotificationCenter.Notific
         final float in = sw / 2f;
         final float rr = Math.max(0, radius - in);
         canvas.drawRoundRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rr, rr, sgRim);
-    }
-
-    /** A round glass chip behind an icon button (light glass; brighter when its mode is on). */
-    private class GlassChip extends android.graphics.drawable.Drawable {
-        final View host;
-        private final RectF rect = new RectF();
-        private boolean on;
-        private float scale = 1f;
-        private ValueAnimator anim;
-
-        void press(boolean down) {
-            if (anim != null) {
-                anim.cancel();
-            }
-            anim = ValueAnimator.ofFloat(scale, down ? 1.1f : 1f);
-            anim.setDuration(down ? 140 : 420);
-            anim.setInterpolator(down ? CubicBezierInterpolator.EASE_OUT : new android.view.animation.OvershootInterpolator(2.6f));
-            anim.addUpdateListener(a -> {
-                scale = (float) a.getAnimatedValue();
-                invalidateSelf();
-                host.invalidate();
-            });
-            anim.start();
-        }
-
-        GlassChip(View host) {
-            this.host = host;
-        }
-
-        void setOn(boolean on) {
-            if (this.on != on) {
-                this.on = on;
-                invalidateSelf();
-            }
-        }
-
-        @Override
-        public void draw(@NonNull Canvas canvas) {
-            final android.graphics.Rect b = getBounds();
-            final float d = (Math.min(b.width(), b.height()) - dp(4)) * scale;
-            rect.set(b.centerX() - d / 2f, b.centerY() - d / 2f, b.centerX() + d / 2f, b.centerY() + d / 2f);
-            sgDrawGlass(canvas, host, rect, d / 2f, false, on ? 0.62f : 0.4f, 0, 0, 0);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
-        }
-
-        @Override
-        public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
-        }
     }
 
     /**

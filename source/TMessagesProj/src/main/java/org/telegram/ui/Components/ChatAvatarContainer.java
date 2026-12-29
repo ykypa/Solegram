@@ -1885,8 +1885,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (!sgAvatarRight) {
             return;
         }
-        final float tx = Math.round(Math.max(0, (block - sgTitleWidth()) / 2f));
-        final float sx = Math.round(Math.max(0, (block - sgSubtitleWidth()) / 2f));
+        final boolean start = com.solegram.messenger.SolegramConfig.chatHeaderTextStart;
+        final float tx = start ? 0 : Math.round(Math.max(0, (block - sgTitleWidth()) / 2f));
+        final float sx = start ? 0 : Math.round(Math.max(0, (block - sgSubtitleWidth()) / 2f));
         if (titleTextView != null && titleTextView.getTranslationX() != tx) {
             titleTextView.setTranslationX(tx);
         }

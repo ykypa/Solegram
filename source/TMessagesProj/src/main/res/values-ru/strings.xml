@@ -2909,5 +2909,23 @@
     <string name="SG_ChatHeaderAvatarInfo">Посередине — имя (нажмите, чтобы открыть профиль), справа — аватарка: нажатие открывает меню со звонками и действиями чата. Для новых открытых чатов.</string>
     <string name="SG_GlassPresetMaterial">Material Glass</string>
     <string name="SG_GlassPresetMaterialInfo">Плотное цветное матовое стекло с толстым светящимся краем; стеклянные кнопки пружинят при нажатии</string>
+    <string name="SG_ChatHeader">Шапка чата</string>
+    <string name="SG_ChatHeaderStyle">Вид</string>
+    <string name="SG_ChatHeaderNew">Solegram</string>
+    <string name="SG_ChatHeaderNewInfo">Назад слева, короткая пилюля с именем, справа аватарка с меню</string>
+    <string name="SG_ChatHeaderClassic">Как в Telegram</string>
+    <string name="SG_ChatHeaderClassicInfo">Прежняя шапка: аватарка в широкой пилюле с именем, звонок и меню справа</string>
+    <string name="SG_ChatHeaderStyleInfo">Уже открытые чаты поменяются, когда вы откроете их снова.</string>
+    <string name="SG_ChatHeaderPillPos">Где пилюля с именем</string>
+    <string name="SG_ChatHeaderPosCenter">По центру экрана</string>
+    <string name="SG_ChatHeaderPosLeft">У кнопки «Назад»</string>
+    <string name="SG_ChatHeaderPosRight">У аватарки</string>
+    <string name="SG_ChatHeaderLook">Пилюля с именем</string>
+    <string name="SG_ChatHeaderWide">На всю ширину</string>
+    <string name="SG_ChatHeaderTextStart">Имя и статус слева</string>
+    <string name="SG_ChatHeaderCall">Кнопка звонка рядом с аватаркой</string>
+    <string name="SG_ChatHeaderLookInfo">Без кнопки звонка звонки — в меню аватарки.</string>
+    <string name="SG_ChatHeaderReset">Сбросить шапку</string>
+    <string name="SG_ChatHeaderPreviewName">Анна</string>
     <!-- SOLEGRAM END -->
 </resources>

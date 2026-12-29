@@ -122,20 +122,11 @@ half4 main(in float2 fragCoord) {
     half far = clamp(-facing, 0.0, 1.0);
     half e = edge;                                               // 1 at the outline, 0 past the bevel
     half strength = 0.55 + rim / 0.35 * 0.45;
-    // milky scatter: the frost lifts the colours a little everywhere
-    color.rgb = color.rgb + half3(0.02) * (half3(color.a) - color.rgb);
     // a broad soft glow across the lit part of the bevel and a crisp line on the outline
     half outline = 1.0 - smoothstep(0.6, 2.2, -sd);
     half glow = e * e * (0.26 * lit + 0.06) * strength;
     half line = outline * (0.45 * lit + 0.14) * strength;
-    // two soft streaks of light across the body, from the top left down to the right
-    float2 q = pf / max(size, float2(1.0));
-    float d = (q.x + q.y) * 0.7071;
-    float s1 = (d + 0.3) / 0.2;
-    float s2 = (d - 0.22) / 0.1;
-    half streak = half(0.026 * exp(-s1 * s1) + 0.014 * exp(-s2 * s2));
-    streak *= half(1.0 - smoothstep(0.75, 1.0, length(q)));
-    half spec = clamp(glow + line + streak * strength, 0.0, 1.0);
+    half spec = clamp(glow + line, 0.0, 1.0);
     color.rgb = color.rgb + half3(spec) * (half3(color.a) - color.rgb);
     // the far (lower) inner edge in a soft shade: the glass's thickness
     color.rgb *= 1.0 - 0.11 * strength * far * e * e;

@@ -312,6 +312,14 @@ public class SolegramConfig {
     /** The send button's long press opens the actions as a ring round it (SolegramSendRing). */
     public static boolean sendRing = true;
     public static boolean chatHeaderAvatar = true; // the person's avatar on the right of the chat's header (opens the menu)
+    /** The new header's name pill: 0 in the middle of the screen, 1 at the left (by the back button), 2 at the right. */
+    public static int chatHeaderPillPos = 0;
+    /** The name pill fills the room between the side pills (else it hugs the name). */
+    public static boolean chatHeaderWide = false;
+    /** The name and status start at the pill's left (else centred). */
+    public static boolean chatHeaderTextStart = false;
+    /** The call button stays in the new header (beside the avatar). */
+    public static boolean chatHeaderCall = false;
     public static boolean disableLinkPreviews;
     public static boolean voiceOnlyRecord;
     public static boolean disableSwipeToReply;
@@ -769,6 +777,10 @@ public class SolegramConfig {
         sendSilently = p.getBoolean("sendSilently", false);
         sendRing = p.getBoolean("sendRing", true);
         chatHeaderAvatar = p.getBoolean("chatHeaderAvatar", true);
+        chatHeaderPillPos = clamp(p.getInt("chatHeaderPillPos", 0), 0, 2);
+        chatHeaderWide = p.getBoolean("chatHeaderWide", false);
+        chatHeaderTextStart = p.getBoolean("chatHeaderTextStart", false);
+        chatHeaderCall = p.getBoolean("chatHeaderCall", false);
         disableLinkPreviews = p.getBoolean("disableLinkPreviews", false);
         voiceOnlyRecord = p.getBoolean("voiceOnlyRecord", false);
         disableSwipeToReply = p.getBoolean("disableSwipeToReply", false);

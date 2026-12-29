@@ -2755,6 +2755,25 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             int y = getY();
 
             final float alpha = calculateAlpha();
+            // Solegram: a video's play / pause as Material glass buttons (back 10 s, play/pause, forward 10 s)
+            if (this == photoProgressViews[0] && sgTrioActive() && (backgroundState == PROGRESS_PLAY || backgroundState == PROGRESS_PAUSE)) {
+                final boolean fromOther = previousBackgroundState >= 0 && previousBackgroundState < progressDrawables.length;
+                if (fromOther && progressDrawables[previousBackgroundState] != null) {
+                    final Drawable old = progressDrawables[previousBackgroundState];
+                    old.setAlpha((int) (255 * animatedAlphaValue * alpha));
+                    old.setBounds(x, y, x + sizeScaled, y + sizeScaled);
+                    old.draw(canvas);
+                }
+                if (sgTrio == null || !sgTrio.isFor(containerView, playPauseDrawable)) {
+                    // (a rebuilt viewer — new activity after a theme / language change — has a new view and drawable)
+                    sgTrio = new com.solegram.messenger.ui.SolegramGlassTrio(containerView, playPauseDrawable);
+                    sgTrioTouch = false;
+                }
+                sgTrio.setPaused(backgroundState == PROGRESS_PLAY);
+                sgTrio.draw(canvas, x + sizeScaled / 2f, y + sizeScaled / 2f, fromOther ? (1f - animatedAlphaValue) * alpha : alpha);
+                updateAnimation(previousBackgroundState != -2); // also moves the indexed alphas
+                return;
+            }
 
             if (previousBackgroundState >= 0 && previousBackgroundState < progressDrawables.length + 2) {
                 Drawable drawable;
@@ -19242,6 +19261,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         }
         if (animationInProgress != 0 || animationStartTime != 0) {
+            if (sgTrioTouch && sgTrio != null) {
+                sgTrioTouch = false;
+                sgTrio.release(true); // the viewer moves (closing): no button stays pressed
+            }
             return false;
         }
 
@@ -19257,6 +19280,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return false;
             } else if (ev.getAction() == MotionEvent.ACTION_MOVE) {
                 videoPlayerRewinder.setX(ev.getX());
+                return true;
+            }
+        }
+
+        // Solegram: the Material glass buttons of a video take their own taps (press, slide away, release)
+        if (sgTrio != null && currentEditMode == EDIT_MODE_NONE) {
+            final int act = ev.getActionMasked();
+            final float px = ev.getX() - sgTrioTx, py = ev.getY() - sgTrioTy;
+            if (act == MotionEvent.ACTION_DOWN && ev.getPointerCount() == 1 && sgTrioActive() && photoProgressViews[0] != null
+                    && photoProgressViews[0].isVisible() && sgTrio.press(px, py)) {
+                sgTrioTouch = true;
+                return true;
+            }
+            if (sgTrioTouch) {
+                if (act == MotionEvent.ACTION_MOVE) {
+                    sgTrio.move(px, py);
+                } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
+                    sgTrioTouch = false;
+                    final int which = sgTrio.release(act != MotionEvent.ACTION_UP);
+                    if (which >= 0) {
+                        sgTrioAction(which);
+                    }
+                }
                 return true;
             }
         }
@@ -20755,6 +20801,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 ty += dpf2(8) * (1f - actionBar.getAlpha());
             }
             if (seekSpeedDrawable == null || !seekSpeedDrawable.isShown()) {
+                sgTrioTx = tx;
+                sgTrioTy = ty;
                 canvas.save();
                 canvas.translate(tx, ty);
                 photoProgressViews[0].setScale(1.0f);
@@ -23810,6 +23858,39 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long sgGlowSampledAt, sgGlowChangedAt;
     private boolean sgGlowCopying;
     private Object sgGlowPlayer;
+    // region Solegram: Material glass buttons of a video (SolegramGlassTrio)
+    private com.solegram.messenger.ui.SolegramGlassTrio sgTrio;
+    private float sgTrioTx, sgTrioTy;
+    private boolean sgTrioTouch;
+
+    private boolean sgTrioActive() {
+        return com.solegram.messenger.SolegramGlass.material() && videoPlayer != null && containerView != null
+            && !isCurrentVideo && sendPhotoType == 0;
+    }
+
+    private void sgTrioAction(int which) {
+        if (which == com.solegram.messenger.ui.SolegramGlassTrio.PLAY) {
+            manuallyPaused = true;
+            toggleVideoPlayer();
+            return;
+        }
+        long current = getCurrentVideoPosition();
+        final long total = getVideoDuration();
+        if (current < 0 || total <= 0) {
+            return;
+        }
+        current = Math.max(0, Math.min(total, current + (which == com.solegram.messenger.ui.SolegramGlassTrio.FORWARD ? 10000 : -10000)));
+        seekVideoOrWebTo(current);
+        if (videoPlayerSeekbar != null) {
+            videoPlayerSeekbar.setProgress(current / (float) total, true);
+        }
+        if (videoPlayerSeekbarView != null) {
+            videoPlayerSeekbarView.invalidate();
+        }
+        containerView.invalidate();
+    }
+    // endregion
+
     private static final int SG_GLOW_W = 40, SG_GLOW_PAD = 10;
     private android.graphics.Bitmap sgGlowMask;
     private Paint sgGlowFill, sgGlowDstIn;

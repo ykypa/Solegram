@@ -48,6 +48,15 @@ public interface MenuOverlayHost {
         return -1;
     }
 
+    /**
+     * Solegram: with other buttons beside the avatar the pill's outline is the shape joined to a body (the pill's round left
+     * end up to the avatar's centre): its rect in the host's coordinates and its corner radius in {@code radius[0]}. False:
+     * the shape is alone.
+     */
+    default boolean solegramMenuBody(RectF out, float[] radius) {
+        return false;
+    }
+
     /** The pill with its buttons, drawn by the overlay while a menu grows out of it. */
     View getMenuView();
 

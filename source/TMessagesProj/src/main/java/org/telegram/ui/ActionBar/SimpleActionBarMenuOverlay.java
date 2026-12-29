@@ -701,8 +701,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     /** The glass of the menu button in this view: the whole menu pill when the button is its only item. */
-    private final RectF sgShapeRect = new RectF(), sgShapeNow = new RectF();
-    private final Path sgShapePath = new Path(), sgShapeBase = new Path();
+    private final RectF sgShapeRect = new RectF(), sgShapeNow = new RectF(), sgBodyRect = new RectF();
+    private final float[] sgBodyRadius = new float[1], sgBodyRadii = new float[8];
+    private final Path sgShapePath = new Path(), sgShapeBase = new Path(), sgBodyPath = new Path();
     private android.graphics.Paint sgGrow;
 
     /**
@@ -739,6 +740,26 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             sgGrow.getFillPath(sgShapeBase, sgShapePath);
         } else {
             sgShapePath.set(sgShapeBase);
+        }
+        // other buttons beside the avatar: the pill's body joined to the shape (as the bar builds it), growing into the
+        // menu's rounded rect with the shape — so the closing menu lands exactly on the bar's outline, no switch at the end
+        if (bar.solegramMenuBody(sgBodyRect, sgBodyRadius)) {
+            sgBodyRect.offset(offset[0], offset[1]);
+            final float br = lerp(sgBodyRadius[0], radius, t);
+            final float l = lerp(sgBodyRect.left, bulgedRect.left, t), tp = lerp(sgBodyRect.top, bulgedRect.top, t);
+            // its right end (square at the avatar's centre, hidden in the shape) leaves the shape slowly and rounds quickly,
+            // so no square corner shows beside a heart's or star's curve on the way
+            final float r = lerp(sgBodyRect.right, bulgedRect.right, t * t), b = lerp(sgBodyRect.bottom, bulgedRect.bottom, t);
+            sgBodyPath.rewind();
+            final float rl = Math.min(br, Math.min(r - l, b - tp) / 2f);
+            final float rr = Math.min(radius * Math.min(1f, t * 4f), Math.min(r - l, b - tp) / 2f);
+            sgBodyRadii[0] = sgBodyRadii[1] = sgBodyRadii[6] = sgBodyRadii[7] = rl;
+            sgBodyRadii[2] = sgBodyRadii[3] = sgBodyRadii[4] = sgBodyRadii[5] = rr;
+            sgBodyPath.addRoundRect(l, tp, r, b, sgBodyRadii, Path.Direction.CW);
+            if (!sgShapePath.op(sgBodyPath, Path.Op.UNION)) {
+                glass.solegramSetShape(null);
+                return;
+            }
         }
         // the glass is drawn inside its padded bounds only
         clipPath.rewind();
