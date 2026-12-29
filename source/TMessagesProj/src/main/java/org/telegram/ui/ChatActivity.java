@@ -1232,6 +1232,71 @@ public class ChatActivity extends BaseFragment implements
         return currentChat != null && currentChat.linked_community_id == 0;
     }
 
+    private void sgPutAttachLeft(View cell) {
+        if (sgHeaderAvatar && headerItem != null && cell != null && cell.getParent() instanceof ViewGroup && cell.getParent() == headerItem.getParent()) {
+            final ViewGroup m = (ViewGroup) cell.getParent();
+            if (m.indexOfChild(cell) > m.indexOfChild(headerItem)) {
+                m.removeView(cell);
+                m.addView(cell, m.indexOfChild(headerItem));
+            }
+        }
+    }
+
+    private boolean sgAttachHiding;
+
+    /**
+     * Solegram: the paperclip beside the avatar (while there is text) comes and goes softly — it grows in as the pill
+     * widens round it, and shrinks away before the pill closes back on the avatar. Without the avatar header: at once.
+     */
+    private void sgSetAttachVisible(boolean show) {
+        if (attachItem == null) {
+            return;
+        }
+        if (!sgHeaderAvatar || !LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
+            sgAttachHiding = false;
+            attachItem.setVisibility(show ? View.VISIBLE : View.GONE);
+            return;
+        }
+        if (show) {
+            final boolean wasShown = attachItem.getVisibility() == View.VISIBLE && !sgAttachHiding;
+            sgAttachHiding = false;
+            attachItem.setVisibility(View.VISIBLE);
+            if (wasShown) {
+                return;
+            }
+            attachItem.onView(cell -> {
+                sgPutAttachLeft(cell);
+                cell.animate().cancel();
+                if (cell.getAlpha() > 0.99f) {
+                    cell.setAlpha(0f);
+                    cell.setScaleX(0.4f);
+                    cell.setScaleY(0.4f);
+                }
+                cell.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(40).setDuration(300)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).withEndAction(null).start();
+            });
+        } else {
+            if (attachItem.getVisibility() != View.VISIBLE || sgAttachHiding) {
+                return;
+            }
+            sgAttachHiding = true;
+            final ActionBarMenu.LazyItem item = attachItem;
+            attachItem.onView(cell -> {
+                cell.animate().cancel();
+                cell.animate().alpha(0f).scaleX(0.4f).scaleY(0.4f).setStartDelay(0).setDuration(160)
+                    .setInterpolator(CubicBezierInterpolator.EASE_IN).withEndAction(() -> {
+                        if (sgAttachHiding && item == attachItem) {
+                            sgAttachHiding = false;
+                            attachItem.setVisibility(View.GONE);
+                        }
+                        cell.setAlpha(1f);
+                        cell.setScaleX(1f);
+                        cell.setScaleY(1f);
+                    }).start();
+            });
+        }
+    }
+
     /** Solegram: the avatar goes to the right, into the menu's pill; the call button joins the menu. */
     private void sgApplyHeaderAvatar() {
         if (sgHeaderAvatar || !sgWantsHeaderAvatar() || !avatarContainer.hasVisibleAvatar()) {
@@ -1241,6 +1306,11 @@ public class ChatActivity extends BaseFragment implements
         headerItem.getIconView().setVisibility(View.GONE);
         avatarContainer.sgMoveAvatarTo(headerItem);
         actionBar.solegramMenuAvatar = avatarContainer.getAvatarImageView();
+        // the bar lays the name pill out itself (short, centred on the screen, hugging the text, taps anywhere on it):
+        // in an ordinary chat it did not know the container at all, so the pill spread over the whole middle
+        actionBar.setChatAvatarContainer(avatarContainer);
+        avatarContainer.setActionBar(actionBar);
+        actionBar.checkAvatarContainerWidth(false);
         if (audioCallIconItem != null) {
             audioCallIconItem.setVisibility(View.GONE);
         }
@@ -1476,7 +1546,7 @@ public class ChatActivity extends BaseFragment implements
         if (show) {
             if (chatActivityEnterView.hasText() && TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer()) && !isSidebarAttach()) {
                 if (attachItem != null) {
-                    attachItem.setVisibility(View.VISIBLE);
+                    sgSetAttachVisible(true);
                 }
                 if (headerItem != null) {
                     headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
@@ -1486,7 +1556,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             } else {
                 if (attachItem != null) {
-                    attachItem.setVisibility(View.GONE);
+                    sgSetAttachVisible(false);
                 }
                 if (headerItem != null) {
                     headerItem.setVisibility(View.VISIBLE);
@@ -2325,7 +2395,7 @@ public class ChatActivity extends BaseFragment implements
                     headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
                 }
                 if (attachItem != null) {
-                    attachItem.setVisibility(View.VISIBLE);
+                    sgSetAttachVisible(true);
                 }
                 if (otherIcon != null) {
                     otherIcon.setIconVisible(true);
@@ -2342,7 +2412,7 @@ public class ChatActivity extends BaseFragment implements
                 headerItem.setVisibility(View.VISIBLE);
             }
             if (attachItem != null) {
-                attachItem.setVisibility(View.GONE);
+                sgSetAttachVisible(false);
             }
             if (otherIcon != null) {
                 otherIcon.setIconVisible(false);
@@ -4341,6 +4411,7 @@ public class ChatActivity extends BaseFragment implements
         if (avatarContainer != null) {
             avatarContainer.onDestroy();
         }
+        sgAttachHiding = false;
         sgHeaderAvatar = false; // a rebuilt screen (theme switch, two panes) decides again with its new views
         avatarContainer = new ChatAvatarContainer(context, this, currentEncryptedChat != null, themeDelegate) {
             @Override
@@ -4750,16 +4821,9 @@ public class ChatActivity extends BaseFragment implements
             attachItem = menu.lazilyAddItem(chat_menu_attach, otherIcon, themeDelegate);
             attachItem.onView(cell -> {
                 otherIcon.addView(cell.getIconView());
-                // Solegram: with the avatar on the right the paperclip goes left of it (the avatar ends the pill)
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (sgHeaderAvatar && headerItem != null && cell.getParent() instanceof ViewGroup && cell.getParent() == headerItem.getParent()) {
-                        final ViewGroup m = (ViewGroup) cell.getParent();
-                        if (m.indexOfChild(cell) > m.indexOfChild(headerItem)) {
-                            m.removeView(cell);
-                            m.addView(cell, m.indexOfChild(headerItem));
-                        }
-                    }
-                });
+                // Solegram: with the avatar on the right the paperclip goes left of it (the avatar ends the pill) — at
+                // once, in the same frame it is made (it used to show right of the avatar for a frame, then jump)
+                sgPutAttachLeft(cell);
             });
             attachItem.setOverrideMenuClick(true);
             attachItem.setAllowCloseAnimation(false);
@@ -42671,7 +42735,7 @@ public class ChatActivity extends BaseFragment implements
                     headerItem.setVisibility(sgHeaderAvatar ? View.VISIBLE : View.GONE); // Solegram: the avatar stays (the paperclip goes beside it)
                 }
                 if (attachItem != null) {
-                    attachItem.setVisibility(View.VISIBLE);
+                    sgSetAttachVisible(true);
                 }
                 if (otherIcon != null) {
                     otherIcon.setIconVisible(true);
@@ -42702,7 +42766,7 @@ public class ChatActivity extends BaseFragment implements
                     searchIconItem.setVisibility(View.VISIBLE);
                 }
                 if (attachItem != null) {
-                    attachItem.setVisibility(View.GONE);
+                    sgSetAttachVisible(false);
                 }
                 if (otherIcon != null) {
                     otherIcon.setIconVisible(false);

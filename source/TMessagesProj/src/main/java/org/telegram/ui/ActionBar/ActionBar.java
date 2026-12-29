@@ -2760,7 +2760,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
 
                 if (!contains) {
-                    return false;
+                    // Solegram: an ordinary chat's header (avatar on the right) still swallows taps on its empty space,
+                    // as before, so they never reach the messages scrolling under the glass
+                    return chatAvatarContainer.sgAvatarRight && interceptTouches;
                 }
             }
         }
@@ -3266,7 +3268,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
      * the even gap (alone), or the shape joined to the pill's round left end (with the paperclip / other buttons). Set
      * on the glass itself, so blur, tint, shadow and light edge follow it. Null = the plain rounded pill.
      */
-    private void solegramShapeMenuPill(View av, org.telegram.messenger.ImageReceiver receiver, int form, boolean alone) {
+    private void solegramShapeMenuPill(View av, org.telegram.messenger.ImageReceiver receiver, int form, float growth) {
+        final boolean alone = growth < 0.001f;
         final Rect v = glassDrawableMenu.getPaddedBounds();
         float cx = receiver.getImageWidth() > 0 ? receiver.getCenterX() : av.getWidth() / 2f;
         float cy = receiver.getImageHeight() > 0 ? receiver.getCenterY() : av.getHeight() / 2f;
@@ -3299,7 +3302,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         key[5] = v.top;
         key[6] = v.right;
         key[7] = v.bottom;
-        key[8] = alone ? 1 : 0;
+        key[8] = Math.round(growth * 200);
         if (solegramMenuShapeOf == glassDrawableMenu && java.util.Arrays.equals(key, solegramMenuKey)
                 && (glassDrawableMenu.solegramHasShape() || solegramMenuShapeFailed)) {
             return;
@@ -3325,11 +3328,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (alone) {
                 solegramMenuOutline.set(solegramMenuGrown);
             } else {
-                // the other buttons on the left: the pill's round left end up to the avatar's centre, joined to the shape
+                // the other buttons on the left: the pill's round left end up to the avatar's centre, joined to the shape;
+                // while the pill grows it comes out of the shape as a thin bar that thickens to the full height
                 final float round = Math.min(dp(23), v.height() / 2f);
+                final float top = lerp(cy, v.top, growth), bottom = lerp(cy, v.bottom, growth);
+                final float rr = Math.min(round, (bottom - top) / 2f);
                 solegramMenuBody.rewind();
-                AndroidUtilities.rectTmp.set(v.left, v.top, cx, v.bottom);
-                solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{round, round, 0, 0, 0, 0, round, round}, Path.Direction.CW);
+                AndroidUtilities.rectTmp.set(lerp(cx - half, v.left, growth), top, cx, bottom);
+                solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{rr, rr, 0, 0, 0, 0, rr, rr}, Path.Direction.CW);
                 if (!solegramMenuOutline.op(solegramMenuBody, solegramMenuGrown, Path.Op.UNION)) {
                     glassDrawableMenu.solegramSetShape(null);
                     return;
@@ -3348,6 +3354,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             org.telegram.messenger.FileLog.e(e);
             glassDrawableMenu.solegramSetShape(null);
         }
+    }
+
+    /** 0 = the avatar alone in the menu's pill … 1 = another button's width beside it (smooth with the animated width). */
+    private float solegramMenuGrowth(int menuWidth) {
+        final float u = org.telegram.messenger.Utilities.clamp01((menuWidth - dp(50)) / (float) dp(40));
+        return u * u * (3f - 2f * u);
     }
 
     private void solegramFitMenuPill(int menuWidth) {
@@ -3373,15 +3385,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 avatar = 2f * base * com.solegram.messenger.SolegramAvatarShape.cornerFraction(form);
             }
             right = Math.min(round, avatar + dp(2.33f));
-            if (menuWidth <= dp(52)) {
-                left = right; // the avatar alone in the pill
-            }
+            // how far the pill has grown past the avatar (the paperclip coming in): its left end turns from the
+            // avatar's corners into the round end smoothly, with the (animated) width
+            final float k = solegramMenuGrowth(menuWidth);
+            left = lerp(right, round, k);
             sgForm = form;
             sgAv = av;
             sgReceiver = receiver;
         }
         if (sgAv != null) {
-            solegramShapeMenuPill(sgAv, sgReceiver, sgForm, menuWidth <= dp(52));
+            solegramShapeMenuPill(sgAv, sgReceiver, sgForm, solegramMenuGrowth(menuWidth));
         } else {
             solegramMenuForm = -1;
             if (glassDrawableMenu.solegramHasShape()) {
