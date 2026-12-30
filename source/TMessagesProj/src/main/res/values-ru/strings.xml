@@ -2936,5 +2936,16 @@
     <string name="SG_ChatHeaderLiveInfo">Превью сверху и открытые чаты меняются сразу; новый вид шапки — когда чат откроется заново.</string>
     <string name="SG_AuroraWallpaper">Обои Solegram</string>
     <string name="SG_AuroraWallpaperInfo">Свои обои «Сияние» в цветах вашей темы — пока вы не выбрали другие обои</string>
+    <string name="SG_ReadAvatars">Аватарки прочитавших</string>
+    <string name="SG_ReadAvatarsInfo">В группах под вашими сообщениями видно, кто их прочитал; нажмите, чтобы открыть весь список</string>
+    <string name="SG_ReadersTitle">Прочитали</string>
+    <string name="SG_ReadersCount_zero">%1$d человек</string>
+    <string name="SG_ReadersCount_one">%1$d человек</string>
+    <string name="SG_ReadersCount_two">%1$d человека</string>
+    <string name="SG_ReadersCount_few">%1$d человека</string>
+    <string name="SG_ReadersCount_many">%1$d человек</string>
+    <string name="SG_ReadersCount_other">%1$d человека</string>
+    <string name="SG_ReadAt">прочитано %1$s</string>
+    <string name="SG_ReadNoTime">прочитано</string>
     <!-- SOLEGRAM END -->
 </resources>

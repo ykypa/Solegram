@@ -43165,6 +43165,21 @@ public class ChatActivity extends BaseFragment implements
 
     private class ChatMessageCellDelegate implements ChatMessageCell.ChatMessageCellDelegate {
         @Override
+        public void solegramReadersLoaded(ChatMessageCell cell) {
+            final MessageObject m = cell.getMessageObject();
+            if (m != null && chatAdapter != null && !isPaused) {
+                chatAdapter.updateRowWithMessageObject(m, false, false);
+            } else {
+                cell.requestLayout();
+            }
+        }
+
+        @Override
+        public void solegramOpenReaders(ChatMessageCell cell) {
+            com.solegram.messenger.ui.SolegramReadersSheet.show(ChatActivity.this, cell.getMessageObject());
+        }
+
+        @Override
         public boolean isReplyOrSelf() {
             return UserObject.isReplyUser(currentUser) || UserObject.isUserSelf(currentUser);
         }

@@ -371,6 +371,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_SHOT_OFFER = 4308;
     private static final int ID_VIDEO_GLOW = 4486;
     private static final int ID_AURORA_WALLPAPER = 4557;
+    private static final int ID_READ_AVATARS = 4558;
     private static final int ID_NY_ON = 4487;
     private static final int ID_NY_LOGO = 4488;
     private static final int ID_NY_CHATS = 4489;
@@ -1182,6 +1183,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             v -> v == 0 ? getString(R.string.SG_AvatarSquare) : String.valueOf(v),
             SolegramSettingsActivity::applyBubbleRadius));
         items.add(UItem.asButtonCheck(ID_AURORA_WALLPAPER, getString(R.string.SG_AuroraWallpaper), getString(R.string.SG_AuroraWallpaperInfo)).setChecked(SolegramConfig.auroraWallpaper));
+        items.add(UItem.asButtonCheck(ID_READ_AVATARS, getString(R.string.SG_ReadAvatars), getString(R.string.SG_ReadAvatarsInfo)).setChecked(SolegramConfig.readAvatars));
         items.add(UItem.asButton(ID_BUBBLES_PAGE, R.drawable.msg_msgbubble3, getString(R.string.SG_BubblesMore)));
         items.add(UItem.asButton(ID_HEADER_PAGE, R.drawable.msg_customize, getString(R.string.SG_ChatHeader)));
         items.add(UItem.asShadow(null));
@@ -3802,6 +3804,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_VIDEO_GLOW:
                 toggleCheck(view, "videoGlow");
+                return;
+            case ID_READ_AVATARS:
+                toggleCheck(view, "readAvatars");
                 return;
             case ID_AURORA_WALLPAPER:
                 toggleCheck(view, "auroraWallpaper");

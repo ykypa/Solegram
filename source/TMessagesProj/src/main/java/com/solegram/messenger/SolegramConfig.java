@@ -488,6 +488,8 @@ public class SolegramConfig {
     public static boolean videoGlow = true;
     /** Solegram's own default chat wallpaper in the theme's colours (SolegramAuroraWallpaper). */
     public static boolean auroraWallpaper = true;
+    /** Readers' avatars under my messages in groups (SolegramReadAvatars). */
+    public static boolean readAvatars = true;
     public static String updateChannel = "";
     public static long lastUpdateCheck;
     public static int skippedUpdateBuild;
@@ -884,6 +886,7 @@ public class SolegramConfig {
         shotOffer = p.getBoolean("shotOffer", true);
         videoGlow = p.getBoolean("videoGlow", true);
         auroraWallpaper = p.getBoolean("auroraWallpaper", true);
+        readAvatars = p.getBoolean("readAvatars", true);
         updateChannel = p.getString("updateChannel", "");
         lastUpdateCheck = readLong(p, "lastUpdateCheck");
         skippedUpdateBuild = p.getInt("skippedUpdateBuild", 0);
@@ -1072,6 +1075,7 @@ public class SolegramConfig {
             case "shotOffer":
             case "videoGlow":
             case "auroraWallpaper":
+            case "readAvatars":
             case "ghostReadOnInteract":
             case "ghostInDrawer":
             case "backgroundConnection":

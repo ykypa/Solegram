@@ -567,6 +567,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return false;
         }
 
+        /** Solegram: who read this message (in a group) changed — the row under the bubble needs a new layout. */
+        default void solegramReadersLoaded(ChatMessageCell cell) {
+        }
+
+        /** Solegram: the readers' avatars under the bubble were tapped. */
+        default void solegramOpenReaders(ChatMessageCell cell) {
+        }
+
         default boolean canToggleRichMessageCheckbox(ChatMessageCell cell) {
             return false;
         }
@@ -4600,6 +4608,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) lastTouchDownTime = event.getDownTime();
+        if (sgReadPad > 0 && sgReadRow != null && currentMessageObject != null && (delegate == null || delegate.canPerformActions())
+                && sgReadRow.onTouch(event, getPaddingTop())) {
+            return true;
+        }
         if (currentMessageObject == null || delegate != null && !delegate.canPerformActions() || animationRunning) {
             if (currentMessageObject != null && currentMessageObject.richLayout != null
                     && (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
@@ -6070,6 +6082,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected void onDetachedFromWindow() {
+        if (sgReadRow != null) {
+            sgReadRow.detach();
+        }
         super.onDetachedFromWindow();
 
         if (observersGroup != null) {
@@ -6184,6 +6199,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected void onAttachedToWindow() {
+        if (sgReadRow != null) {
+            sgReadRow.attach();
+        }
         super.onAttachedToWindow();
 
         if (observersGroup != null) {
@@ -12518,7 +12536,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         updateSelectionTextPosition();
 
-        final int normHeight = starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding + totalHeight + keyboardHeight + askBotForumBottomPadding + bottomActionPadding;
+        sgReadPad = sgReadersPadding();
+        final int normHeight = starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding + totalHeight + keyboardHeight + askBotForumBottomPadding + bottomActionPadding + sgReadPad;
         int resultHeight = normHeight;
         ChatActivityDraftMessageMeasureController botDraftHeightController = getDraftMessageMeasureController();
         if (botDraftHeightController != null) {
@@ -12534,6 +12553,55 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private int additionalPaddingHeight;
+
+    // Solegram: the readers of my message (in groups) as small avatars under the bubble
+    private com.solegram.messenger.ui.SolegramReadRow sgReadRow;
+    private int sgReadPad;
+
+    private int sgReadersPadding() {
+        final MessageObject m = currentMessageObject;
+        if (m == null || currentMessagesGroup != null || isCompactMode() || !com.solegram.messenger.SolegramReadAvatars.eligible(currentAccount, m)) {
+            if (sgReadRow != null) {
+                sgReadRow.clear();
+            }
+            return 0;
+        }
+        if (sgReadRow == null) {
+            sgReadRow = new com.solegram.messenger.ui.SolegramReadRow(this, new com.solegram.messenger.ui.SolegramReadRow.Host() {
+                @Override
+                public void onReadersLoaded() {
+                    if (delegate != null) {
+                        delegate.solegramReadersLoaded(ChatMessageCell.this);
+                    } else {
+                        requestLayout();
+                    }
+                }
+
+                @Override
+                public void onReadersTapped() {
+                    if (delegate != null) {
+                        delegate.solegramOpenReaders(ChatMessageCell.this);
+                    }
+                }
+            });
+            if (isAttachedToWindow()) {
+                sgReadRow.attach();
+            }
+        }
+        return sgReadRow.bind(currentAccount, m);
+    }
+
+    private void sgDrawReaders(Canvas canvas) {
+        if (sgReadPad <= 0 || sgReadRow == null || !sgReadRow.has()) {
+            return;
+        }
+        final float alpha = transitionParams.ignoreAlpha ? 1f : getAlpha();
+        final float bottom = getBackgroundDrawableBottom() + transitionParams.deltaBottom;
+        final float right = getBackgroundDrawableRight() - dp(isRoundVideo || mediaBackground ? 2 : 7);
+        applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
+        final Paint service = getThemedPaint(Theme.key_paint_chatActionBackground);
+        sgReadRow.draw(canvas, right, bottom, alpha, service, getThemedColor(Theme.key_chat_serviceText));
+    }
 
     public int getAdditionalPaddingHeight() {
         return additionalPaddingHeight;
@@ -12606,7 +12674,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         int currentSize = getMeasuredHeight() + (getMeasuredWidth() << 16);
         if (lastSize != currentSize || !wasLayout || forcedLayout) {
             layoutWidth = getMeasuredWidth();
-            layoutHeight = getMeasuredHeight() - substractBackgroundHeight - getPaddingTop() - getPaddingBottom() - additionalPaddingHeight;
+            layoutHeight = getMeasuredHeight() - substractBackgroundHeight - getPaddingTop() - getPaddingBottom() - additionalPaddingHeight - sgReadPad;
             if (timeTextWidth < 0) {
                 timeTextWidth = dp(10);
             }
@@ -18728,6 +18796,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public boolean hasOutboundsContent() {
+        if (sgReadPad > 0 && sgReadRow != null && sgReadRow.has()) {
+            return true;
+        }
         if (effectDrawable != null && effectDrawable.isNotEmpty() > 0) {
             return true;
         }
@@ -18818,6 +18889,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null) {
             return;
         }
+        sgDrawReaders(canvas);
 
         if (currentMessageObject.type == MessageObject.TYPE_TEXT || currentMessageObject.type == MessageObject.TYPE_STORY_MENTION || currentMessageObject.type == MessageObject.TYPE_EMOJIS || currentMessageObject.isGiveawayOrGiveawayResults()) {
             if (transitionParams.animateExpandedQuotes) {
@@ -18857,7 +18929,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             canvas.restore();
         }
         if (bottomActionText != null && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0)) {
-            final float y = getHeight() - getPaddingTop() - transitionParams.deltaTop + transitionParams.deltaBottom - getBottomActionPadding() - dp(9);
+            final float y = getHeight() - getPaddingTop() - transitionParams.deltaTop + transitionParams.deltaBottom - getBottomActionPadding() - sgReadPad - dp(9);
             final float appear = transitionParams.animateBottomActionText ? transitionParams.animateChangeProgress : 1.0f;
             final float alpha = transitionParams.ignoreAlpha ? timeAlpha : getAlpha() * appear;
             final float scale = lerp(0.6f, 1.0f, appear);

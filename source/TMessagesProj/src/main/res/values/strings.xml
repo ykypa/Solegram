@@ -14848,5 +14848,16 @@
     <string name="SG_ChatHeaderLiveInfo">The preview above and open chats change at once; a new look applies when a chat is opened again.</string>
     <string name="SG_AuroraWallpaper">Solegram wallpaper</string>
     <string name="SG_AuroraWallpaperInfo">Our own «Aurora» wallpaper in your theme\'s colours — until you pick another wallpaper</string>
+    <string name="SG_ReadAvatars">Reader avatars</string>
+    <string name="SG_ReadAvatarsInfo">In groups, see who read your messages right under them; tap to open the whole list</string>
+    <string name="SG_ReadersTitle">Read by</string>
+    <string name="SG_ReadersCount_zero">%1$d people</string>
+    <string name="SG_ReadersCount_one">%1$d person</string>
+    <string name="SG_ReadersCount_two">%1$d people</string>
+    <string name="SG_ReadersCount_few">%1$d people</string>
+    <string name="SG_ReadersCount_many">%1$d people</string>
+    <string name="SG_ReadersCount_other">%1$d people</string>
+    <string name="SG_ReadAt">read %1$s</string>
+    <string name="SG_ReadNoTime">read</string>
     <!-- SOLEGRAM END -->
 </resources>
