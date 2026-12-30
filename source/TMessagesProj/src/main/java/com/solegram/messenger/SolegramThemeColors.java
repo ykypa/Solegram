@@ -442,6 +442,9 @@ public final class SolegramThemeColors {
                 put(colors, keys, Theme.key_chats_menuBackground, opaque);
                 put(colors, keys, Theme.key_dialogBackground, opaque);
                 put(colors, keys, Theme.key_dialogBackgroundGray, gray);
+                // section strips (search «Недавние», lists' grey headers): the theme's background, a shade deeper —
+                // they stayed Telegram's black/grey on a coloured theme
+                put(colors, keys, Theme.key_graySection, ColorUtils.blendARGB(opaque, 0xFF000000, dark ? 0.14f : 0.035f));
                 break;
             }
             case "text":
@@ -451,7 +454,8 @@ public final class SolegramThemeColors {
                 break;
             case "secondary":
                 for (int k : new int[]{Theme.key_windowBackgroundWhiteGrayText, Theme.key_windowBackgroundWhiteGrayText2, Theme.key_windowBackgroundWhiteGrayText3,
-                        Theme.key_dialogTextGray3, Theme.key_chats_message, Theme.key_chats_message_threeLines, Theme.key_chats_date}) {
+                        Theme.key_dialogTextGray3, Theme.key_chats_message, Theme.key_chats_message_threeLines, Theme.key_chats_date,
+                        Theme.key_graySectionText}) {
                     put(colors, keys, k, keepAlpha(colors, k, c));
                 }
                 break;
