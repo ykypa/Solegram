@@ -2693,4 +2693,10 @@
     <string name="SG_ReadersCount_other">%1$d человека</string>
     <string name="SG_ReadAt">прочитано %1$s</string>
     <string name="SG_ReadNoTime">прочитано</string>
+    <string name="SG_ChatHeaderSides">Кнопки по краям</string>
+    <string name="SG_ChatHeaderSwap">Аватарка слева, «назад» справа</string>
+    <string name="SG_ChatHeaderSwapInfo">Аватарка собеседника встаёт на место кнопки «назад», а кнопка «назад» — на место аватарки</string>
+    <string name="SG_ChatHeaderPosBackRight">Справа, у кнопки «Назад»</string>
+    <string name="SG_ChatHeaderPosAvatarLeft">Слева, у аватарки</string>
+    <string name="SG_ChatHeaderAvatarPill">Пилюля с аватаркой</string>
 </resources>

@@ -746,9 +746,23 @@ public class ActionBarMenu extends LinearLayout {
         return found ? (int)(mRight - mLeft) : 0;
     }
 
+    /** Solegram (chat header with the sides swapped): the items laid out mirrored, the last one (the avatar) on the left. */
+    public boolean solegramMirror;
+
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
+        if (solegramMirror) {
+            final int w = r - l;
+            for (int i = 0, n = getChildCount(); i < n; i++) {
+                final View child = getChildAt(i);
+                if (child.getVisibility() == GONE) {
+                    continue;
+                }
+                final int cl = child.getLeft(), cr = child.getRight();
+                child.layout(w - cr, child.getTop(), w - cl, child.getBottom());
+            }
+        }
         if (onLayoutListener != null) {
             onLayoutListener.run();
         }

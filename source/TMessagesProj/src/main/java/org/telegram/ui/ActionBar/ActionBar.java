@@ -2364,8 +2364,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
 
         int textLeft;
+        final boolean sgSwap = solegramSwapLaid = solegramSwapSides();
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
-            backButtonImageView.layout(0, additionalTop, backButtonImageView.getMeasuredWidth(), additionalTop + backButtonImageView.getMeasuredHeight());
+            // (in glass mode the button is drawn 2dp to the right: mirrored, 4dp more in from the right edge)
+            final int sgBackLeft = sgSwap ? getMeasuredWidth() - backButtonImageView.getMeasuredWidth() - (glassMode ? dp(4) : 0) : 0;
+            backButtonImageView.layout(sgBackLeft, additionalTop, sgBackLeft + backButtonImageView.getMeasuredWidth(), additionalTop + backButtonImageView.getMeasuredHeight());
             textLeft = glassMode ? dp(76) : dp(AndroidUtilities.isTablet() ? 80 : 72);
         } else {
             textLeft = glassMode ? dp(24) : dp(AndroidUtilities.isTablet() ? 26 : 18);
@@ -2373,7 +2376,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         textLeft += additionalTextLeft;
 
         if (menu != null && menu.getVisibility() != GONE) {
-            int menuLeft = menu.searchFieldVisible() ? dp(menuOccupyBack ? 0 : AndroidUtilities.isTablet() ? 74 : 66) : (getMeasuredWidth()) - menu.getMeasuredWidth();
+            // Solegram (header settings): swapped, the menu's pill is on the left with its items mirrored (the avatar at the
+            // outer end); in glass mode the menu is drawn 10dp to the left, so it is laid 20dp in to sit in its glass
+            if (menu.solegramMirror != sgSwap) {
+                menu.solegramMirror = sgSwap;
+                menu.forceLayout();
+            }
+            int menuLeft = menu.searchFieldVisible() ? dp(menuOccupyBack ? 0 : AndroidUtilities.isTablet() ? 74 : 66) : sgSwap ? (glassMode ? dp(20) : 0) : (getMeasuredWidth()) - menu.getMeasuredWidth();
             menu.layout(menuLeft, additionalTop, menuLeft + menu.getMeasuredWidth(), additionalTop + menu.getMeasuredHeight());
         }
 
@@ -3241,6 +3250,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     /** Solegram: the chat's avatar sitting in the menu's pill (the chat header with the avatar on the right). */
     public View solegramMenuAvatar;
     private float solegramMenuRadiusL = -1, solegramMenuRadiusR = -1;
+    private boolean solegramMenuRadiusSwap;
     private Object solegramMenuRadiusOf;
 
     /**
@@ -3315,7 +3325,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final float round = Math.min(dp(23), v.height() / 2f);
                 final float top = lerp(cy, v.top, growth), bottom = lerp(cy, v.bottom, growth);
                 solegramMenuBodyRadius = Math.min(round, (bottom - top) / 2f);
-                solegramMenuBodyRect.set(lerp(cx - half, v.left, growth), top, cx, bottom);
+                if (solegramSwapLaid) {
+                    solegramMenuBodyRect.set(cx, top, lerp(cx + half, v.right, growth), bottom);
+                } else {
+                    solegramMenuBodyRect.set(lerp(cx - half, v.left, growth), top, cx, bottom);
+                }
                 solegramMenuHasBody = true;
             }
         }
@@ -3328,7 +3342,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         key[5] = v.top;
         key[6] = v.right;
         key[7] = v.bottom;
-        key[8] = Math.round(growth * 200);
+        key[8] = Math.round(growth * 200) * (solegramSwapLaid ? -1 : 1) + (solegramSwapLaid ? -1 : 0);
         if (solegramMenuShapeOf == glassDrawableMenu && java.util.Arrays.equals(key, solegramMenuKey)
                 && (glassDrawableMenu.solegramHasShape() || solegramMenuShapeFailed)) {
             return;
@@ -3360,8 +3374,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final float top = lerp(cy, v.top, growth), bottom = lerp(cy, v.bottom, growth);
                 final float rr = Math.min(round, (bottom - top) / 2f);
                 solegramMenuBody.rewind();
-                AndroidUtilities.rectTmp.set(lerp(cx - half, v.left, growth), top, cx, bottom);
-                solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{rr, rr, 0, 0, 0, 0, rr, rr}, Path.Direction.CW);
+                if (solegramSwapLaid) {
+                    // the other buttons are on the right of the avatar (the pill is on the left): the round end there
+                    AndroidUtilities.rectTmp.set(cx, top, lerp(cx + half, v.right, growth), bottom);
+                    solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{0, 0, rr, rr, rr, rr, 0, 0}, Path.Direction.CW);
+                } else {
+                    AndroidUtilities.rectTmp.set(lerp(cx - half, v.left, growth), top, cx, bottom);
+                    solegramMenuBody.addRoundRect(AndroidUtilities.rectTmp, new float[]{rr, rr, 0, 0, 0, 0, rr, rr}, Path.Direction.CW);
+                }
                 if (!solegramMenuOutline.op(solegramMenuBody, solegramMenuGrown, Path.Op.UNION)) {
                     glassDrawableMenu.solegramSetShape(null);
                     return;
@@ -3429,12 +3449,32 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 glassDrawableMenu.solegramSetShape(null);
             }
         }
-        if (solegramMenuRadiusOf != glassDrawableMenu || Math.abs(left - solegramMenuRadiusL) > 0.25f || Math.abs(right - solegramMenuRadiusR) > 0.25f) {
+        if (solegramMenuRadiusOf != glassDrawableMenu || Math.abs(left - solegramMenuRadiusL) > 0.25f || Math.abs(right - solegramMenuRadiusR) > 0.25f
+                || solegramMenuRadiusSwap != solegramSwapLaid) {
             solegramMenuRadiusOf = glassDrawableMenu;
             solegramMenuRadiusL = left;
             solegramMenuRadiusR = right;
-            glassDrawableMenu.setRadius(left, right, right, left, false);
+            solegramMenuRadiusSwap = solegramSwapLaid;
+            if (solegramSwapLaid) {
+                // the pill is on the left with the avatar at its outer (left) end: the corners mirrored
+                glassDrawableMenu.setRadius(right, left, left, right, false);
+            } else {
+                glassDrawableMenu.setRadius(left, right, right, left, false);
+            }
         }
+    }
+
+    /** Solegram (header settings): whether the last layout put the avatar's pill on the left and Back on the right. */
+    private boolean solegramSwapLaid;
+
+
+    /**
+     * Solegram (header settings «Аватарка слева, назад справа»): only for the new chat header (avatar in the menu's pill),
+     * not while searching or selecting (Telegram's own layouts for those keep Back on the left).
+     */
+    public boolean solegramSwapSides() {
+        return chatAvatarContainer != null && chatAvatarContainer.sgAvatarRight && com.solegram.messenger.SolegramConfig.chatHeaderSwap
+            && menu != null && !menu.searchFieldVisible() && !isActionModeShowed();
     }
 
     /** Solegram: the gap between the name pill and the side pills (back, avatar), in dp. */
@@ -3678,8 +3718,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 final int menuWidthWithPadding = menuWidth + ((hasForcedMenuWidth || hasForcedMenuMinWidth) ? (menuWidth > 0 ? p : 0) : (int) (p * animatorHasMenuItems.getFloatValue()));
                 final int rightOffset = lerp(menuWidthWithPadding, Math.max(menuWidthWithPadding, p + s), chatAvatarContainer == null ? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
 
-                final int leftDefault = lerp(hasBackButton ? s + p : 0, s + p, chatAvatarContainer == null? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
-                final int rightDefault = getWidth() - rightOffset;
+                final int leftDefault0 = lerp(hasBackButton ? s + p : 0, s + p, chatAvatarContainer == null? 0f : 1f - animatorAvatarContainerHasAvatar.getFloatValue());
+                // Solegram (header settings): the sides swapped — the menu's pill on the left, Back on the right
+                final boolean sgSwapNow = solegramSwapLaid;
+                final int leftDefault = sgSwapNow ? rightOffset : leftDefault0;
+                final int rightDefault = sgSwapNow ? getWidth() - leftDefault0 : getWidth() - rightOffset;
                 final int widthDefault = rightDefault - leftDefault;
                 final int left, right;
                 if (chatAvatarContainer != null && chatAvatarContainer.sgAvatarRight) {
@@ -3702,7 +3745,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                         // moved in only where it would come closer than the gap to a side pill; the search / selection
                         // stretch it as before. The header settings may put it by the back button or by the avatar.
                         final int pos = com.solegram.messenger.SolegramConfig.chatHeaderPillPos;
-                        final int wanted = pos == 1 ? leftDefault + sgGap : pos == 2 ? rightDefault - sgGap - width : (getWidth() - width) / 2;
+                        // «by the back button» / «by the avatar» follow the buttons when the sides are swapped
+                        final int byLeft = leftDefault + sgGap, byRight = rightDefault - sgGap - width;
+                        final int wanted = pos == 1 ? (sgSwapNow ? byRight : byLeft) : pos == 2 ? (sgSwapNow ? byLeft : byRight) : (getWidth() - width) / 2;
                         final int centred = Math.max(leftDefault + sgGap, Math.min(rightDefault - sgGap - width, wanted));
                         left = lerp(centred, (rightDefault + leftDefault - width) / 2, Math.max(searchFactor, actionModeFactor));
                     } else {
@@ -3732,12 +3777,20 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
         }
         // Solegram: the button bubbles of a plain header give way to the selection bar and the search field
+        if (solegramSwapSides() != solegramSwapLaid) {
+            requestLayout(); // the setting / search / selection changed which side is which
+        }
+        final int sgBackGlassLeft = solegramSwapLaid ? getWidth() - s - p * 2 : 0;
         if (glassDrawableBack != null && hasBackButton && !solegramButtonsGlass) {
-            glassDrawableBack.setBounds(0, t, s + p * 2, b);
+            glassDrawableBack.setBounds(sgBackGlassLeft, t, sgBackGlassLeft + s + p * 2, b);
             solegramDrawFluid(canvas, glassDrawableBack, backButtonImageView); // fluid touch: the bubble follows its button
         }
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay() && !solegramButtonsGlass) {
-            glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
+            if (solegramSwapLaid) {
+                glassDrawableMenu.setBounds(0, t, Math.max(s, menuWidth) + p * 2, b);
+            } else {
+                glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
+            }
             solegramFitMenuPill(menuWidth);
             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             solegramDrawFluid(canvas, glassDrawableMenu, menu); // fluid touch: the bubble follows its buttons
@@ -3754,7 +3807,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             // it stays while the search is open: the search field's bubble stretches up to it
             final float alpha = (1f - solegramActionModeFactor()) * (solegramSearchFrame() != null ? 1f : 1f - searchFieldVisibleAlpha) * backButtonImageView.getAlpha();
             if (alpha > 0) {
-                glassDrawableBack.setBounds(0, t, s + p * 2, b);
+                glassDrawableBack.setBounds(sgBackGlassLeft, t, sgBackGlassLeft + s + p * 2, b);
                 if (solegramManualGlassOffset) {
                     glassDrawableBack.setSourceOffset(getX(), getY());
                 }

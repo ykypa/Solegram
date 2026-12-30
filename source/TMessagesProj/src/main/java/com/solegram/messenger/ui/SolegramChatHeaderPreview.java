@@ -230,7 +230,7 @@ public class SolegramChatHeaderPreview extends FrameLayout {
         private final RectF back = new RectF(), name = new RectF(), menu = new RectF();
         // the drawn places glide toward the settings' places
         private final float[] now = new float[6], to = new float[6];
-        private float textShift, textShiftTo, callK, callKTo, classicK, classicKTo;
+        private float textShift, textShiftTo, callK, callKTo, classicK, classicKTo, swapK, swapKTo;
         private long lastFrame;
         private boolean placed;
         private final TextPaint namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG), statusPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG),
@@ -278,11 +278,21 @@ public class SolegramChatHeaderPreview extends FrameLayout {
             final boolean classic = !SolegramConfig.chatHeaderAvatar;
             final boolean call = classic || SolegramConfig.chatHeaderCall;
             final float menuW = call ? s * 2 - dp(6) : s;
-            to[0] = m;
-            to[1] = m + s;
-            to[4] = w - m - menuW;
-            to[5] = w - m;
-            final float roomL = to[1] + gap, roomR = to[4] - gap;
+            final boolean swap = !classic && SolegramConfig.chatHeaderSwap;
+            if (swap) {
+                // the avatar's pill on the left, the back button on the right
+                to[0] = w - m - s;
+                to[1] = w - m;
+                to[4] = m;
+                to[5] = m + menuW;
+            } else {
+                to[0] = m;
+                to[1] = m + s;
+                to[4] = w - m - menuW;
+                to[5] = w - m;
+            }
+            swapKTo = swap ? 1 : 0;
+            final float roomL = (swap ? to[5] : to[1]) + gap, roomR = (swap ? to[0] : to[4]) - gap;
             final float textW = Math.max(namePaint.measureText(nameText()), statusPaint.measureText(statusText()));
             float pw, pl;
             if (classic) {
@@ -291,7 +301,9 @@ public class SolegramChatHeaderPreview extends FrameLayout {
             } else {
                 pw = SolegramConfig.chatHeaderWide ? roomR - roomL : Math.min(roomR - roomL, textW + dp(32));
                 final int pos = SolegramConfig.chatHeaderPillPos;
-                pl = pos == 1 ? roomL : pos == 2 ? roomR - pw : (w - pw) / 2f;
+                // «by the back button» / «by the avatar» follow the buttons when they swap sides
+                final boolean backLeft = !swap;
+                pl = pos == 1 ? (backLeft ? roomL : roomR - pw) : pos == 2 ? (backLeft ? roomR - pw : roomL) : (w - pw) / 2f;
                 pl = Math.max(roomL, Math.min(roomR - pw, pl));
             }
             to[2] = pl;
@@ -328,6 +340,7 @@ public class SolegramChatHeaderPreview extends FrameLayout {
                 textShift = textShiftTo;
                 callK = callKTo;
                 classicK = classicKTo;
+                swapK = swapKTo;
                 placed = true;
             } else {
                 final float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (t - lastFrame) / 1000f);
@@ -339,6 +352,8 @@ public class SolegramChatHeaderPreview extends FrameLayout {
                 textShift += (textShiftTo - textShift) * k;
                 callK += (callKTo - callK) * k;
                 classicK += (classicKTo - classicK) * k;
+                swapK += (swapKTo - swapK) * k;
+                moving |= Math.abs(swapKTo - swapK) > 0.01f;
                 moving |= Math.abs(textShiftTo - textShift) > 0.5f || Math.abs(callKTo - callK) > 0.01f || Math.abs(classicKTo - classicK) > 0.01f;
             }
             lastFrame = t;
@@ -391,7 +406,8 @@ public class SolegramChatHeaderPreview extends FrameLayout {
 
             // the menu pill: the avatar (new) or ⋮ (classic), the call button beside it
             final float slot = dp(44);
-            final float lastX = menu.right - slot / 2f;
+            // the avatar sits at the pill's outer end: the right one, or the left one when the sides are swapped
+            final float lastX = AndroidUtilities.lerp(menu.right - slot / 2f, menu.left + slot / 2f, swapK);
             if (classicK < 0.99f) {
                 final int a = Math.round(255 * (1f - classicK));
                 avatar.setAlpha(a);
@@ -409,7 +425,7 @@ public class SolegramChatHeaderPreview extends FrameLayout {
             }
             if (callK > 0.01f) {
                 icon.setAlpha(Math.round(255 * callK));
-                drawPhone(canvas, menu.left + slot / 2f - dp(1), menu.centerY());
+                drawPhone(canvas, AndroidUtilities.lerp(menu.left + slot / 2f, menu.right - slot / 2f, swapK) - dp(1), menu.centerY());
             }
             icon.setAlpha(255);
             avatar.setAlpha(255);

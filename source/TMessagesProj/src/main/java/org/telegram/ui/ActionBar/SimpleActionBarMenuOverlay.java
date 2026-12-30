@@ -183,6 +183,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private boolean opened;
     private boolean startFromPill;
+    /** Solegram: the menu grows from a button on the left (laid out from its left edge). */
+    private boolean sgFromLeft;
     /** The pill the menu grows out of is glass: it becomes the menu's glass (a title has none, the glass fades in). */
     private boolean pillGlass;
     private float glassAlpha;
@@ -644,7 +646,15 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                     menuLeft = (int) Math.max(dp(8), Math.min(getWidth() - dp(8) - w, startRect.centerX() - w / 2f));
                 }
                 content.layout(menuLeft, menuTop, menuLeft + w, menuTop + h);
+            } else if (startRect.centerX() < getWidth() / 2f) {
+                // Solegram: a button on the left (e.g. the chat's avatar with the header's sides swapped): the menu grows
+                // from the button's left edge to the right
+                sgFromLeft = true;
+                final int t = getContentTop(h);
+                final int l = Math.max(dp(8), Math.min(getWidth() - dp(8) - w, (int) startRect.left));
+                content.layout(l, t, l + w, t + h);
             } else {
+                sgFromLeft = false;
                 final int r = (int) startRect.right, t = getContentTop(h);
                 final int l = Math.max(dp(8), r - w);
                 content.layout(l, t, l + w, t + h);
@@ -746,13 +756,17 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         if (bar.solegramMenuBody(sgBodyRect, sgBodyRadius)) {
             sgBodyRect.offset(offset[0], offset[1]);
             final float br = lerp(sgBodyRadius[0], radius, t);
-            final float l = lerp(sgBodyRect.left, bulgedRect.left, t), tp = lerp(sgBodyRect.top, bulgedRect.top, t);
-            // its right end (square at the avatar's centre, hidden in the shape) leaves the shape slowly and rounds quickly,
-            // so no square corner shows beside a heart's or star's curve on the way
-            final float r = lerp(sgBodyRect.right, bulgedRect.right, t * t), b = lerp(sgBodyRect.bottom, bulgedRect.bottom, t);
+            // the body lies to the right of the avatar when the header's sides are swapped (the pill on the left)
+            final boolean mirrored = sgBodyRect.centerX() > sgShapeRect.centerX();
+            final float tp = lerp(sgBodyRect.top, bulgedRect.top, t), b = lerp(sgBodyRect.bottom, bulgedRect.bottom, t);
+            // its end at the avatar (square at the avatar's centre, hidden in the shape) leaves the shape slowly and rounds
+            // quickly, so no square corner shows beside a heart's or star's curve on the way
+            final float l = mirrored ? lerp(sgBodyRect.left, bulgedRect.left, t * t) : lerp(sgBodyRect.left, bulgedRect.left, t);
+            final float r = mirrored ? lerp(sgBodyRect.right, bulgedRect.right, t) : lerp(sgBodyRect.right, bulgedRect.right, t * t);
             sgBodyPath.rewind();
-            final float rl = Math.min(br, Math.min(r - l, b - tp) / 2f);
-            final float rr = Math.min(radius * Math.min(1f, t * 4f), Math.min(r - l, b - tp) / 2f);
+            final float outer = Math.min(br, Math.min(r - l, b - tp) / 2f);
+            final float inner = Math.min(radius * Math.min(1f, t * 4f), Math.min(r - l, b - tp) / 2f);
+            final float rl = mirrored ? inner : outer, rr = mirrored ? outer : inner;
             sgBodyRadii[0] = sgBodyRadii[1] = sgBodyRadii[6] = sgBodyRadii[7] = rl;
             sgBodyRadii[2] = sgBodyRadii[3] = sgBodyRadii[4] = sgBodyRadii[5] = rr;
             sgBodyPath.addRoundRect(l, tp, r, b, sgBodyRadii, Path.Direction.CW);
@@ -938,6 +952,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 // the rows grow from the top centre of the shape, as the menu is centred on the button
                 canvas.translate(shapeRect.centerX() - endRect.centerX(), shapeRect.top - endRect.top);
                 canvas.scale(cs, cs, endRect.centerX(), endRect.top);
+            } else if (sgFromLeft) {
+                canvas.translate(shapeRect.left - endRect.left, shapeRect.top - endRect.top);
+                canvas.scale(cs, cs, endRect.left, endRect.top);
             } else {
                 canvas.translate(shapeRect.right - endRect.right, shapeRect.top - endRect.top);
                 canvas.scale(cs, cs, endRect.right, endRect.top);

@@ -229,6 +229,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_HEADER_WIDE = 4552;
     private static final int ID_HEADER_TEXT_START = 4553;
     private static final int ID_HEADER_CALL = 4554;
+    private static final int ID_HEADER_SWAP = 4559;
     private static final int ID_HEADER_RESET = 4555;
     private SolegramChatHeaderPreview headerPreview;
     private static final int ID_CAPTURE_USERNAME = 4524;
@@ -2556,15 +2557,18 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             items.add(UItem.asButtonCheck(ID_HEADER_WIDE, getString(R.string.SG_ChatHeaderWide), getString(R.string.SG_ChatHeaderWideInfo)).setChecked(SolegramConfig.chatHeaderWide));
             items.add(UItem.asButtonCheck(ID_HEADER_TEXT_START, getString(R.string.SG_ChatHeaderTextStart), getString(R.string.SG_ChatHeaderTextStartInfo)).setChecked(SolegramConfig.chatHeaderTextStart));
             items.add(UItem.asShadow(null));
+            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderSides)));
+            items.add(UItem.asButtonCheck(ID_HEADER_SWAP, getString(R.string.SG_ChatHeaderSwap), getString(R.string.SG_ChatHeaderSwapInfo)).setChecked(SolegramConfig.chatHeaderSwap));
+            items.add(UItem.asShadow(null));
             if (!SolegramConfig.chatHeaderWide) {
                 final int pos = SolegramConfig.chatHeaderPillPos;
                 items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderPillPos)));
                 items.add(UItem.asRadio(ID_HEADER_POS_CENTER, getString(R.string.SG_ChatHeaderPosCenter)).setChecked(pos == 0));
-                items.add(UItem.asRadio(ID_HEADER_POS_LEFT, getString(R.string.SG_ChatHeaderPosLeft)).setChecked(pos == 1));
-                items.add(UItem.asRadio(ID_HEADER_POS_RIGHT, getString(R.string.SG_ChatHeaderPosRight)).setChecked(pos == 2));
+                items.add(UItem.asRadio(ID_HEADER_POS_LEFT, getString(SolegramConfig.chatHeaderSwap ? R.string.SG_ChatHeaderPosBackRight : R.string.SG_ChatHeaderPosLeft)).setChecked(pos == 1));
+                items.add(UItem.asRadio(ID_HEADER_POS_RIGHT, getString(SolegramConfig.chatHeaderSwap ? R.string.SG_ChatHeaderPosAvatarLeft : R.string.SG_ChatHeaderPosRight)).setChecked(pos == 2));
                 items.add(UItem.asShadow(null));
             }
-            items.add(UItem.asHeader(getString(R.string.SG_ChatHeaderRight)));
+            items.add(UItem.asHeader(getString(SolegramConfig.chatHeaderSwap ? R.string.SG_ChatHeaderAvatarPill : R.string.SG_ChatHeaderRight)));
             items.add(UItem.asButtonCheck(ID_HEADER_CALL, getString(R.string.SG_ChatHeaderCall), getString(R.string.SG_ChatHeaderCallInfo)).setChecked(SolegramConfig.chatHeaderCall));
             items.add(UItem.asShadow(getString(R.string.SG_ChatHeaderLiveInfo)));
         }
@@ -3766,6 +3770,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_HEADER_CALL:
                 headerChanged(() -> SolegramConfig.putBoolean("chatHeaderCall", !SolegramConfig.chatHeaderCall));
                 return;
+            case ID_HEADER_SWAP:
+                headerChanged(() -> SolegramConfig.putBoolean("chatHeaderSwap", !SolegramConfig.chatHeaderSwap));
+                return;
             case ID_HEADER_RESET:
                 headerChanged(() -> {
                     SolegramConfig.putBoolean("chatHeaderAvatar", true);
@@ -3773,6 +3780,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                     SolegramConfig.putBoolean("chatHeaderWide", false);
                     SolegramConfig.putBoolean("chatHeaderTextStart", false);
                     SolegramConfig.putBoolean("chatHeaderCall", false);
+                    SolegramConfig.putBoolean("chatHeaderSwap", false);
                 });
                 return;
             case ID_CAPTURE_USERNAME:

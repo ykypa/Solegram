@@ -2693,4 +2693,10 @@
     <string name="SG_ReadersCount_other">%1$d people</string>
     <string name="SG_ReadAt">read %1$s</string>
     <string name="SG_ReadNoTime">read</string>
+    <string name="SG_ChatHeaderSides">Side buttons</string>
+    <string name="SG_ChatHeaderSwap">Avatar on the left, Back on the right</string>
+    <string name="SG_ChatHeaderSwapInfo">The chat\'s avatar takes the place of the Back button, and Back goes where the avatar was</string>
+    <string name="SG_ChatHeaderPosBackRight">On the right, by the back button</string>
+    <string name="SG_ChatHeaderPosAvatarLeft">On the left, by the avatar</string>
+    <string name="SG_ChatHeaderAvatarPill">The avatar\'s pill</string>
 </resources>

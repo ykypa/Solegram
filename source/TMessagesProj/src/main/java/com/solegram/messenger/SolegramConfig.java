@@ -320,6 +320,8 @@ public class SolegramConfig {
     public static boolean chatHeaderTextStart = false;
     /** The call button stays in the new header (beside the avatar). */
     public static boolean chatHeaderCall = false;
+    /** New chat header: the avatar on the left, the back button on the right. */
+    public static boolean chatHeaderSwap = false;
     public static boolean disableLinkPreviews;
     public static boolean voiceOnlyRecord;
     public static boolean disableSwipeToReply;
@@ -785,6 +787,7 @@ public class SolegramConfig {
         chatHeaderWide = p.getBoolean("chatHeaderWide", false);
         chatHeaderTextStart = p.getBoolean("chatHeaderTextStart", false);
         chatHeaderCall = p.getBoolean("chatHeaderCall", false);
+        chatHeaderSwap = p.getBoolean("chatHeaderSwap", false);
         disableLinkPreviews = p.getBoolean("disableLinkPreviews", false);
         voiceOnlyRecord = p.getBoolean("voiceOnlyRecord", false);
         disableSwipeToReply = p.getBoolean("disableSwipeToReply", false);
