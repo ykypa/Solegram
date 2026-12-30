@@ -69,6 +69,19 @@ public class SolegramGlassTrio {
         java.util.Arrays.fill(glassRadius, -1);
     }
 
+    private int glassLook = Integer.MIN_VALUE;
+
+    /** The glass settings changed (opacity, style) since the buttons' glass read its colours: read them again. */
+    public void refreshGlassLook() {
+        final int look = com.solegram.messenger.SolegramConfig.glassOpacity * 4 + (com.solegram.messenger.SolegramGlass.material() ? 2 : 0)
+            + (com.solegram.messenger.SolegramConfig.glassOn ? 1 : 0);
+        if (look == glassLook || glass == null) return;
+        glassLook = look;
+        for (org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable g : glass) {
+            if (g != null) g.updateColors();
+        }
+    }
+
     /** The canvas is translated by this from the host's own coordinates (the glass samples in the host's). */
     public void setCanvasOffset(float x, float y) {
         offX = x;
@@ -363,20 +376,21 @@ public class SolegramGlassTrio {
         icon.setAlpha(Math.round(255 * alpha));
         icon.setStrokeWidth(AndroidUtilities.dpf2(2f));
         tmp.set(x - rad, y - rad, x + rad, y + rad);
-        // the arc opens at the top; the arrow head sits on its end (at the top), pointing the way it goes:
-        // forward = clockwise, ending at the top left going right; back = the mirror
-        final float start = forward ? -60f : -120f, sweep = forward ? 300f : -300f;
-        canvas.save();
-        canvas.drawArc(tmp, start, sweep, false, icon);
-        final double a = Math.toRadians(start + sweep);
-        final float ex = x + rad * (float) Math.cos(a), ey = y + rad * (float) Math.sin(a);
-        final float hs = dp(4.5f), dir = forward ? 1f : -1f;
+        // the usual «10 s» icon: the circle comes round (300°) into a small solid arrow head at the top centre that points
+        // the way it turns (forward = clockwise, to the right; back = to the left); the gap is ahead of the head
+        final float dir = forward ? 1f : -1f;
+        canvas.drawArc(tmp, -90f - dir * 4f, -dir * 296f, false, icon);
+        final float hs = AndroidUtilities.dpf2(3.6f), top = y - rad;
         arrow.rewind();
-        arrow.moveTo(ex - dir * hs, ey - hs * 0.9f);
-        arrow.lineTo(ex, ey);
-        arrow.lineTo(ex - dir * hs, ey + hs * 0.9f);
+        arrow.moveTo(x + dir * hs * 1.15f, top);
+        arrow.lineTo(x - dir * hs * 0.55f, top - hs);
+        arrow.lineTo(x - dir * hs * 0.55f, top + hs);
+        arrow.close();
+        icon.setStyle(Paint.Style.FILL_AND_STROKE);
+        icon.setStrokeJoin(Paint.Join.ROUND);
+        icon.setStrokeWidth(AndroidUtilities.dpf2(1f));
         canvas.drawPath(arrow, icon);
-        canvas.restore();
+        icon.setStyle(Paint.Style.STROKE);
         text.setColor(color);
         text.setAlpha(Math.round(255 * alpha));
         text.setTextSize(dp(9));

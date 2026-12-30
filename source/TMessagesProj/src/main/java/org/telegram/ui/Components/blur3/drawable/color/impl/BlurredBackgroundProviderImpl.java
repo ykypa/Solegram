@@ -395,6 +395,17 @@ public class BlurredBackgroundProviderImpl {
                 .build();
     }
 
+    /** Solegram: the video viewer's glass buttons — the glass settings' opacity over a dark tint, like the app's glass. */
+    public static BlurredBackgroundProvider photoViewerButtons(Theme.ResourcesProvider resourcesProvider) {
+        return new BlurredBackgroundProviderBuilder(resourcesProvider)
+                .setBackgroundColor((r, isDark) -> Theme.multAlpha(0xFF1C1C1E,
+                    com.solegram.messenger.SolegramGlass.alpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS))))
+                .setStrokeColorTop(0x28FFFFFF, 0x28FFFFFF)
+                .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
+                .setStrokeWidth(dpf2(2 / 3f), dpf2(2 / 3f))
+                .build();
+    }
+
     public static BlurredBackgroundProvider photoViewerMenu(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> 0x40000000)

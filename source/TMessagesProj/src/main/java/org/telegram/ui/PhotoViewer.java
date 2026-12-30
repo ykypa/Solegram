@@ -2774,7 +2774,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         final BlurredBackgroundDrawable[] g = new BlurredBackgroundDrawable[3];
                         for (int i = 0; i < 3; i++) {
                             g[i] = iBlur3FactoryFrostedLiquidGlass.create(containerView)
-                                .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(null))
+                                .setColorProvider(BlurredBackgroundProviderImpl.photoViewerButtons(null))
                                 .setPadding(0);
                             g[i].sgSetPressable(false); // the trio swells its buttons itself
                         }
@@ -2782,6 +2782,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
                 sgTrio.setPlay(playPauseDrawable);
+                sgTrio.refreshGlassLook();
                 sgTrio.setCanvasOffset(sgTrioTx + sgTrioShiftX, sgTrioTy);
                 sgTrio.setPaused(backgroundState == PROGRESS_PLAY);
                 final float trioAlpha = fromOther ? (1f - animatedAlphaValue) * alpha : alpha;
@@ -22378,6 +22379,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private RenderNode renderNode;
     private RenderNode renderNodeBlurred;
     private RenderNode renderNodeGlassed;
+    private float sgGlassBlurFor = -1;
     private final Blur3HashImpl renderNodeHashBuilder = new Blur3HashImpl();
     private final LongSparseArray<RenderNode> matrixRenderNodes = new LongSparseArray<>();
 
@@ -22403,9 +22405,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         final float scale = glass ? 3 : 6;
         RenderNode renderNodeT = glass ? renderNodeGlassed : renderNodeBlurred;
 
+        // Solegram: the viewer's liquid glass blurs what is under it as much as the glass settings say (the same as
+        // the clear glass everywhere else); a changed setting re-makes the blur
+        final float sgGlassBlur = glass && sgLiquidGlass() ? AndroidUtilities.dpf2(6f) * com.solegram.messenger.SolegramGlass.blurScale() : dp(1.66f);
+        if (renderNodeT != null && glass && sgGlassBlur != sgGlassBlurFor) {
+            final float r = DownscaleScrollableNoiseSuppressor.downscaleRadius(sgGlassBlur, scale);
+            renderNodeT.setRenderEffect(RenderEffect.createBlurEffect(Math.max(0.5f, r), Math.max(0.5f, r), Shader.TileMode.CLAMP));
+            sgGlassBlurFor = sgGlassBlur;
+        }
         if (renderNodeT == null) {
             renderNodeT = new RenderNode("pv_s_blur_" + glass);
-            final float r = DownscaleScrollableNoiseSuppressor.downscaleRadius(dp(glass ? 1.66f : 40), scale);
+            final float r = Math.max(0.5f, DownscaleScrollableNoiseSuppressor.downscaleRadius(glass ? sgGlassBlur : dp(40), scale));
+            if (glass) {
+                sgGlassBlurFor = sgGlassBlur;
+            }
             renderNodeT.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP));
             if (glass) {
                 renderNodeGlassed = renderNodeT;
@@ -23941,6 +23954,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (!usedSurfaceView && videoTextureView != null && videoTextureView.isAvailable()) {
             try {
                 videoTextureView.getBitmap(into);
+                sgBlurGlassFrame(into);
                 sgGlassFramePlayer = forPlayer;
                 sgGlassFrameAt = now;
                 invalidateAllGlassAttachedViews();
@@ -23955,6 +23969,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     sgGlassFrameCopying = false;
                     // a copy that comes back after the video (or the bitmap) changed belongs to nothing shown now
                     if (result == android.view.PixelCopy.SUCCESS && forPlayer == videoPlayer && into == sgGlassFrame) {
+                        sgBlurGlassFrame(into);
                         sgGlassFramePlayer = forPlayer;
                         invalidateAllGlassAttachedViews();
                         if (containerView != null) containerView.invalidate();
@@ -23965,6 +23980,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         }
         if (playing) containerView.postInvalidateDelayed(step);
+    }
+
+    /** The frame softened like the clear glass elsewhere (the glass settings' blur), in the small copy's pixels. */
+    private void sgBlurGlassFrame(android.graphics.Bitmap frame) {
+        final float shown = pipVideoRectValid ? pipVideoRect.width() : AndroidUtilities.displaySize.x;
+        if (frame == null || shown <= 0) return;
+        final int r = Math.round(AndroidUtilities.dpf2(6f) * com.solegram.messenger.SolegramGlass.blurScale() * frame.getWidth() / shown);
+        if (r >= 1) {
+            try {
+                Utilities.stackBlurBitmap(frame, Math.min(r, 24));
+            } catch (Throwable ignore) {
+            }
+        }
     }
 
     private void sgDrawGlassFrame(Canvas canvas) {
