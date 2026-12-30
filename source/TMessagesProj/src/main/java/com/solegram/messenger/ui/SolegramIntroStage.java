@@ -66,9 +66,17 @@ public class SolegramIntroStage extends FrameLayout {
             sparks.setAlpha(0f);
             logo3d.addView(sparks, LayoutHelper.createFrame(300, 240, Gravity.CENTER));
             glLogo = new GLIconTextureView(context, GLIconRenderer.FRAGMENT_STYLE, Icon3D.TYPE_SOLEGRAM) {
+                private final SolegramEggs.FiveTaps eggTaps = new SolegramEggs.FiveTaps();
+
                 @Override
                 protected void onRenderError() {
                     gl3dFailed();
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                    eggTaps.onTouch(this, event);
+                    return super.dispatchTouchEvent(event);
                 }
             };
             glLogo.setStarParticlesView(sparks);

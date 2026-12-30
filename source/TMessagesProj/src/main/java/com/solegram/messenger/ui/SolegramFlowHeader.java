@@ -203,9 +203,17 @@ public class SolegramFlowHeader extends FrameLayout {
             glLogo = new org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView(context,
                     org.telegram.ui.Components.Premium.GLIcon.GLIconRenderer.FRAGMENT_STYLE,
                     org.telegram.ui.Components.Premium.GLIcon.Icon3D.TYPE_SOLEGRAM) {
+                private final SolegramEggs.FiveTaps eggTaps = new SolegramEggs.FiveTaps();
+
                 @Override
                 protected void onRenderError() {
                     glFailed();
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                    eggTaps.onTouch(this, event);
+                    return super.dispatchTouchEvent(event);
                 }
 
                 @Override

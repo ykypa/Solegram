@@ -260,7 +260,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 .setPadding(dp(6));
 
         if (menu != null) {
-            menu.setTranslationX(-dp(10));
+            menu.setTranslationX(-dp(10) - solegramMenuShift);
             menu.setGlassMode(true);
         }
         if (actionMode != null) {
@@ -773,6 +773,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    /** Solegram: extra room right of the buttons' bubble (the chats list's compose circle sits there). */
+    private int solegramMenuShift;
+
+    public void solegramSetMenuShift(int px) {
+        solegramMenuShift = px;
+        if (menu != null && glassMode) {
+            menu.setTranslationX(-dp(10) - px);
+        } else if (menu != null && solegramButtonsGlass) {
+            menu.setTranslationX(-dp(10) - px);
+        }
+        solegramInvalidateBubbles();
+    }
+
     public void solegramSetupButtonsGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider colorProvider) {
         solegramButtonsGlass = true;
         solegramTonal = false;
@@ -790,7 +803,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         glassDrawableMenu = menu != null ? solegramCreateMenuBubble() : null;
         if (menu != null) {
             // the items sit closer together inside their bubble, as in a chat
-            menu.setTranslationX(-dp(10));
+            menu.setTranslationX(-dp(10) - solegramMenuShift);
             menu.setGlassMode(true);
             menu.solegramKeepTextItems = true;
             menu.requestLayout();
@@ -1495,7 +1508,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         addView(menu, 0, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT));
         if (solegramButtonsGlass) {
             // Solegram: the buttons sit closer together inside their bubble
-            menu.setTranslationX(-dp(10));
+            menu.setTranslationX(-dp(10) - solegramMenuShift);
             menu.setGlassMode(true);
             menu.solegramKeepTextItems = true;
             glassDrawableMenu = solegramCreateMenuBubble();
@@ -2041,7 +2054,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
 
             if (glassMode && menu != null) {
-                menu.setTranslationX(-lerp((float) dp(10), dp(5), searchFieldVisibleAlpha));
+                menu.setTranslationX(-lerp((float) dp(10) + solegramMenuShift, dp(5), searchFieldVisibleAlpha));
             }
             if (solegramButtonsGlass) {
                 solegramInvalidateBubbles(); // the bubbles give way to the search field
@@ -3604,10 +3617,33 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private Path sectionsPath;
 
+    /**
+     * Solegram: while a chat opens from the chats list (or closes back) the two headers stay in place and cross-fade
+     * with blur: ActionBarLayout draws them itself above both screens (solegramDrawLifted), the parent draws nothing.
+     */
+    private boolean solegramLifted, solegramLiftDraw;
+
+    public void solegramSetLifted(boolean lifted) {
+        if (solegramLifted != lifted) {
+            solegramLifted = lifted;
+            invalidate();
+        }
+    }
+
+    public void solegramDrawLifted(@NonNull Canvas canvas) {
+        solegramLiftDraw = true;
+        try {
+            draw(canvas);
+        } finally {
+            solegramLiftDraw = false;
+        }
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
-
-
+        if (solegramLifted && !solegramLiftDraw) {
+            return;
+        }
         super.draw(canvas);
     }
 

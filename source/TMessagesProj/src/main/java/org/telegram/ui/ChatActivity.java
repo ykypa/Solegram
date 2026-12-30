@@ -6810,7 +6810,9 @@ public class ChatActivity extends BaseFragment implements
                             canvas.scale(1f - getSideMenuAlpha(), 1f - getSideMenuAlpha(), imageReceiver.getImageX2(), imageReceiver.getImageY2());
                             canvas.translate(dp(24) * getSideMenuAlpha(), 0f);
                         }
-                        imageReceiver.draw(canvas);
+                        if (!com.solegram.messenger.ui.SolegramAvatarPeek.hides(imageReceiver)) {
+                            imageReceiver.draw(canvas);
+                        }
                         canvas.restore();
 
                         if (!replaceAnimation && child.getTranslationY() != 0) {
@@ -19110,6 +19112,11 @@ public class ChatActivity extends BaseFragment implements
 
             if (pinchToZoomHelper.isInOverlayMode()) {
                 return pinchToZoomHelper.onTouchEvent(ev);
+            }
+
+            if (com.solegram.messenger.ui.SolegramAvatarPeek.active()) {
+                com.solegram.messenger.ui.SolegramAvatarPeek.touch(ev);
+                return true;
             }
 
             if (AvatarPreviewer.hasVisibleInstance()) {
@@ -32233,6 +32240,7 @@ public class ChatActivity extends BaseFragment implements
         if (AvatarPreviewer.hasVisibleInstance()) {
             AvatarPreviewer.getInstance().close();
         }
+        com.solegram.messenger.ui.SolegramAvatarPeek.closeNow();
     }
 
     public void setResolvedChatLink(TL_account.resolvedBusinessChatLinks resolvedChatLink) {
@@ -43948,6 +43956,10 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean didLongPressUserAvatar(ChatMessageCell cell, TLRPC.User user, float touchX, float touchY) {
+            // Solegram: holding an avatar shows it big in the middle of the screen until the finger lets go
+            if (com.solegram.messenger.ui.SolegramAvatarPeek.show(cell, user)) {
+                return true;
+            }
             if (isAvatarPreviewerEnabled()) {
                 final boolean enableMention = currentChat != null && (bottomChannelButtonsLayout == null || bottomChannelButtonsLayout.getVisibility() != View.VISIBLE) && (bottomOverlay == null || bottomOverlay.getVisibility() != View.VISIBLE);
                 final boolean enableSearchMessages = currentChat != null && (threadMessageId == 0 || isTopic) && (!ChatObject.isChannel(currentChat) || currentChat.megagroup);

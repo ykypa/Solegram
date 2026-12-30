@@ -43,6 +43,8 @@ public class SolegramConfig {
     public static String appFontName = "";
     public static String appFontToken = "";
     public static boolean centerTitle;
+    /** The chats list header row «Изм.» · title · new story · compose (the floating compose button goes). */
+    public static boolean chatsHeaderNew = true;
     public static boolean hideStories;
     public static boolean hideEmojiStatus;
     public static boolean hidePhoneNumber;
@@ -570,6 +572,7 @@ public class SolegramConfig {
         appFontName = p.getString("appFontName", "");
         appFontToken = p.getString("appFontToken", "");
         centerTitle = p.getBoolean("centerTitle", false);
+        chatsHeaderNew = p.getBoolean("chatsHeaderNew", true);
         hideStories = p.getBoolean("hideStories", false);
         hideEmojiStatus = p.getBoolean("hideEmojiStatus", false);
         hidePhoneNumber = p.getBoolean("hidePhoneNumber", false);
@@ -1041,6 +1044,7 @@ public class SolegramConfig {
     private static boolean defaultBoolean(String key) {
         switch (key) {
             case "bubbleShadow":
+            case "chatsHeaderNew":
             case "sendRing":
             case "chatHeaderAvatar":
             case "hapticTaps":

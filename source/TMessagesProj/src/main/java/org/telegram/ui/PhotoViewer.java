@@ -4925,6 +4925,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     // Solegram: the photo under the panel only lightly softened: the liquid glass refracts it as it
                     // does everywhere else (the frosted look was the heavy blur)
                     drawCaptionBlur(canvas, blur, 0xFF262626, 0x14000000, false, true, true, true);
+                    sgDrawGlassFrame(canvas);
                 } else {
                     drawCaptionBlur(canvas, blur, 0xFF262626, 0x33000000, false, true, true);
                     canvas.drawColor(0x26000000);
@@ -20517,6 +20518,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     // Solegram: the soft glow round the video, in the colours near its edges (behind the picture)
                     solegramDrawVideoGlow(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight(), alpha * videoCrossfadeAlpha * livePhotoVideoAlpha);
                     aspectRatioFrameLayout.draw(canvas);
+                    sgGrabGlassFrame(alpha * videoCrossfadeAlpha * livePhotoVideoAlpha);
                     if (framesRewinder != null) {
                         framesRewinder.draw(canvas, aspectRatioFrameLayout.getWidth(), aspectRatioFrameLayout.getHeight());
                     }
@@ -23898,8 +23900,87 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private float sgTrioTx, sgTrioTy, sgTrioShiftX, sgTrioCx, sgTrioCy, sgTrioAlpha;
     private boolean sgTrioTouch, sgInBlurRecording, sgTrioPending;
 
+    // region Solegram: the video's own picture for the viewer's glass. A SurfaceView video is composited outside the
+    // window, so the render-node copy the glass reads holds a hole there (the glass showed flat grey): a small copy
+    // of the frame is drawn into the glass source where the video is
+    private android.graphics.Bitmap sgGlassFrame;
+    private boolean sgGlassFrameCopying;
+    private long sgGlassFrameAt;
+    private Object sgGlassFramePlayer;
+    private float sgGlassFrameAlpha;
+    private final Paint sgGlassFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    private boolean sgNeedsGlassFrame() {
+        // only while the controls (and so the glass over the video) are shown
+        return sgLiquidGlass() && videoPlayer != null && isActionBarVisible && (usedSurfaceView || !BLUR_RENDERNODE());
+    }
+
+    private void sgGrabGlassFrame(float alpha) {
+        sgGlassFrameAlpha = alpha;
+        if (!sgNeedsGlassFrame() || aspectRatioFrameLayout == null || sgGlassFrameCopying) {
+            return;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        final boolean playing = videoPlayer.isPlaying();
+        final boolean fresh = sgGlassFrame != null && sgGlassFramePlayer == videoPlayer;
+        // a TextureView is read back on this thread: less often there
+        final long step = usedSurfaceView ? 40 : 90;
+        if (fresh && (!playing ? now - sgGlassFrameAt < 600 : now - sgGlassFrameAt < step)) {
+            if (playing) containerView.postInvalidateDelayed(step);
+            return;
+        }
+        final int lw = aspectRatioFrameLayout.getWidth(), lh = aspectRatioFrameLayout.getHeight();
+        if (lw <= 0 || lh <= 0) return;
+        final int bw = 160, bh = Math.max(8, Math.min(400, Math.round(160f * lh / lw)));
+        if (sgGlassFrame == null || sgGlassFrame.getWidth() != bw || sgGlassFrame.getHeight() != bh) {
+            sgGlassFrame = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+            sgGlassFramePlayer = null;
+        }
+        final Object forPlayer = videoPlayer;
+        final android.graphics.Bitmap into = sgGlassFrame;
+        if (!usedSurfaceView && videoTextureView != null && videoTextureView.isAvailable()) {
+            try {
+                videoTextureView.getBitmap(into);
+                sgGlassFramePlayer = forPlayer;
+                sgGlassFrameAt = now;
+                invalidateAllGlassAttachedViews();
+            } catch (Throwable ignore) {
+            }
+        } else if (usedSurfaceView && videoSurfaceView != null && firstFrameRendered
+            && videoSurfaceView.getHolder().getSurface() != null && videoSurfaceView.getHolder().getSurface().isValid()) {
+            sgGlassFrameCopying = true;
+            sgGlassFrameAt = now;
+            try {
+                android.view.PixelCopy.request(videoSurfaceView, into, result -> {
+                    sgGlassFrameCopying = false;
+                    // a copy that comes back after the video (or the bitmap) changed belongs to nothing shown now
+                    if (result == android.view.PixelCopy.SUCCESS && forPlayer == videoPlayer && into == sgGlassFrame) {
+                        sgGlassFramePlayer = forPlayer;
+                        invalidateAllGlassAttachedViews();
+                        if (containerView != null) containerView.invalidate();
+                    }
+                }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            } catch (Throwable e) {
+                sgGlassFrameCopying = false;
+            }
+        }
+        if (playing) containerView.postInvalidateDelayed(step);
+    }
+
+    private void sgDrawGlassFrame(Canvas canvas) {
+        if (!sgNeedsGlassFrame() || sgGlassFrame == null || sgGlassFramePlayer != videoPlayer || !pipVideoRectValid
+            || sgGlassFrameAlpha <= 0.01f) {
+            return;
+        }
+        AndroidUtilities.rectTmp.set(pipVideoRect);
+        AndroidUtilities.rectTmp.offset(sgTrioShiftX, 0);
+        sgGlassFramePaint.setAlpha((int) (255 * Math.min(1f, sgGlassFrameAlpha)));
+        canvas.drawBitmap(sgGlassFrame, null, AndroidUtilities.rectTmp, sgGlassFramePaint);
+    }
+    // endregion
+
     private boolean sgTrioActive() {
-        return com.solegram.messenger.SolegramGlass.material() && videoPlayer != null && containerView != null
+        return com.solegram.messenger.SolegramConfig.glassOn && videoPlayer != null && containerView != null
             && !isCurrentVideo && sendPhotoType == 0;
     }
 
@@ -23946,6 +24027,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     /** The viewer (a singleton) closed: the glow lets go of the last player and its pictures. */
     private void sgGlowForget() {
         sgGlowPlayer = null;
+        sgGlassFramePlayer = null;
         sgGlowNow = sgGlowWas = sgGlowShown = null;
         if (!sgGlowCopying) {
             sgGlowSample = null; // (a copy in flight still writes into it; it is dropped as stale and made again)
