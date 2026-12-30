@@ -2680,7 +2680,4 @@
     <string name="SG_ChatHeaderNewHint">Нажатие на пилюлю с именем открывает профиль, на аватарку — меню чата.</string>
     <string name="SG_ChatHeaderClassicHint">Шапка, как была в Telegram раньше: всё на привычных местах.</string>
     <string name="SG_ChatHeaderLiveInfo">Превью сверху и открытые чаты меняются сразу; новый вид шапки — когда чат откроется заново.</string>
-    <string name="SG_EditShort">Изм.</string>
-    <string name="SG_ChatsHeaderNew">Кнопки в шапке списка чатов</string>
-    <string name="SG_ChatsHeaderNewInfo">Слева «Изм.» — выбор чатов, справа новая история и новое сообщение</string>
 </resources>

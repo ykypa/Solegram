@@ -230,7 +230,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_HEADER_TEXT_START = 4553;
     private static final int ID_HEADER_CALL = 4554;
     private static final int ID_HEADER_RESET = 4555;
-    private static final int ID_CHATS_HEADER_NEW = 4556;
     private SolegramChatHeaderPreview headerPreview;
     private static final int ID_CAPTURE_USERNAME = 4524;
     private static final int ID_CAPTURE_BIO = 4525;
@@ -1432,7 +1431,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_MAIN_SCREEN, ID_TITLE_EMOJI, R.string.SG_TitleEmoji, -1},
         {PAGE_PREMIUM, ID_NAME_EFFECT, R.string.SG_NameEffect, -1},
         {PAGE_MAIN_SCREEN, ID_CENTER_TITLE, R.string.SG_CenterTitle, -1},
-        {PAGE_MAIN_SCREEN, ID_CHATS_HEADER_NEW, R.string.SG_ChatsHeaderNew, -1},
         {PAGE_APPEARANCE, ID_SMOOTH_TRANSITIONS, R.string.SG_SmoothTransitions, -1},
         {PAGE_APPEARANCE, ID_MAX_REFRESH, R.string.SG_MaxRefresh, -1},
         {PAGE_APPEARANCE, ID_LANDSCAPE_SPLIT, R.string.SG_LandscapeSplit, -1},
@@ -2845,7 +2843,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(tile(UItem.asButton(ID_TITLE_EMOJI, R.drawable.msg2_smile_status, getString(R.string.SG_TitleEmoji),
             getString(com.solegram.messenger.SolegramTitleEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone)), TILE_YELLOW));
         items.add(UItem.asCheck(ID_CENTER_TITLE, getString(R.string.SG_CenterTitle)).setChecked(SolegramConfig.centerTitle));
-        items.add(UItem.asButtonCheck(ID_CHATS_HEADER_NEW, getString(R.string.SG_ChatsHeaderNew), getString(R.string.SG_ChatsHeaderNewInfo)).setChecked(SolegramConfig.chatsHeaderNew));
         items.add(UItem.asShadow(getString(R.string.SG_NameEmojiInfo)));
 
         items.add(UItem.asHeader(getString(R.string.SG_ChatsScreen)));
@@ -3683,10 +3680,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 return;
             case ID_CENTER_TITLE:
                 toggleCheck(view, "centerTitle");
-                restartBulletin();
-                return;
-            case ID_CHATS_HEADER_NEW:
-                toggleCheck(view, "chatsHeaderNew");
                 restartBulletin();
                 return;
             case ID_THEMES:

@@ -34,6 +34,8 @@ public final class SolegramAvatarPeek extends View {
     private final AvatarDrawable placeholder = new AvatarDrawable();
     private final RectF from = new RectF(), to = new RectF();
     private ImageReceiver source;
+    private View sourceView;
+    private float sourceAlpha = 1f;
     private ViewGroup list;
     private ValueAnimator anim;
     private float progress, eased;
@@ -111,6 +113,59 @@ public final class SolegramAvatarPeek extends View {
         }
     }
 
+    /** The same, from an avatar view (the chat header's): a user's or a chat's photo. */
+    public static boolean showFrom(View avatarView, org.telegram.tgnet.TLObject peer, int account) {
+        try {
+            if (avatarView == null || peer == null || current != null || !avatarView.isAttachedToWindow()
+                || avatarView.getWidth() <= 0 || !(peer instanceof TLRPC.User || peer instanceof TLRPC.Chat)) {
+                return false;
+            }
+            final Activity activity = AndroidUtilities.findActivity(avatarView.getContext());
+            if (activity == null || activity.getWindow() == null) return false;
+            final ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+            if (decor.getWidth() <= 0 || decor.getHeight() <= 0) return false;
+            final SolegramAvatarPeek p = new SolegramAvatarPeek(activity);
+            final int[] at = new int[2], base = new int[2];
+            avatarView.getLocationOnScreen(at);
+            decor.getLocationOnScreen(base);
+            float x = at[0] - base[0], y = at[1] - base[1], w = avatarView.getWidth() * avatarView.getScaleX(), h = avatarView.getHeight() * avatarView.getScaleY();
+            if (avatarView instanceof org.telegram.ui.Components.BackupImageView) {
+                final ImageReceiver r = ((org.telegram.ui.Components.BackupImageView) avatarView).getImageReceiver();
+                if (r != null && r.getImageWidth() > 0) {
+                    x += r.getImageX() * avatarView.getScaleX();
+                    y += r.getImageY() * avatarView.getScaleY();
+                    w = r.getImageWidth() * avatarView.getScaleX();
+                    h = r.getImageHeight() * avatarView.getScaleY();
+                }
+            }
+            p.from.set(x, y, x + w, y + h);
+            final float size = Math.min(AndroidUtilities.dp(340), Math.min(decor.getWidth(), decor.getHeight()) * 0.74f);
+            final float cx = decor.getWidth() / 2f, cy = decor.getHeight() / 2f;
+            p.to.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
+            if (peer instanceof TLRPC.User) {
+                p.placeholder.setInfo(account, (TLRPC.User) peer);
+            } else {
+                p.placeholder.setInfo(account, (TLRPC.Chat) peer);
+            }
+            p.image.setForUserOrChat(peer, p.placeholder, null, true, VectorAvatarThumbDrawable.TYPE_STATIC, true);
+            p.sourceView = avatarView;
+            p.sourceAlpha = avatarView.getAlpha();
+            p.setTranslationZ(AndroidUtilities.dp(120));
+            decor.addView(p, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            current = p;
+            avatarView.setAlpha(0f);
+            if (avatarView.getParent() != null) {
+                avatarView.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            p.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            p.animateTo(1f, 380, OPEN, null);
+            return true;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     private void animateTo(float target, long ms, CubicBezierInterpolator curve, Runnable end) {
         if (anim != null) {
             anim.removeAllListeners();
@@ -161,6 +216,10 @@ public final class SolegramAvatarPeek extends View {
         if (current == this) current = null;
         closing = true;
         source = null;
+        if (sourceView != null) {
+            sourceView.setAlpha(sourceAlpha);
+            sourceView = null;
+        }
         if (list != null) {
             list.invalidate();
             list = null;

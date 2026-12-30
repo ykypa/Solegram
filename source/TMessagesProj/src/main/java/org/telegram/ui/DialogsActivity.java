@@ -3505,9 +3505,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public View createView(final Context context) {
-        sgEditPill = sgComposeButton = null;
-        sgStoryItem = null;
-        sgEditMode = false;
         searching = false;
         searchWas = false;
         wasDrawn = false;
@@ -3753,12 +3750,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
-            if (sgNewHeaderWanted()) {
-                // Solegram: the new header row: a new story beside the menu (the floating story button goes)
-                sgStoryItem = menu.addItem(61, R.drawable.msg_stories_add);
-                sgStoryItem.setContentDescription(LocaleController.getString(R.string.AddStory));
-                sgStoryItem.setOnClickListener(v -> openStoriesRecorder());
-            }
             optionsItem.setOnClickListener(v -> {
                 getContactsController().loadGlobalPrivacySetting();
                 // Solegram: the dots tumble, and the menu (which opens over them) waits a moment for it
@@ -3849,7 +3840,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 // Solegram: our own title (app name, account name or custom text) instead of the Telegram wordmark.
                 SpannableStringBuilder ssb = new SpannableStringBuilder(com.solegram.messenger.SolegramUi.mainScreenTitle(currentAccount));
                 actionBar.setTitle(ssb, statusDrawable);
-                if (com.solegram.messenger.SolegramConfig.centerTitle || sgNewHeaderWanted()) {
+                if (com.solegram.messenger.SolegramConfig.centerTitle) {
                     actionBar.centerTitle();
                 }
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
@@ -4383,9 +4374,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (solegramFloatingHeader) {
             // the buttons in a glass bubble, as in a chat; the title stays plain text over the list
             actionBar.solegramSetupButtonsGlass(iBlur3FactoryLiquidGlass, BlurredBackgroundProviderImpl.topPanel(resourceProvider));
-            if (sgNewHeaderWanted()) {
-                sgSetupNewHeader(context);
-            }
         } else if (com.solegram.messenger.SolegramConfig.glassHeaderButtons && !inPreviewMode) {
             actionBar.solegramSetupTonalButtons();
         }
@@ -5135,7 +5123,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
-        if (!isArchive() && initialDialogsType == DIALOGS_TYPE_DEFAULT && sgEditPill == null) {
+        if (!isArchive() && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             if (MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("storyhint", true)) {
                 storyHint = new HintView2(context, HintView2.DIRECTION_RIGHT)
                         .setRounding(8)
@@ -5715,8 +5703,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         };
         dialogStoriesCell.setActionBar(actionBar);
-        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : sgEditPill != null ? sgEditPill.wantedWidth() + dp(10) : dpf2(16.66f));
-        dialogStoriesCell.sgKeepTitle = sgEditPill != null;
+        dialogStoriesCell.setMenuItemsOffset(isArchive() ? dp(68) : dpf2(16.66f));
         dialogStoriesCell.allowGlobalUpdates = false;
         dialogStoriesCell.setVisibility(View.GONE);
         animateToHasStories = false;
@@ -9783,49 +9770,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }).show();
     }
 
-    // region Solegram: the chats list header row «Изм.» · title · ⊕ · compose
-    private com.solegram.messenger.ui.SolegramHeaderButton sgEditPill, sgComposeButton;
-    private ActionBarMenuItem sgStoryItem;
-    private boolean sgEditMode;
-
-    private boolean sgNewHeaderWanted() {
-        return com.solegram.messenger.SolegramConfig.chatsHeaderNew && com.solegram.messenger.SolegramConfig.floatingHeader
-            && !inPreviewMode && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0;
-    }
-
-    private void sgSetupNewHeader(Context context) {
-        if (actionBar == null || iBlur3FactoryLiquidGlass == null) return;
-        sgEditPill = new com.solegram.messenger.ui.SolegramHeaderButton(context, LocaleController.getString(R.string.SG_EditShort), resourceProvider);
-        sgEditPill.setGlass(iBlur3FactoryLiquidGlass.create(sgEditPill).setColorProvider(BlurredBackgroundProviderImpl.topPanel(resourceProvider)));
-        sgEditPill.setOnClickListener(v -> sgEnterEditMode());
-        actionBar.addView(sgEditPill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 4, 0, 0, 0));
-        sgComposeButton = new com.solegram.messenger.ui.SolegramHeaderButton(context, R.drawable.filled_fab_compose_32, LocaleController.getString(R.string.NewMessageTitle), resourceProvider);
-        sgComposeButton.setOnClickListener(v -> {
-            if (getMessagesController().isFrozen()) {
-                AccountFrozenAlert.show(currentAccount);
-                return;
-            }
-            openWriteContacts();
-        });
-        sgComposeButton.setOnLongClickListener(v -> {
-            showItemOptions();
-            return true;
-        });
-        actionBar.addView(sgComposeButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 4, 0));
-        // the buttons' bubble moves left to make room for the compose circle
-        actionBar.solegramSetMenuShift(sgComposeButton.wantedWidth() - dp(8));
-    }
-
-    /** «Изм.»: the selection mode with nothing selected yet (tapping chats picks them; it stays open while empty). */
-    private void sgEnterEditMode() {
-        if (actionBar == null || actionBar.isActionModeShowed() || searchIsShowed || getParentActivity() == null) return;
-        sgEditMode = true;
-        showOrUpdateActionMode(0, null);
-    }
-    // endregion
-
     private boolean isFloatingButtonWanted() {
-        return sgEditPill == null && !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
+        return !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
     }
 
     private void updateFloatingButtonVisibility(boolean animated) {
@@ -10089,7 +10035,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void hideActionMode(boolean animateCheck) {
-        sgEditMode = false;
         actionBar.hideActionMode();
         selectedDialogs.clear();
         if (backDrawable != null) {
@@ -10369,7 +10314,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void performSelectedDialogsAction(ArrayList<Long> selectedDialogs, int action, boolean alert, boolean longPress, HashSet<Long> dialogsIdsToRevoke) {
-        if (getParentActivity() == null || selectedDialogs == null || selectedDialogs.isEmpty()) {
+        if (getParentActivity() == null) {
             return;
         }
         MessagesController.DialogFilter filter;
@@ -11255,12 +11200,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showOrUpdateActionMode(long dialogId, View cell) {
-        if (dialogId != 0) {
-            addOrRemoveSelectedDialog(dialogId, cell);
-        }
+        addOrRemoveSelectedDialog(dialogId, cell);
         boolean updateAnimated = false;
         if (actionBar.isActionModeShowed()) {
-            if (selectedDialogs.isEmpty() && !sgEditMode) {
+            if (selectedDialogs.isEmpty()) {
                 hideActionMode(true);
                 return;
             }
@@ -15133,13 +15076,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (solegramFloatingHeader && actionBar != null) {
             // the buttons' glass bubble goes away together with the buttons (search, topic list, folder editing)
             actionBar.solegramSetMenuGlassAlpha((1f - animatorSearchVisible.getFloatValue()) * (1f - getRightSlidingProgress()) * (1f - animatorDoneButtonVisible.getFloatValue()));
-        }
-        if (sgEditPill != null) {
-            final float f = (1f - animatorSearchVisible.getFloatValue()) * (1f - getRightSlidingProgress()) * (1f - animatorDoneButtonVisible.getFloatValue()) * (1f - progressToActionMode);
-            // the folded header lifts the folder tabs into this row: the pill gives way to them
-            FragmentFloatingButton.setAnimatedVisibility(sgEditPill, f * (1f - solegramCollapseFactor()));
-            FragmentFloatingButton.setAnimatedVisibility(sgComposeButton, f);
-            FragmentFloatingButton.setAnimatedVisibility(sgStoryItem, f * (getMessagesController().storiesEnabled() && !com.solegram.messenger.SolegramConfig.hideStories ? 1f : 0f));
         }
     }
 

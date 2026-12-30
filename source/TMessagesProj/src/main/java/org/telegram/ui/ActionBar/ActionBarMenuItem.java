@@ -203,6 +203,8 @@ public class ActionBarMenuItem extends FrameLayout {
     private int[] location;
     private View selectedMenuView;
     private Runnable showMenuRunnable;
+    /** Solegram: what a long press does instead of opening the sub menu (true = done; the chat header's avatar). */
+    public java.util.function.BooleanSupplier solegramLongPress;
     private int subMenuOpenSide;
     private int yOffset;
     private int xOffset;
@@ -318,6 +320,15 @@ public class ActionBarMenuItem extends FrameLayout {
                     showMenuRunnable = null;
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    if (solegramLongPress != null && solegramLongPress.getAsBoolean()) {
+                        // the rest of this gesture belongs to what the long press opened: the button lets go now
+                        final long now = android.os.SystemClock.uptimeMillis();
+                        final MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+                        super.onTouchEvent(cancel);
+                        cancel.recycle();
+                        setPressed(false);
+                        return;
                     }
                     if (overlayMenu) {
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);

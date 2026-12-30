@@ -1236,12 +1236,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final BaseFragment prevFragment = fragmentsStack.get(fragmentsStack.size() - 2);
             prevFragment.onSlideProgress(false, progress);
             final BaseFragment currFragment = fragmentsStack.get(fragmentsStack.size() - 1);
-            // Solegram: swiping a chat back to the chats list: the headers stay and cross-fade with blur
-            if (!newBackTransitions() && value > 0 && sgChatPair(currFragment, prevFragment)) {
-                sgLift(sgBarOf(currFragment), containerView, sgBarOf(prevFragment), containerViewBack, 1f - Utilities.clamp01(value / containerView.getMeasuredWidth()));
-            } else if (sgLiftTop != null && !transitionAnimationInProgress) {
-                sgUnlift();
-            }
             float ratio = MathUtils.clamp(2f * progress, 0f, 1f);
             if (currFragment.isBeginToShow()) {
                 int currNavigationBarColor = currFragment.getNavigationBarColor();
@@ -1345,11 +1339,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
             canvas.clipPath(clipPath);
         }
-        sgLiftDrawn = false;
         super.dispatchDraw(canvas);
-        if ((sgLiftTop != null || sgLiftUnder != null) && !sgLiftDrawn) {
-            sgDrawLifted(canvas);
-        }
         if (isLayersLayout) {
             canvas.restore();
         }
@@ -1360,11 +1350,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (child == solegramDock && (sgLiftTop != null || sgLiftUnder != null) && !sgLiftDrawn) {
-            // the lifted headers go under the side dock (it stays above the screens)
-            sgDrawLifted(canvas);
-            sgLiftDrawn = true;
-        }
         if ((solegramDockDragging || solegramDockAnimating) && (child == containerView || child == containerViewBack)) {
             return solegramDrawDockChild(canvas, child, drawingTime); // Solegram: the chat as a card going into the side dock
         }
@@ -1578,7 +1563,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void onSlideAnimationEnd(final boolean backAnimation) {
-        sgUnlift();
         if (!backAnimation) {
             if (fragmentsStack.size() < 2) {
                 checkBlackScreen("onSlideAnimationEnd exit");
@@ -2025,7 +2009,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setAlpha(1.0f);
         containerViewBack.setScaleX(1.0f);
         containerViewBack.setScaleY(1.0f);
-        sgUnlift();
         if (solegramParallaxUsed) {
             // the smooth transition also moved the screen underneath: put both back in place
             solegramParallaxUsed = false;
@@ -2184,102 +2167,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerViewBack.setVisibility(View.INVISIBLE);
     }
 
-    // region Solegram: chat ↔ chats list: the headers stay where they are and cross-fade with blur
-    private ActionBar sgLiftTop, sgLiftUnder;
-    private View sgLiftTopHost, sgLiftUnderHost;
-    private float sgLiftE;
-    private boolean sgLiftDrawn;
-    private Object sgLiftNodeTop, sgLiftNodeUnder;
-    private final int[] sgLoc = new int[2], sgLoc2 = new int[2];
+    /** Solegram: an even deceleration with no sharp start (EASE_OUT_QUINT throws the screen in, then crawls). */
+    private static final CubicBezierInterpolator SG_CHAT_CURVE = new CubicBezierInterpolator(0.25, 0.8, 0.25, 1.0);
 
     private static boolean sgChatPair(BaseFragment top, BaseFragment under) {
         return top instanceof ChatActivity && !top.inPreviewMode
             && (under instanceof MainTabsActivity || under instanceof org.telegram.ui.DialogsActivity);
     }
-
-    private static ActionBar sgBarOf(BaseFragment f) {
-        if (f instanceof MainTabsActivity) {
-            f = ((MainTabsActivity) f).getCurrentVisibleFragment();
-        }
-        return f != null ? f.getActionBar() : null;
-    }
-
-    private void sgLift(ActionBar top, View topHost, ActionBar under, View underHost, float e) {
-        if (top != sgLiftTop && sgLiftTop != null) sgLiftTop.solegramSetLifted(false);
-        if (under != sgLiftUnder && sgLiftUnder != null) sgLiftUnder.solegramSetLifted(false);
-        sgLiftTop = top;
-        sgLiftUnder = under;
-        sgLiftTopHost = topHost;
-        sgLiftUnderHost = underHost;
-        sgLiftE = Utilities.clamp01(e);
-        if (top != null) top.solegramSetLifted(true);
-        if (under != null) under.solegramSetLifted(true);
-        invalidate();
-    }
-
-    private void sgUnlift() {
-        if (sgLiftTop != null) sgLiftTop.solegramSetLifted(false);
-        if (sgLiftUnder != null) sgLiftUnder.solegramSetLifted(false);
-        if (sgLiftTop != null || sgLiftUnder != null) invalidate();
-        sgLiftTop = sgLiftUnder = null;
-        sgLiftTopHost = sgLiftUnderHost = null;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (sgLiftNodeTop instanceof android.graphics.RenderNode) ((android.graphics.RenderNode) sgLiftNodeTop).discardDisplayList();
-            if (sgLiftNodeUnder instanceof android.graphics.RenderNode) ((android.graphics.RenderNode) sgLiftNodeUnder).discardDisplayList();
-        }
-    }
-
-    private static float sgSmooth(float a, float b, float x) {
-        final float t = Utilities.clamp01((x - a) / (b - a));
-        return t * t * (3f - 2f * t);
-    }
-
-    private void sgDrawLifted(Canvas canvas) {
-        final float e = sgLiftE;
-        final float underAlpha = 1f - sgSmooth(0f, 0.55f, e), topAlpha = sgSmooth(0.25f, 0.85f, e);
-        final boolean blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated()
-            && !com.solegram.messenger.SolegramPower.saving() && SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW;
-        final float maxBlur = dp(9);
-        sgLiftNodeUnder = sgDrawBar(canvas, sgLiftUnder, sgLiftUnderHost, underAlpha, maxBlur * (1f - underAlpha), blur, sgLiftNodeUnder);
-        sgLiftNodeTop = sgDrawBar(canvas, sgLiftTop, sgLiftTopHost, topAlpha, maxBlur * (1f - topAlpha), blur, sgLiftNodeTop);
-    }
-
-    private Object sgDrawBar(Canvas canvas, ActionBar bar, View host, float alpha, float radius, boolean blur, Object node) {
-        if (bar == null || host == null || !bar.isAttachedToWindow() || bar.getVisibility() != VISIBLE || bar.getWidth() <= 0 || bar.getHeight() <= 0) {
-            return node;
-        }
-        final float a = alpha * bar.getAlpha();
-        if (a <= 0.004f) return node;
-        bar.getLocationInWindow(sgLoc);
-        host.getLocationInWindow(sgLoc2);
-        // the bar's place on its screen, without the screen's own slide (the headers don't move)
-        final float x = sgLoc[0] - sgLoc2[0] + host.getLeft(), y = sgLoc[1] - sgLoc2[1] + host.getTop();
-        final int bw = bar.getWidth(), bh = bar.getHeight(), m = dp(16);
-        if (blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            final android.graphics.RenderNode rn = node instanceof android.graphics.RenderNode ? (android.graphics.RenderNode) node : new android.graphics.RenderNode("sgLiftedBar");
-            rn.setPosition(0, 0, bw + 2 * m, bh + 2 * m);
-            final android.graphics.RecordingCanvas rc = rn.beginRecording(bw + 2 * m, bh + 2 * m);
-            try {
-                rc.translate(m, m);
-                bar.solegramDrawLifted(rc);
-            } finally {
-                rn.endRecording();
-            }
-            rn.setAlpha(a);
-            rn.setRenderEffect(radius >= 0.75f ? android.graphics.RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) : null);
-            canvas.save();
-            canvas.translate(x - m, y - m);
-            canvas.drawRenderNode(rn);
-            canvas.restore();
-            return rn;
-        }
-        final int save = canvas.saveLayerAlpha(x - m, y - m, x + bw + m, y + bh + m, (int) (255 * a));
-        canvas.translate(x, y);
-        bar.solegramDrawLifted(canvas);
-        canvas.restoreToCount(save);
-        return node;
-    }
-    // endregion
 
     private void startLayoutAnimation(final boolean open, final boolean first, final boolean preview) {
         if (first) {
@@ -2308,9 +2202,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 lastFrameTime = newTime;
                 // Solegram: smooth transitions are longer, ease out and slide the screen underneath (parallax)
                 final boolean smooth = !preview && com.solegram.messenger.SolegramConfig.smoothTransitions;
-                // Solegram: a chat opening from the chats list (or closing back) moves as a card, headers cross-fade
-                final boolean card = smooth && (open ? sgChatPair(newFragment, oldFragment) : sgChatPair(oldFragment, newFragment));
-                float duration = card ? (open ? 380.0f : 320.0f) : preview && open ? 190.0f : (smooth ? 300.0f : 150.0f);
+                // Solegram: a chat opening from the chats list (or closing back) gets a softer, calmer move
+                final boolean chat = smooth && (open ? sgChatPair(newFragment, oldFragment) : sgChatPair(oldFragment, newFragment));
+                float duration = chat ? (open ? 380.0f : 320.0f) : preview && open ? 190.0f : (smooth ? 300.0f : 150.0f);
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -2352,8 +2246,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     } else {
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
-                } else if (card) {
-                    interpolated = SG_CARD_CURVE.getInterpolation(animationProgress);
+                } else if (chat) {
+                    interpolated = SG_CHAT_CURVE.getInterpolation(animationProgress);
                 } else if (smooth) {
                     interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                 } else {
@@ -2375,10 +2269,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         Theme.moveUpDrawable.setAlpha((int) (255 * clampedInterpolated));
                         containerView.invalidate();
                         invalidate();
-                    } else if (card) {
+                    } else if (chat) {
                         solegramParallaxUsed = true;
-                        solegramCard(containerView, containerViewBack, interpolated, true);
-                        sgLift(sgBarOf(newFragment), containerView, sgBarOf(oldFragment), containerViewBack, interpolated);
+                        final float w = containerView.getMeasuredWidth();
+                        containerView.setAlpha(MathUtils.clamp(interpolated * 1.3f, 0, 1));
+                        containerView.setTranslationX(w * 0.12f * (1.0f - interpolated));
+                        containerViewBack.setTranslationX(-w * 0.06f * interpolated);
                     } else if (smooth) {
                         solegramParallaxUsed = true;
                         containerView.setAlpha(MathUtils.clamp(interpolated * 1.6f, 0, 1));
@@ -2399,10 +2295,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         }
                         containerView.invalidate();
                         invalidate();
-                    } else if (card) {
+                    } else if (chat) {
                         solegramParallaxUsed = true;
-                        solegramCard(containerViewBack, containerView, interpolated, false);
-                        sgLift(sgBarOf(oldFragment), containerViewBack, sgBarOf(newFragment), containerView, 1f - interpolated);
+                        final float w = containerViewBack.getMeasuredWidth();
+                        containerViewBack.setAlpha(MathUtils.clamp((1f - interpolated) * 1.3f, 0, 1));
+                        containerViewBack.setTranslationX(w * 0.12f * interpolated);
+                        containerView.setTranslationX(-w * 0.06f * (1.0f - interpolated));
                     } else if (smooth) {
                         solegramParallaxUsed = true;
                         containerViewBack.setAlpha(MathUtils.clamp((1f - interpolated) * 1.6f, 0, 1));

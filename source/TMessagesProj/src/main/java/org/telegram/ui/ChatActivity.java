@@ -1310,6 +1310,10 @@ public class ChatActivity extends BaseFragment implements
         sgHeaderAvatar = true;
         headerItem.getIconView().setVisibility(View.GONE);
         avatarContainer.sgMoveAvatarTo(headerItem);
+        // a tap opens the menu; holding the avatar shows it big in the middle until the finger lets go
+        headerItem.solegramLongPress = () -> com.solegram.messenger.ui.SolegramAvatarPeek.showFrom(avatarContainer.getAvatarImageView(),
+            currentUser != null ? currentUser : currentChat, currentAccount);
+        headerItem.setLongClickEnabled(true); // also without the overlay menu (a chat opened from a preview)
         actionBar.solegramMenuAvatar = avatarContainer.getAvatarImageView();
         // the bar lays the name pill out itself (short, centred on the screen, hugging the text, taps anywhere on it):
         // in an ordinary chat it did not know the container at all, so the pill spread over the whole middle
