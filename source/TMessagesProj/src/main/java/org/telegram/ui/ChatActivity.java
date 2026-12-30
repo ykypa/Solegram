@@ -24030,6 +24030,18 @@ public class ChatActivity extends BaseFragment implements
                             }
                         }
                     }
+                    // Solegram: a message just read may now show who read it (the cell re-checks its room)
+                    if (chatListView != null) {
+                        for (int c = 0, n = chatListView.getChildCount(); c < n; c++) {
+                            final View child = chatListView.getChildAt(c);
+                            if (child instanceof ChatMessageCell) {
+                                final MessageObject cm = ((ChatMessageCell) child).getMessageObject();
+                                if (cm != null && cm.isOutOwner()) {
+                                    ((ChatMessageCell) child).solegramRecheckReaders();
+                                }
+                            }
+                        }
+                    }
                     break;
                 }
             }
@@ -43167,11 +43179,34 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public void solegramReadersLoaded(ChatMessageCell cell) {
             final MessageObject m = cell.getMessageObject();
+            // the room under the bubble is worked out in the cell's onMeasure: a rebind of the same message doesn't
+            // re-measure it, so the cell is asked for a new layout too (the item animator grows the room)
+            cell.forceLayout();
+            cell.requestLayout();
             if (m != null && chatAdapter != null && !isPaused) {
                 chatAdapter.updateRowWithMessageObject(m, false, false);
-            } else {
-                cell.requestLayout();
             }
+        }
+
+        @Override
+        public boolean solegramLastOwnBeforeOthers(ChatMessageCell cell) {
+            final MessageObject m = cell.getMessageObject();
+            if (m == null) {
+                return false;
+            }
+            // messages: the newest first; the one below this message is the next newer real message (dates skipped)
+            final int i = messages.indexOf(m);
+            if (i < 0) {
+                return !cell.pinnedBottom;
+            }
+            for (int j = i - 1; j >= 0; j--) {
+                final MessageObject next = messages.get(j);
+                if (next == null || next.type == MessageObject.TYPE_DATE) {
+                    continue;
+                }
+                return !next.isOutOwner();
+            }
+            return true;
         }
 
         @Override

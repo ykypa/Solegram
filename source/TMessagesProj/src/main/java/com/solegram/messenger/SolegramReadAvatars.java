@@ -112,8 +112,17 @@ public final class SolegramReadAvatars {
         if (now - m.messageOwner.date >= mc.config.chatReadMarkExpirePeriod.get()) {
             return false;
         }
+        // the group's size: a basic group's full info often has no participants_count (its list or the chat has it);
+        // unknown (0) is let through — Telegram itself refuses a too big group, and the answer is then empty
         final TLRPC.ChatFull full = mc.getChatFull(chat.id);
-        return full != null && full.participants_count > 0 && full.participants_count <= mc.config.chatReadMarkSizeThreshold.get();
+        int members = full != null ? full.participants_count : 0;
+        if (members <= 0 && full != null && full.participants != null && full.participants.participants != null) {
+            members = full.participants.participants.size();
+        }
+        if (members <= 0) {
+            members = chat.participants_count;
+        }
+        return members <= 0 || members <= mc.config.chatReadMarkSizeThreshold.get();
     }
 
     /** What is known now (null = nothing yet). UI thread. */

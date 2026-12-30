@@ -133,7 +133,19 @@ public class SolegramReadRow {
                 r.onAttachedToWindow();
             }
         }
+        // a view re-attached from the list's cache isn't re-bound: ask again (detach dropped the wait), and if the
+        // readers changed meanwhile the room must change too
+        if (message != null) {
+            SolegramReadAvatars.want(account, message, listener);
+            final SolegramReadAvatars.Entry e = SolegramReadAvatars.peek(account, message);
+            final int count = e != null ? e.count() : 0;
+            if (Math.min(count, SolegramReadAvatars.MAX_SHOWN) != shown || count - shown != more) {
+                host.onReadersLoaded();
+            }
+        }
     }
+
+    private long lastAskAt;
 
     public void detach() {
         attached = false;
@@ -166,6 +178,11 @@ public class SolegramReadRow {
         hit.set(left - dp(6), bubbleBottom - dp(2), right + dp(6), top + size + dp(6));
 
         final long now = SystemClock.elapsedRealtime();
+        // while it is on the screen, people who read it later come in (the manager asks at most once a minute)
+        if (message != null && now - lastAskAt > 5000) {
+            lastAskAt = now;
+            SolegramReadAvatars.want(account, message, listener);
+        }
         boolean animating = false;
         canvas.saveLayerAlpha(left - ring * 2, top - ring * 2, right + ring * 2, top + size + ring * 2,
             (int) (255 * Math.min(1f, alpha)));

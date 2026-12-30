@@ -575,6 +575,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         default void solegramOpenReaders(ChatMessageCell cell) {
         }
 
+        /** Solegram: whether this is my last message before someone else's (only it shows the readers, like iOS). */
+        default boolean solegramLastOwnBeforeOthers(ChatMessageCell cell) {
+            return !cell.pinnedBottom;
+        }
+
         default boolean canToggleRichMessageCheckbox(ChatMessageCell cell) {
             return false;
         }
@@ -12253,6 +12258,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                  boolean lastInChatList) {
         if (attachedToWindow && !frozen) {
             setMessageContent(messageObject, groupedMessages, bottomNear, topNear, firstInChat, lastInChatList);
+            solegramRecheckReaders();
         } else {
             messageObjectToSet = messageObject;
             groupedMessagesToSet = groupedMessages;
@@ -12560,7 +12566,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     private int sgReadersPadding() {
         final MessageObject m = currentMessageObject;
-        if (m == null || currentMessagesGroup != null || isCompactMode() || !com.solegram.messenger.SolegramReadAvatars.eligible(currentAccount, m)) {
+        // only under my last message before someone else's (or the newest): no gaps between my own messages
+        // (the cheap checks first: the last-own look-up walks the chat's list)
+        if (m == null || !m.isOutOwner() || currentMessagesGroup != null || isCompactMode() || !com.solegram.messenger.SolegramReadAvatars.eligible(currentAccount, m)
+                || !(delegate != null ? delegate.solegramLastOwnBeforeOthers(this) : !pinnedBottom)) {
             if (sgReadRow != null) {
                 sgReadRow.clear();
             }
@@ -12589,6 +12598,20 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
         return sgReadRow.bind(currentAccount, m);
+    }
+
+    /**
+     * Solegram: the readers' room is worked out in onMeasure, but a message being read, a new message below it or the
+     * readers arriving change nothing Telegram re-measures for: re-check and ask for a layout when the room must change.
+     */
+    public void solegramRecheckReaders() {
+        if (currentMessageObject == null || inLayout) {
+            return;
+        }
+        if (sgReadersPadding() != sgReadPad) {
+            forceLayout();
+            requestLayout();
+        }
     }
 
     private void sgDrawReaders(Canvas canvas) {
