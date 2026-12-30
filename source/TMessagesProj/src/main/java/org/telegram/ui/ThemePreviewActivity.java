@@ -4458,6 +4458,13 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 setBackgroundColor(wallPaper.gradientColor3, 3, true, false);
                 if (selectedPattern != null) {
                     backgroundImage.setImage(ImageLocation.getForDocument(selectedPattern.document), imageFilter, null, null, "jpg", selectedPattern.document.size, 1, selectedPattern);
+                } else if (Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug) && com.solegram.messenger.SolegramAuroraWallpaper.enabled()) {
+                    // Solegram: the default wallpaper is «Сияние» in the theme's colours
+                    backgroundImage.setImageDrawable(null);
+                    final Drawable sgAurora = com.solegram.messenger.SolegramAuroraWallpaper.create();
+                    backgroundImage.setBackground(sgAurora);
+                    final int[] sgService = AndroidUtilities.calcDrawableColor(sgAurora);
+                    themeDelegate.applyChatServiceMessageColor(new int[]{sgService[0], sgService[1], sgService[0], sgService[1]}, sgAurora, sgAurora, currentIntensity);
                 } else if (Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug)) {
                     int w = Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
                     int h = Math.max(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);

@@ -168,7 +168,11 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
                 }
             } else if (object instanceof WallpapersListActivity.ColorWallpaper) {
                 WallpapersListActivity.ColorWallpaper wallPaper = (WallpapersListActivity.ColorWallpaper) object;
-                if (wallPaper.path != null || wallPaper.pattern != null || Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug)) {
+                if (Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug) && com.solegram.messenger.SolegramAuroraWallpaper.enabled()) {
+                    // Solegram: the default wallpaper is «Сияние» in the theme's colours
+                    imageView.setImageBitmap(null);
+                    imageView.setBackground(com.solegram.messenger.SolegramAuroraWallpaper.create());
+                } else if (wallPaper.path != null || wallPaper.pattern != null || Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug)) {
                     int patternColor;
                     if (wallPaper.gradientColor2 != 0) {
                         MotionBackgroundDrawable motionBackgroundDrawable = new MotionBackgroundDrawable(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3, true);

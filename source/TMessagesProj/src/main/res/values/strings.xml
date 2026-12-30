@@ -14846,5 +14846,7 @@
     <string name="SG_ChatHeaderNewHint">Tap the name pill to open the profile, the avatar to open the chat menu.</string>
     <string name="SG_ChatHeaderClassicHint">The header Telegram had before: everything in its usual place.</string>
     <string name="SG_ChatHeaderLiveInfo">The preview above and open chats change at once; a new look applies when a chat is opened again.</string>
+    <string name="SG_AuroraWallpaper">Solegram wallpaper</string>
+    <string name="SG_AuroraWallpaperInfo">Our own «Aurora» wallpaper in your theme\'s colours — until you pick another wallpaper</string>
     <!-- SOLEGRAM END -->
 </resources>

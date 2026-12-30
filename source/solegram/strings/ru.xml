@@ -2680,4 +2680,6 @@
     <string name="SG_ChatHeaderNewHint">Нажатие на пилюлю с именем открывает профиль, на аватарку — меню чата.</string>
     <string name="SG_ChatHeaderClassicHint">Шапка, как была в Telegram раньше: всё на привычных местах.</string>
     <string name="SG_ChatHeaderLiveInfo">Превью сверху и открытые чаты меняются сразу; новый вид шапки — когда чат откроется заново.</string>
+    <string name="SG_AuroraWallpaper">Обои Solegram</string>
+    <string name="SG_AuroraWallpaperInfo">Свои обои «Сияние» в цветах вашей темы — пока вы не выбрали другие обои</string>
 </resources>

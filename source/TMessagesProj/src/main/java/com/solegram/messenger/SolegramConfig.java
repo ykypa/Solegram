@@ -486,6 +486,8 @@ public class SolegramConfig {
     public static boolean shotOffer = true;
     /** A soft glow round a video in the viewer, in the colours near its edges (like YouTube's ambient mode). */
     public static boolean videoGlow = true;
+    /** Solegram's own default chat wallpaper in the theme's colours (SolegramAuroraWallpaper). */
+    public static boolean auroraWallpaper = true;
     public static String updateChannel = "";
     public static long lastUpdateCheck;
     public static int skippedUpdateBuild;
@@ -881,6 +883,7 @@ public class SolegramConfig {
         devTestGiftIds = p.getString("devTestGiftIds", "");
         shotOffer = p.getBoolean("shotOffer", true);
         videoGlow = p.getBoolean("videoGlow", true);
+        auroraWallpaper = p.getBoolean("auroraWallpaper", true);
         updateChannel = p.getString("updateChannel", "");
         lastUpdateCheck = readLong(p, "lastUpdateCheck");
         skippedUpdateBuild = p.getInt("skippedUpdateBuild", 0);
@@ -1068,6 +1071,7 @@ public class SolegramConfig {
             case "profileGiftsOrbit":
             case "shotOffer":
             case "videoGlow":
+            case "auroraWallpaper":
             case "ghostReadOnInteract":
             case "ghostInDrawer":
             case "backgroundConnection":

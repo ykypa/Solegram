@@ -386,6 +386,9 @@ public class SolegramThemeMockView extends View {
         final Drawable wallpaper = Theme.getCachedWallpaperNonBlocking();
         canvas.save();
         canvas.clipRect(0, px(top), px(PHONE_W), px(bottom));
+        if (wallpaper instanceof com.solegram.messenger.SolegramAuroraWallpaper) {
+            ((com.solegram.messenger.SolegramAuroraWallpaper) wallpaper).refreshNow();
+        }
         if (wallpaper instanceof BitmapDrawable && ((BitmapDrawable) wallpaper).getBitmap() != null) {
             // centre-cropped, as the chat shows it
             final Bitmap bitmap = ((BitmapDrawable) wallpaper).getBitmap();

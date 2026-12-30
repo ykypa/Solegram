@@ -9155,6 +9155,10 @@ public class Theme {
         if (currentTheme.firstAccentIsDefault && currentTheme.currentAccentId == DEFALT_THEME_ACCENT_ID) {
             return false;
         }
+        // Solegram: a theme's colour background gives way to «Сияние»; only a theme picture is the theme's own wallpaper
+        if (com.solegram.messenger.SolegramAuroraWallpaper.enabled() && themedWallpaperFileOffset <= 0 && TextUtils.isEmpty(themedWallpaperLink)) {
+            return false;
+        }
         return currentColors.indexOfKey(key_chat_wallpaper) >= 0 || themedWallpaperFileOffset > 0 || !TextUtils.isEmpty(themedWallpaperLink);
     }
 
@@ -9313,6 +9317,21 @@ public class Theme {
     ) {
         BackgroundDrawableSettings settings = new BackgroundDrawableSettings();
         settings.wallpaper = local ? null : wallpaper;
+        // Solegram: its own default wallpaper (in the theme's colours) for the app's theme while the person has not
+        // picked a wallpaper and the theme brings no picture of its own; chat themes / previews keep theirs
+        if (sgAuroraFor(currentTheme, local) && (overrideWallpaper == null && themedWallpaperLink == null && themedWallpaperFileOffset <= 0
+                || overrideWallpaper != null && overrideWallpaper.isDefault() && ((!hasPreviousTheme || isApplyingAccent) || themedWallpaperLink == null && themedWallpaperFileOffset <= 0))) {
+            try {
+                settings.wallpaper = com.solegram.messenger.SolegramAuroraWallpaper.create();
+                settings.isWallpaperMotion = false;
+                settings.isPatternWallpaper = false;
+                settings.isCustomTheme = false;
+                return settings;
+            } catch (Throwable e) {
+                FileLog.e(e);
+                settings.wallpaper = local ? null : wallpaper;
+            }
+        }
         boolean overrideTheme = (!hasPreviousTheme || isApplyingAccent) && overrideWallpaper != null;
         if (overrideWallpaper != null) {
             settings.isWallpaperMotion = overrideWallpaper.isMotion;
@@ -9392,7 +9411,7 @@ public class Theme {
             int selectedColor = overrideWallpaper != null ? overrideWallpaper.color : 0;
             try {
                 if (overrideWallpaper == null || overrideWallpaper.isDefault()) {
-                    settings.wallpaper = createDefaultWallpaper();
+                    settings.wallpaper = sgAuroraFor(currentTheme, local) ? com.solegram.messenger.SolegramAuroraWallpaper.create() : createDefaultWallpaper();
                     settings.isCustomTheme = false;
                 } else if (!overrideWallpaper.isColor() || overrideWallpaper.gradientColor1 != 0) {
                     if (selectedColor != 0) {
@@ -9444,7 +9463,7 @@ public class Theme {
                             }
                         }
                         if (settings.wallpaper == null) {
-                            settings.wallpaper = createDefaultWallpaper();
+                            settings.wallpaper = sgAuroraFor(currentTheme, local) ? com.solegram.messenger.SolegramAuroraWallpaper.create() : createDefaultWallpaper();
                             settings.isCustomTheme = false;
                         }
                     }
@@ -9481,6 +9500,11 @@ public class Theme {
 
     public static Drawable createDefaultWallpaper() {
         return createDefaultWallpaper(0, 0);
+    }
+
+    /** Solegram: its «Сияние» default wallpaper is used for the app's own theme (not chat themes / local previews). */
+    private static boolean sgAuroraFor(ThemeInfo theme, boolean local) {
+        return !local && theme == currentTheme && com.solegram.messenger.SolegramAuroraWallpaper.enabled();
     }
 
     public static Drawable createDefaultWallpaper(int w, int h) {
