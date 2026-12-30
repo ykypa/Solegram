@@ -7701,7 +7701,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             final com.solegram.messenger.ui.SolegramSendRing old = solegramRing;
             solegramRing = null;
             AndroidUtilities.removeFromParent(old);
-            parentFragment.solegramForgetGlass(old.getGlass());
+            for (org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable g : old.getGlasses()) parentFragment.solegramForgetGlass(g);
         }
         final ArrayList<com.solegram.messenger.ui.SolegramSendRing.Item> items = new ArrayList<>();
         final boolean self = UserObject.isUserSelf(parentFragment.getCurrentUser());
@@ -7798,7 +7798,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             return factory != null ? factory.create(owner, provider) : null;
         }, resourcesProvider, () -> {
             if (parentFragment != null) {
-                parentFragment.solegramForgetGlass(made[0].getGlass());
+                for (org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable g : made[0].getGlasses()) parentFragment.solegramForgetGlass(g);
             }
             if (solegramRing == made[0]) {
                 solegramRing = null;

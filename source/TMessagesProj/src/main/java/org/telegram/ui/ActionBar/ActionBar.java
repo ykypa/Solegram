@@ -3179,6 +3179,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         solegramPillForm = -1;
         final float round = dp(23);
         float target = round;
+        float sgAvatarShown = 0f;
         // the chat's avatar: given to the bar in some modes (pinned, comments), in an ordinary chat only a child of it
         ChatAvatarContainer container = chatAvatarContainer;
         if (container == null) {
@@ -3192,6 +3193,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (container != null && container.getAvatarImageView() != null) {
             final float shown = chatAvatarContainer != null ? animatorAvatarContainerHasAvatar.getFloatValue()
                 : container.getVisibility() == View.VISIBLE && container.hasVisibleAvatar() ? container.getAlpha() : 0f;
+            sgAvatarShown = shown;
             final org.telegram.messenger.ImageReceiver receiver = container.getAvatarImageView().getImageReceiver();
             final int[] radii = receiver.getRoundRadius();
             final int base = radii != null && radii.length > 0 ? radii[0] : dp(21);
@@ -3227,6 +3229,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             final float fitted = Math.min(round, avatar + dp(2.33f));
             target = lerp(round, fitted, shown * (1f - Math.min(1f, takenOver)));
         }
+        // an avatar at the pill's end: no squircle (its narrower end let the avatar stick out of the glass)
+        glassDrawable.solegramSetSquircleAllowed(sgAvatarShown < 0.01f && takenOver <= 0f);
         if (Math.abs(target - solegramTitleLeftRadius) > 0.25f) {
             solegramTitleLeftRadius = target;
             // the outline and the glass itself (its lens and rim take their own radii) both get the corners
@@ -3415,6 +3419,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             sgAv = av;
             sgReceiver = receiver;
         }
+        // the avatar at the pill's end: plain rounded ends, concentric with it (a squircle end is narrower)
+        glassDrawableMenu.solegramSetSquircleAllowed(sgAv == null);
         if (sgAv != null) {
             solegramShapeMenuPill(sgAv, sgReceiver, sgForm, solegramMenuGrowth(menuWidth));
         } else {

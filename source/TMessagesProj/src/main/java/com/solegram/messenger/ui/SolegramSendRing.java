@@ -52,6 +52,8 @@ public class SolegramSendRing extends View {
         float hover;
         PorterDuffColorFilter filter;
         int filterColor;
+        /** This action's own round piece of the chat's glass (null = a plain button). */
+        BlurredBackgroundDrawable glass;
 
         public Item(int icon, CharSequence label, Runnable action) {
             this.icon = icon;
@@ -197,11 +199,18 @@ public class SolegramSendRing extends View {
         }
         text.setTypeface(AndroidUtilities.bold());
         text.setTextSize(dp(14));
+        // every action is a round piece of the chat's own glass (owner: «из стекла, как и всё остальное»); no band
+        glass = null;
         if (glassMaker != null) {
-            try {
-                glass = null; // no glass any more: plain buttons (the maker is kept for the API)
-            } catch (Throwable e) {
-                glass = null;
+            for (Item it : items) {
+                try {
+                    it.glass = glassMaker.make(this);
+                    if (it.glass != null) {
+                        it.glass.sgSetPressable(false); // the ring swells its actions itself
+                    }
+                } catch (Throwable e) {
+                    it.glass = null;
+                }
             }
         }
         setLayerType(LAYER_TYPE_NONE, null);
@@ -271,7 +280,8 @@ public class SolegramSendRing extends View {
         // (owner: no glass band — the actions are plain buttons laid out on the arc)
 
         final int accent = Theme.getColor(Theme.key_chat_messagePanelSend, resources);
-        final int iconColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resources);
+        final int glassIconColor = Theme.getColor(Theme.key_chat_messagePanelIcons, resources);
+        final int plainIconColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resources);
         for (int i = 0; i < items.size(); i++) {
             final Item it = items.get(i);
             // each action flies out of the button along its own ray, one after another, and settles with a small spring
@@ -287,9 +297,13 @@ public class SolegramSendRing extends View {
             final float x = cx + (float) Math.cos(a) * dist, y = cy + (float) Math.sin(a) * dist;
             final float s = (0.35f + 0.65f * pop) * (1f + 0.14f * it.hover);
             final float rr = itemR * s;
-            drawButton(canvas, x, y, rr, alpha, it.hover, accent, dark);
+            if (it.glass != null) {
+                drawGlassButton(canvas, it.glass, x, y, rr, alpha, it.hover, accent, dark);
+            } else {
+                drawButton(canvas, x, y, rr, alpha, it.hover, accent, dark);
+            }
             if (it.drawable != null) {
-                final int ic = ColorUtils.blendARGB(iconColor, 0xFFFFFFFF, it.hover);
+                final int ic = ColorUtils.blendARGB(it.glass != null ? glassIconColor : plainIconColor, 0xFFFFFFFF, it.hover);
                 if (it.filter == null || it.filterColor != ic) {
                     it.filterColor = ic;
                     it.filter = new PorterDuffColorFilter(ic, PorterDuff.Mode.SRC_IN);
@@ -397,6 +411,33 @@ public class SolegramSendRing extends View {
             rimPaint.setStrokeWidth(Math.max(1f, dp(0.66f)));
             rimPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, (int) (0x14 * alpha * (1f - hover))));
             canvas.drawCircle(x, y, rr - dp(0.33f), rimPaint);
+        }
+    }
+
+    private final android.graphics.Rect glassPad = new android.graphics.Rect();
+
+    /**
+     * One action as a round piece of the chat's glass (its blur, lens, tint and rim come from the glass settings); under
+     * the finger the accent fills it.
+     */
+    private void drawGlassButton(Canvas canvas, BlurredBackgroundDrawable g, float x, float y, float rr, float alpha, float hover,
+                                 int accent, boolean dark) {
+        g.getPadding(glassPad);
+        final int pad = glassPad.left;
+        final int l = Math.round(x - rr) - pad, t = Math.round(y - rr) - pad;
+        final int size = Math.round(rr * 2f) + pad * 2;
+        final android.graphics.Rect b = g.getBounds();
+        if (b.left != l || b.top != t || b.width() != size || b.height() != size) {
+            g.setRadius(rr);
+            g.setBounds(l, t, l + size, t + size);
+        }
+        g.setAlpha((int) (255 * alpha));
+        g.draw(canvas);
+        if (hover > 0.01f) {
+            buttonPaint.setStyle(Paint.Style.FILL);
+            buttonPaint.setColor(accent);
+            buttonPaint.setAlpha((int) (0xE0 * alpha * hover));
+            canvas.drawCircle(x, y, rr, buttonPaint);
         }
     }
 
@@ -510,6 +551,20 @@ public class SolegramSendRing extends View {
     public void cancelDrag() {
         setHovered(-1);
         dragging = false;
+    }
+
+    /** Every piece of glass the ring made (to be forgotten by the chat's glass when the ring goes). */
+    public ArrayList<BlurredBackgroundDrawable> getGlasses() {
+        final ArrayList<BlurredBackgroundDrawable> out = new ArrayList<>();
+        for (Item it : items) {
+            if (it.glass != null) {
+                out.add(it.glass);
+            }
+        }
+        if (glass != null) {
+            out.add(glass);
+        }
+        return out;
     }
 
     /** The glass the ring made (to be forgotten by the chat's glass when the ring goes). */

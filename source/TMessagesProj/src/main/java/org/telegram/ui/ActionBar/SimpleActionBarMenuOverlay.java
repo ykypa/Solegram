@@ -859,6 +859,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             glass.setStrokeWidth(
                 lerp(strokeWidth(bar.getButtonsGlassColorProvider(), true), strokeWidth(glassColors, true), glassColorsFactor),
                 lerp(strokeWidth(bar.getButtonsGlassColorProvider(), false), strokeWidth(glassColors, false), glassColorsFactor));
+            // Solegram: out of / back into the pill holding the chat's avatar: no squircle while it is still that pill (the
+            // bar's own pill has round ends there, and a squircle end lets the avatar stick out)
+            glass.solegramSetSquircleAllowed(m >= 1f || !(startFromPill && bar instanceof ActionBar && ((ActionBar) bar).solegramMenuAvatar != null));
             if (bulge > 0) {
                 glass.setRadius(topRadius, topRadius, radius, radius, false);
             } else {

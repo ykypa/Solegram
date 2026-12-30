@@ -796,6 +796,19 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
     }
 
+    /**
+     * Solegram: the iOS-like squircle ends are narrower than a round end, so glass that holds an avatar at its end (the
+     * chat header pills) keeps the plain rounded rect, concentric with the avatar — else the avatar pokes out of it.
+     */
+    public void solegramSetSquircleAllowed(boolean allowed) {
+        if (inAppKeyboardOptimization || boundProps.squircleAllowed == allowed) {
+            return;
+        }
+        boundProps.squircleAllowed = allowed;
+        boundProps.build();
+        onBoundPropsChanged();
+    }
+
     private float shadowLayerRadius;
     private float shadowLayerDx;
     private float shadowLayerDy;
