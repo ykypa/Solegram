@@ -23916,7 +23916,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     // region Solegram: the video's own picture for the viewer's glass. A SurfaceView video is composited outside the
     // window, so the render-node copy the glass reads holds a hole there (the glass showed flat grey): a small copy
     // of the frame is drawn into the glass source where the video is
-    private android.graphics.Bitmap sgGlassFrame;
+    private android.graphics.Bitmap sgGlassFrame, sgGlassFrameBack;
     private boolean sgGlassFrameCopying;
     private long sgGlassFrameAt;
     private Object sgGlassFramePlayer;
@@ -23934,32 +23934,39 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return;
         }
         final long now = SystemClock.elapsedRealtime();
-        final boolean playing = videoPlayer.isPlaying();
+        // playing for real (not buffering / at the end): only then is a new frame worth copying
+        final boolean playing = videoPlayer.isPlaying() && !videoPlayer.isBuffering()
+            && videoPlayer.getPlaybackState() != androidx.media3.common.Player.STATE_ENDED;
         final boolean fresh = sgGlassFrame != null && sgGlassFramePlayer == videoPlayer;
-        // a TextureView is read back on this thread: less often there
-        final long step = usedSurfaceView ? 40 : 90;
+        // ~30 copies a second, as the video itself
+        final long step = 30;
         if (fresh && (!playing ? now - sgGlassFrameAt < 600 : now - sgGlassFrameAt < step)) {
-            if (playing) containerView.postInvalidateDelayed(step);
+            if (playing) containerView.postInvalidateDelayed(Math.max(16, step));
             return;
         }
         final int lw = aspectRatioFrameLayout.getWidth(), lh = aspectRatioFrameLayout.getHeight();
         if (lw <= 0 || lh <= 0) return;
-        final int bw = 160, bh = Math.max(8, Math.min(400, Math.round(160f * lh / lw)));
-        if (sgGlassFrame == null || sgGlassFrame.getWidth() != bw || sgGlassFrame.getHeight() != bh) {
-            sgGlassFrame = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
-            sgGlassFramePlayer = null;
+        // a third of the video's width on screen: a much smaller copy aliased (its picture crawled under the lens)
+        final float shownW = pipVideoRectValid ? pipVideoRect.width() : AndroidUtilities.displaySize.x;
+        final int bw = Math.max(160, Math.min(360, Math.round(shownW / 3f)));
+        final int bh = Math.max(8, Math.min(800, Math.round((float) bw * lh / lw)));
+        // two pictures: the next frame is copied into the back one while the glass shows the front one (a copy written
+        // into the picture being shown made it tear and shake)
+        if (sgGlassFrameBack == null || sgGlassFrameBack.getWidth() != bw || sgGlassFrameBack.getHeight() != bh) {
+            sgGlassFrameBack = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
         }
         final Object forPlayer = videoPlayer;
-        final android.graphics.Bitmap into = sgGlassFrame;
+        final android.graphics.Bitmap into = sgGlassFrameBack;
         if (!usedSurfaceView && videoTextureView != null && videoTextureView.isAvailable()) {
             try {
                 videoTextureView.getBitmap(into);
                 sgBlurGlassFrame(into);
-                sgGlassFramePlayer = forPlayer;
+                sgSwapGlassFrame(forPlayer);
                 sgGlassFrameAt = now;
                 invalidateAllGlassAttachedViews();
             } catch (Throwable ignore) {
             }
+            if (playing) containerView.postInvalidateDelayed(step);
         } else if (usedSurfaceView && videoSurfaceView != null && firstFrameRendered
             && videoSurfaceView.getHolder().getSurface() != null && videoSurfaceView.getHolder().getSurface().isValid()) {
             sgGlassFrameCopying = true;
@@ -23967,27 +23974,37 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             try {
                 android.view.PixelCopy.request(videoSurfaceView, into, result -> {
                     sgGlassFrameCopying = false;
-                    // a copy that comes back after the video (or the bitmap) changed belongs to nothing shown now
-                    if (result == android.view.PixelCopy.SUCCESS && forPlayer == videoPlayer && into == sgGlassFrame) {
+                    // a copy that comes back after the video (or the picture) changed belongs to nothing shown now
+                    if (result == android.view.PixelCopy.SUCCESS && forPlayer == videoPlayer && into == sgGlassFrameBack) {
                         sgBlurGlassFrame(into);
-                        sgGlassFramePlayer = forPlayer;
+                        sgSwapGlassFrame(forPlayer);
                         invalidateAllGlassAttachedViews();
-                        if (containerView != null) containerView.invalidate();
+                    }
+                    // the next frame is asked for by the next draw (one copy at a time)
+                    if (containerView != null && videoPlayer != null && videoPlayer.isPlaying() && !videoPlayer.isBuffering()) {
+                        containerView.postInvalidateDelayed(Math.max(0, step - (SystemClock.elapsedRealtime() - now)));
                     }
                 }, new android.os.Handler(android.os.Looper.getMainLooper()));
             } catch (Throwable e) {
                 sgGlassFrameCopying = false;
             }
         }
-        if (playing) containerView.postInvalidateDelayed(step);
+    }
+
+    private void sgSwapGlassFrame(Object forPlayer) {
+        final android.graphics.Bitmap shown = sgGlassFrame;
+        sgGlassFrame = sgGlassFrameBack;
+        sgGlassFrameBack = shown;
+        sgGlassFramePlayer = forPlayer;
     }
 
     /** The frame softened like the clear glass elsewhere (the glass settings' blur), in the small copy's pixels. */
     private void sgBlurGlassFrame(android.graphics.Bitmap frame) {
         final float shown = pipVideoRectValid ? pipVideoRect.width() : AndroidUtilities.displaySize.x;
         if (frame == null || shown <= 0) return;
-        final int r = Math.round(AndroidUtilities.dpf2(6f) * com.solegram.messenger.SolegramGlass.blurScale() * frame.getWidth() / shown);
-        if (r >= 1) {
+        // at least 2: even a weak glass blur smooths what is left of the down-scaling
+        final int r = Math.max(2, Math.round(AndroidUtilities.dpf2(6f) * com.solegram.messenger.SolegramGlass.blurScale() * frame.getWidth() / shown));
+        {
             try {
                 Utilities.stackBlurBitmap(frame, Math.min(r, 24));
             } catch (Throwable ignore) {
