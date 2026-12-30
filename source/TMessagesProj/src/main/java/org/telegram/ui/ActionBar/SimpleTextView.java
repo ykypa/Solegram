@@ -640,10 +640,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (drawable != null) {
             drawable.setCallback(this);
         }
+        this.replacedText = replacedText; // (before the layout, so it gets the drawable's room)
         if (!recreateLayoutMaybe()) {
             invalidate();
         }
-        this.replacedText = replacedText;
     }
 
     public void setMinusWidth(int value) {
@@ -1280,7 +1280,9 @@ public class SimpleTextView extends View implements Drawable.Callback {
     public float sgDrawnWidth() {
         final float text = layout != null ? textWidth : getPaint().measureText(getText().toString());
         // (each side drawable is drawn a padding away from the text; the streak right after them)
-        return text + getSideDrawablesSize() + (sgTrailing != null ? sgTrailingWidth() : 0);
+        // a replaced drawable whose marker isn't in the text is drawn before it, like a left drawable
+        final float replaced = replacedDrawable != null && replacedText != null && replacingDrawableTextIndex < 0 ? replacedDrawable.getIntrinsicWidth() + drawablePadding : 0;
+        return text + replaced + getSideDrawablesSize() + (sgTrailing != null ? sgTrailingWidth() : 0);
     }
 
     public float getExactWidthIncludeDrawables() {

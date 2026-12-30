@@ -17161,10 +17161,75 @@ public class ChatActivity extends BaseFragment implements
         return arrayList.get(mid);
     }
 
+    /** Solegram: my newest message in the loaded chat (messages: the newest first), the one that shows its readers. */
+    private MessageObject sgNewestOwn() {
+        if (!forwardEndReached[0]) {
+            return null; // a middle part of the history is loaded: my real newest message isn't here
+        }
+        for (int k = 0, n = Math.min(messages.size(), 300); k < n; k++) {
+            final MessageObject mo = messages.get(k);
+            if (mo == null || mo.type == MessageObject.TYPE_DATE || mo.isSponsored() || mo.scheduled || !mo.isOutOwner()) {
+                continue;
+            }
+            // service messages of mine («you pinned…», game scores) are not messages that get read
+            if (mo.messageOwner != null && mo.messageOwner.action != null && !(mo.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)) {
+                continue;
+            }
+            return mo;
+        }
+        return null;
+    }
+
+    private MessageObject sgLastNewestOwn;
+    private final Runnable sgRecheckReaders = this::sgRecheckVisibleReaders;
+
+    /** Solegram: when my newest message changes, the old one gives its readers' row and gap back, the new one may get them. */
+    private void sgCheckNewestOwn(boolean inLayout) {
+        if (!com.solegram.messenger.SolegramConfig.readAvatars) {
+            return;
+        }
+        final MessageObject now = sgNewestOwn();
+        if (now == sgLastNewestOwn) {
+            return;
+        }
+        final MessageObject prev = sgLastNewestOwn;
+        sgLastNewestOwn = now;
+        if (prev != null && chatAdapter != null) {
+            // a row of the old one kept in the list's cache comes back without a re-measure: rebind it
+            AndroidUtilities.runOnUIThread(() -> {
+                if (chatAdapter != null && !isPaused) {
+                    chatAdapter.updateRowWithMessageObject(prev, false, false);
+                }
+            });
+        }
+        if (inLayout) {
+            AndroidUtilities.cancelRunOnUIThread(sgRecheckReaders);
+            AndroidUtilities.runOnUIThread(sgRecheckReaders);
+        } else {
+            sgRecheckVisibleReaders();
+        }
+    }
+
+    private void sgRecheckVisibleReaders() {
+        if (chatListView == null) {
+            return;
+        }
+        for (int c = 0, n = chatListView.getChildCount(); c < n; c++) {
+            final View child = chatListView.getChildAt(c);
+            if (child instanceof ChatMessageCell) {
+                final MessageObject cm = ((ChatMessageCell) child).getMessageObject();
+                if (cm != null && cm.isOutOwner()) {
+                    ((ChatMessageCell) child).solegramRecheckReaders();
+                }
+            }
+        }
+    }
+
     public void updateMessagesVisiblePart(boolean inLayout) {
         if (chatListView == null || fragmentView == null) {
             return;
         }
+        sgCheckNewestOwn(inLayout);
         int count = chatListView.getChildCount();
         int height = chatListView.getMeasuredHeight();
         int minPositionHolder = Integer.MAX_VALUE;
@@ -24031,17 +24096,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                     // Solegram: a message just read may now show who read it (the cell re-checks its room)
-                    if (chatListView != null) {
-                        for (int c = 0, n = chatListView.getChildCount(); c < n; c++) {
-                            final View child = chatListView.getChildAt(c);
-                            if (child instanceof ChatMessageCell) {
-                                final MessageObject cm = ((ChatMessageCell) child).getMessageObject();
-                                if (cm != null && cm.isOutOwner()) {
-                                    ((ChatMessageCell) child).solegramRecheckReaders();
-                                }
-                            }
-                        }
-                    }
+                    sgRecheckVisibleReaders();
                     break;
                 }
             }
@@ -43190,23 +43245,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean solegramLastOwnBeforeOthers(ChatMessageCell cell) {
+            // only my newest message in the chat shows who read it (a new one takes the avatars and the gap over)
             final MessageObject m = cell.getMessageObject();
-            if (m == null) {
-                return false;
-            }
-            // messages: the newest first; the one below this message is the next newer real message (dates skipped)
-            final int i = messages.indexOf(m);
-            if (i < 0) {
-                return !cell.pinnedBottom;
-            }
-            for (int j = i - 1; j >= 0; j--) {
-                final MessageObject next = messages.get(j);
-                if (next == null || next.type == MessageObject.TYPE_DATE) {
-                    continue;
-                }
-                return !next.isOutOwner();
-            }
-            return true;
+            return m != null && m == sgNewestOwn();
         }
 
         @Override

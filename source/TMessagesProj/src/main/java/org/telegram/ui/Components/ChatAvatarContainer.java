@@ -835,6 +835,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (subtitleTextLargerCopyView != null) {
             subtitleTextLargerCopyView.layout(ls, subtitleTop, ls + subtitleTextLargerCopyView.getMeasuredWidth(), subtitleTop + subtitleTextLargerCopyView.getTextHeight());
         }
+        if (sgAvatarRight && actionBar != null) {
+            actionBar.invalidate(); // Solegram: the texts' widths may have changed: the bar re-centres them
+        }
     }
 
     public void setLeftPadding(int value) {
@@ -1113,6 +1116,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     subtitleTextView.setLeftDrawable(statusDrawables[type]);
                 }
                 currentTypingDrawable = statusDrawables[type];
+                sgRecentreLater();
                 for (int a = 0; a < statusDrawables.length; a++) {
                     if (statusDrawables[a] == null) continue;
                     if (a == type) {
@@ -1126,6 +1130,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             }
         } else {
             currentTypingDrawable = null;
+            sgRecentreLater();
             subtitleTextView.setLeftDrawable(null);
             subtitleTextView.replaceTextWithDrawable(null, null);
             for (int a = 0; a < statusDrawables.length; a++) {
@@ -1801,6 +1806,27 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (actionBar != null) {
             actionBar.checkAvatarContainerWidth(animated);
         }
+        sgRecentreLater();
+    }
+
+    /**
+     * Solegram: with the avatar on the right the bar centres the name and the status in its own dispatchDraw; a new
+     * status («в сети» → «печатает») only redraws the status view, so the bar never re-ran it and the status kept the
+     * shift of the previous, shorter text. The bar is redrawn now and after the new text's layout.
+     */
+    private final Runnable sgRecentre = () -> {
+        if (this.sgAvatarRight && actionBar != null) {
+            actionBar.invalidate();
+        }
+    };
+
+    private void sgRecentreLater() {
+        if (!sgAvatarRight || actionBar == null) {
+            return;
+        }
+        actionBar.invalidate();
+        removeCallbacks(sgRecentre);
+        post(sgRecentre);
     }
 
     public boolean hasVisibleAvatar() {
@@ -1900,8 +1926,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             sub.setTranslationX(sx);
         }
         final SimpleTextView sc = subtitleTextLargerCopyView.get();
-        if (sc != null && sc.getTranslationX() != sx) {
-            sc.setTranslationX(sx);
+        if (sc != null) {
+            // the fading copy holds only the text (no typing dots): centred by its own width
+            final float cx = start ? 0 : Math.round(Math.max(0, (block - sc.sgDrawnWidth()) / 2f));
+            if (sc.getTranslationX() != cx) {
+                sc.setTranslationX(cx);
+            }
         }
     }
 
