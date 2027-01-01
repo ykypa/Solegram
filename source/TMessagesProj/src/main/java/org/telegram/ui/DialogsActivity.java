@@ -8863,7 +8863,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 // Solegram: the row «Open profile by ID»
                 if (!actionBar.isActionModeShowed()) {
                     AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
-                    com.solegram.messenger.SolegramPeerFinder.openProfile(this, (Long) obj);
+                    com.solegram.messenger.SolegramPeerFinder.openProfile(this, (Long) obj, searchViewPager.dialogsSearchAdapter.solegramProfileLabel());
                 }
                 return;
             }
@@ -14042,7 +14042,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         searchViewPager.emptyView.showProgress(false, animated);
                     }
                 }
-                if (search && searchViewPager.dialogsSearchAdapter.getItemCount() == 0) {
+                if (search && searchViewPager.dialogsSearchAdapter.getItemCount() <= searchViewPager.dialogsSearchAdapter.solegramTopRows()) {
                     searchViewPager.cancelEnterAnimation();
                 }
             }

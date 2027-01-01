@@ -1857,6 +1857,44 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
     }
 
+    // region Solegram: a person's profile from the lists whose rows open their rights
+    private void sgOpenProfile(long peerId) {
+        if (peerId != 0) {
+            presentFragment(new ProfileActivity(com.solegram.messenger.SolegramPeerFinder.profileArgs(currentAccount, peerId)));
+        }
+    }
+
+    /** Who the row shows now: its tag is from the last bind, and rows above may be gone since. */
+    private TLObject sgItemOf(ManageChatUserCell cell, RecyclerListView.SelectionAdapter adapter) {
+        final int position = listView.getChildAdapterPosition(cell);
+        if (position < 0 || listView.getAdapter() != adapter) {
+            return null;
+        }
+        return adapter == listViewAdapter ? listViewAdapter.getItem(position) : searchListViewAdapter.getItem(position);
+    }
+
+    /** A tap on the avatar opens the profile; in the lists a person is picked from it stays a part of the row. */
+    private void sgAvatarOpensProfile(ManageChatUserCell cell, RecyclerListView.SelectionAdapter adapter) {
+        if (selectType != SELECT_TYPE_MEMBERS || type != TYPE_ADMIN && type != TYPE_KICKED) {
+            return;
+        }
+        final View avatar = cell.getAvatarImageView();
+        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // the menu says it in words
+        avatar.setOnLongClickListener(v -> adapter == listViewAdapter && createMenuForParticipant(sgItemOf(cell, adapter), false, cell)); // as the rest of the row
+        avatar.setOnClickListener(v -> {
+            final TLObject item = sgItemOf(cell, adapter);
+            if (item instanceof TLRPC.User) {
+                getMessagesController().putUser((TLRPC.User) item, false);
+                sgOpenProfile(((TLRPC.User) item).id);
+            } else if (item instanceof TLRPC.ChannelParticipant) {
+                sgOpenProfile(MessageObject.getPeerId(((TLRPC.ChannelParticipant) item).peer));
+            } else if (item instanceof TLRPC.ChatParticipant) {
+                sgOpenProfile(((TLRPC.ChatParticipant) item).user_id);
+            }
+        });
+    }
+    // endregion
+
     private boolean createMenuForParticipant(final TLObject participant, boolean resultOnly, View view) {
         if (participant == null || selectType != SELECT_TYPE_MEMBERS) {
             return false;
@@ -1943,6 +1981,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
             ItemOptions options = ItemOptions.makeOptions(this, view);
 
+            if (type == TYPE_ADMIN || type == TYPE_KICKED) {
+                // Solegram: a tap on a row here opens the rights, so the profile gets a way of its own
+                options.add(R.drawable.msg_openprofile, getString(R.string.OpenProfile), () -> sgOpenProfile(peerId));
+            }
             if (type == TYPE_KICKED && ChatObject.canBlockUsers(currentChat)) {
                 options.add(R.drawable.msg_permissions, getString(R.string.ChannelEditPermissions), () -> {
                     ChatRightsEditActivity fragment = new ChatRightsEditActivity(peerId, chatId, null, defaultBannedRights, bannedRights, rank, ChatRightsEditActivity.TYPE_BANNED, true, false, null);
@@ -3089,6 +3131,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                             return false;
                         }
                     });
+                    sgAvatarOpensProfile(manageChatUserCell, this);
                     view = manageChatUserCell;
                     break;
                 case 1:
@@ -3310,6 +3353,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                         TLObject participant = listViewAdapter.getItem((Integer) cell.getTag());
                         return createMenuForParticipant(participant, !click, cell);
                     });
+                    sgAvatarOpensProfile(manageChatUserCell, this);
                     view = manageChatUserCell;
                     break;
                 case 1:

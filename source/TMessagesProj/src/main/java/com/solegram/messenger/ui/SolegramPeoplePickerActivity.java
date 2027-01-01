@@ -216,7 +216,9 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
     /** What to look for among names and usernames: nothing for an id or a link. */
     private String nameQuery() {
         final String q = query.startsWith("@") ? query.substring(1) : query;
-        return target != null && !query.startsWith("@") ? "" : q.trim();
+        // "id123" may be an id and the start of a name or a username as well
+        final boolean alsoName = query.startsWith("@") || target != null && target.id != 0 && Character.isLetter(query.charAt(0)) && query.indexOf('/') < 0 && query.indexOf(':') < 0;
+        return target != null && !alsoName ? "" : q.trim();
     }
 
     /** People loaded in the app: contacts, chats, members seen in groups. */

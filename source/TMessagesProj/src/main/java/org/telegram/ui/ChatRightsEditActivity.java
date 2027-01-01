@@ -654,6 +654,13 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
         listView.setSectionsDrawBackground(true);
 
         listView.setOnItemClickListener((view, position) -> {
+            if (position == 0) {
+                // Solegram: the person's profile opens also when their rights can't be changed
+                if (currentUser != null) {
+                    presentFragment(new ProfileActivity(com.solegram.messenger.SolegramPeerFinder.profileArgs(currentAccount, currentUser.id)));
+                }
+                return;
+            }
             if (!canEdit && (!currentChat.creator || currentType != TYPE_ADMIN || position != anonymousRow)) {
                 return;
             }
@@ -697,11 +704,7 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
                 }
                 return;
             }
-            if (position == 0) {
-                Bundle args = new Bundle();
-                args.putLong("user_id", currentUser.id);
-                presentFragment(new ProfileActivity(args));
-            } else if (position == removeAdminRow) {
+            if (position == removeAdminRow) {
                 if (currentType == TYPE_ADMIN) {
                     MessagesController.getInstance(currentAccount).setUserAdminRole(chatId, currentUser, new TLRPC.TL_chatAdminRights(), currentRank, isChannel, getFragmentForAlert(0), isAddingNew, false, null, null);
                     if (delegate != null) {
@@ -1845,6 +1848,9 @@ public class ChatRightsEditActivity extends BaseFragment implements Notification
             int type = holder.getItemViewType();
             if (currentChat.creator && (currentType == TYPE_ADMIN || currentType == TYPE_ADD_BOT && asAdmin) && type == VIEW_TYPE_SWITCH_CELL && holder.getAdapterPosition() == anonymousRow) {
                 return true;
+            }
+            if (holder.getAdapterPosition() == 0) {
+                return currentUser != null; // Solegram: opens the person's profile
             }
             if (!canEdit) {
                 return false;

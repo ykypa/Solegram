@@ -1402,7 +1402,9 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
     }
 
     public void runResultsEnterAnimation() {
-        itemsEnterAnimator.showItemsAnimated(animateFromCount > 0 ? animateFromCount + 1 : 0);
+        // Solegram: the id row is already on the screen, only what comes under it fades in
+        final int from = Math.max(animateFromCount, dialogsSearchAdapter.solegramTopRows());
+        itemsEnterAnimator.showItemsAnimated(from > 0 ? from + 1 : 0);
         animateFromCount = dialogsSearchAdapter.getItemCount();
     }
 

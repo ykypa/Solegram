@@ -267,11 +267,20 @@ public class ImageLocation {
         TLRPC.InputPeer inputPeer;
         if (ChatObject.isChannel(chat)) {
             if (chat.access_hash == 0) {
-                return null;
+                if (chat.fromMessageDialogId == 0 || chat.fromMessageId == 0) {
+                    return null;
+                }
+                // Solegram: seen only in a message, as getForUser does for people
+                final TLRPC.TL_inputPeerChannelFromMessage seen = new TLRPC.TL_inputPeerChannelFromMessage();
+                seen.channel_id = chat.id;
+                seen.peer = MessagesController.getInstance(UserConfig.selectedAccount).getInputPeer(chat.fromMessageDialogId);
+                seen.msg_id = chat.fromMessageId;
+                inputPeer = seen;
+            } else {
+                inputPeer = new TLRPC.TL_inputPeerChannel();
+                inputPeer.channel_id = chat.id;
+                inputPeer.access_hash = chat.access_hash;
             }
-            inputPeer = new TLRPC.TL_inputPeerChannel();
-            inputPeer.channel_id = chat.id;
-            inputPeer.access_hash = chat.access_hash;
         } else {
             inputPeer = new TLRPC.TL_inputPeerChat();
             inputPeer.chat_id = chat.id;

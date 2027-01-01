@@ -1008,10 +1008,10 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     private void updateSearchResults(final ArrayList<Object> result, final ArrayList<CharSequence> names, final ArrayList<TLRPC.User> encUsers,  final ArrayList<ContactsController.Contact> contacts, final int searchId) {
         AndroidUtilities.runOnUIThread(() -> {
-            waitingResponseCount--;
             if (searchId != lastSearchId) {
-                return;
+                return; // Solegram: a late answer to an older query is not one of the answers waited for now
             }
+            waitingResponseCount--;
             lastLocalSearchId = searchId;
             if (lastGlobalSearchId != searchId) {
                 searchAdapterHelper.clear();
@@ -1113,13 +1113,16 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     // region Solegram: a profile by its numeric id
     private long sgProfileId;
+    private String sgProfileLabel; // the id as it was typed
     private TLObject sgProfilePeer;
 
     private void sgUpdateProfileId(String text) {
         final boolean here = dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && dialogsActivity != null
             && (dialogsActivity.getArguments() == null || !dialogsActivity.getArguments().getBoolean("onlySelect", false))
             && (delegate == null || delegate.getSearchForumDialogId() == 0);
-        final long id = here ? com.solegram.messenger.SolegramPeerFinder.parseId(text) : 0;
+        final com.solegram.messenger.SolegramPeerFinder.Target target = here ? com.solegram.messenger.SolegramPeerFinder.parse(text) : null;
+        final long id = target == null ? 0 : target.id; // 0 also for a username: the usual search finds those
+        sgProfileLabel = id == 0 ? null : com.solegram.messenger.SolegramPeerFinder.label(text, id);
         if (id == sgProfileId) {
             return;
         }
@@ -1141,8 +1144,18 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         return sgProfileId != 0 && searchResultHashtags.isEmpty() ? 1 : 0;
     }
 
+    /** The id of the row «Open profile by ID» as it was typed. */
+    public String solegramProfileLabel() {
+        return sgProfileLabel;
+    }
+
+    /** Rows that are there before any answer comes. */
+    public int solegramTopRows() {
+        return sgTopRows();
+    }
+
     private void sgBindProfileId(org.telegram.ui.Cells.UserCell cell, boolean divider) {
-        final String action = LocaleController.formatString(R.string.SG_ProfileById, String.valueOf(sgProfileId));
+        final String action = LocaleController.formatString(R.string.SG_ProfileById, sgProfileLabel);
         if (sgProfilePeer != null) {
             cell.setData(sgProfilePeer, null, action, 0, divider);
         } else {
@@ -1415,7 +1428,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     @Override
     public int getItemCount() {
         if (waitingResponseCount == 3) {
-            return 0;
+            return sgTopRows(); // Solegram: the id row needs no answer, it doesn't blink with every digit
         }
         int count = sgTopRows();
         if (!publicPosts.isEmpty()) {
@@ -2372,7 +2385,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         }
         i -= localServerCount;
         if (i >= 0 && i < phoneCount) {
-            Object object = getItem(i + sgTopRows());
+            Object object = searchAdapterHelper.getPhoneSearch().get(i); // Solegram: by its own place, whatever rows are above
             if (object instanceof String) {
                 String str = (String) object;
                 if ("section".equals(str)) {
@@ -2557,7 +2570,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     private int globalSearchPosition() {
         if (waitingResponseCount == 3) {
-            return 0;
+            return sgTopRows(); // as getItemCount
         }
         int count = sgTopRows();
         if (!publicPosts.isEmpty()) {
