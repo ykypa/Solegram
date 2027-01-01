@@ -3335,7 +3335,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return null;
         }
         if (userId == getUserConfig().getClientUserId()) {
-            return com.solegram.messenger.SolegramStatsFm.clean(com.solegram.messenger.SolegramConfig.statsFmUser);
+            return com.solegram.messenger.SolegramStatsFm.clean(com.solegram.messenger.SolegramOwnProfile.ofUser(userId).statsFm);
         }
         if (!com.solegram.messenger.SolegramConfig.profileCards) {
             return null;
@@ -8169,18 +8169,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 topView.invalidate();
             }
         };
-        final int count = com.solegram.messenger.SolegramSignature.ownAll().size();
+        final int count = com.solegram.messenger.SolegramSignature.ownAll(currentAccount).size();
         if (at >= 0 && at < count) {
             options
                 .add(R.drawable.msg_edit, getString(R.string.SG_SignatureMove), () ->
                     com.solegram.messenger.ui.SolegramSignatureSheet.showEdit(getParentActivity(), currentAccount, resourcesProvider, at, redraw))
                 .add(R.drawable.msg_delete, getString(R.string.SG_SignatureDelete), true, () -> {
-                    com.solegram.messenger.SolegramSignature.removeOwn(at);
+                    com.solegram.messenger.SolegramSignature.removeOwn(currentAccount, at);
                     redraw.run();
                 });
         }
         options
-            .addIf(com.solegram.messenger.SolegramSignature.canAddOwn(), R.drawable.msg_addbot, getString(R.string.SG_SignatureAdd), () ->
+            .addIf(com.solegram.messenger.SolegramSignature.canAddOwn(currentAccount), R.drawable.msg_addbot, getString(R.string.SG_SignatureAdd), () ->
                 com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, resourcesProvider, redraw))
             .addIf(count > 0, R.drawable.msg_list, getString(R.string.SG_SignaturesTitle), () ->
                 com.solegram.messenger.ui.SolegramSignatureListSheet.show(getParentActivity(), currentAccount, resourcesProvider, redraw))
@@ -8532,7 +8532,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final int xoff = MathUtils.clamp(ecenter - popupWidth / 2, 0, AndroidUtilities.displaySize.x - popupWidth);
         ecenter -= xoff;
         selectAnimatedEmojiDialog = com.solegram.messenger.SolegramTitleEmoji.showPicker(this, fragmentView, xoff, yoff, Math.max(0, ecenter),
-            emojiStatusDrawable, nameTextView, com.solegram.messenger.SolegramNameEmoji.get(), com.solegram.messenger.SolegramNameEmoji::set,
+            emojiStatusDrawable, nameTextView, com.solegram.messenger.SolegramNameEmoji.get(currentAccount), id -> com.solegram.messenger.SolegramNameEmoji.set(currentAccount, id == null ? 0 : id),
             () -> AndroidUtilities.runOnUIThread(() -> updateProfileData(false)));
         if (selectAnimatedEmojiDialog != null) {
             selectAnimatedEmojiDialog.setOnDismissListener(() -> selectAnimatedEmojiDialog = null);
@@ -13001,8 +13001,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId == 0) {
             return 0;
         }
-        if (userId == getUserConfig().getClientUserId() && com.solegram.messenger.SolegramConfig.profileMusicEmoji != 0) {
-            return com.solegram.messenger.SolegramConfig.profileMusicEmoji;
+        if (userId == getUserConfig().getClientUserId() && com.solegram.messenger.SolegramOwnProfile.ofUser(userId).musicEmoji != 0) {
+            return com.solegram.messenger.SolegramOwnProfile.ofUser(userId).musicEmoji;
         }
         final com.solegram.messenger.SolegramProfileCard.Card card = com.solegram.messenger.SolegramProfileCard.get(userId);
         if (card != null && card.musicEmoji != 0) {
@@ -13118,11 +13118,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         sgMusicEmojiPicker = com.solegram.messenger.SolegramTitleEmoji.showPicker(this, anchor, 0, 0, null, null, null,
-            com.solegram.messenger.SolegramConfig.profileMusicEmoji, id -> sgSetMusicEmoji(id == null ? 0 : id), null);
+            com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).musicEmoji, id -> sgSetMusicEmoji(id == null ? 0 : id), null);
     }
 
     private void sgSetMusicEmoji(long id) {
-        com.solegram.messenger.SolegramConfig.putLong("profileMusicEmoji", id);
+        com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putLong(com.solegram.messenger.SolegramOwnProfile.MUSIC_EMOJI, id).apply();
         // others read the emoji from the profile card: it goes there at once
         com.solegram.messenger.SolegramProfileCard.syncMusicEmoji(currentAccount, () ->
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.SG_MusicEmojiNeedsCard)).show());

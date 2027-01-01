@@ -8,23 +8,26 @@ package com.solegram.messenger;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import com.solegram.messenger.SolegramFilterEngine.Person;
 import com.solegram.messenger.SolegramFilterEngine.Rule;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
+import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_keyboard;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,13 +38,14 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 
 /**
  * Message filters: messages that match the user's rules or the built-in presets are folded to a slim line
  * or not shown at all, in chats and in the Feed. Each message is checked once: the verdict is kept per
- * (dialog, message, edit date) until the rules change, so binding and drawing never run a rule again.
+ * (dialog, message, its content) until the rules change, so binding and drawing never run a rule again.
  * Your own messages, Telegram's sponsored messages and search results are never filtered.
  * Everything runs on the UI thread; the file is written in the background.
  */
@@ -65,15 +69,20 @@ public final class SolegramMessageFilters {
     private static final HashSet<Long> excluded = new HashSet<>();
     /** rule id -> {total, today, day of "today"} */
     private static final HashMap<Long, long[]> stats = new HashMap<>();
-    /** dialog id -> {lowest, highest} message id already counted, so a message counts once across restarts */
-    private static final HashMap<Long, int[]> counted = new HashMap<>();
+    /**
+     * "rule id:dialog id" -> {lowest, highest} message id already counted, so a message counts once across restarts.
+     * Per rule: with one range for the whole chat a new rule stayed at zero while it hid messages between old hits.
+     */
+    private static final HashMap<String, int[]> counted = new HashMap<>();
+    /** The ranges of earlier versions, by dialog id only: the start for a rule that already had hits then. */
+    private static final HashMap<Long, int[]> countedBefore = new HashMap<>();
 
     private static int localVersion;
     /** The settings that decide what is hidden, as last seen by {@link #version()}. */
     private static int configStamp = Integer.MIN_VALUE;
     private static int builtFor = -1;
     private static final ArrayList<Rule> active = new ArrayList<>();
-    private static boolean needNames, needUrls;
+    private static boolean needNames, needUrls, needLabels;
 
     private static Rule preset(long id) {
         final Rule r = new Rule();
@@ -127,11 +136,13 @@ public final class SolegramMessageFilters {
         builtFor = v;
         active.clear();
         needNames = false;
+        needLabels = false;
         // the user's own rules first: their names say more on the folded line than a preset's
         for (Rule r : rules) {
             if (r.enabled && r.getError() == null) {
                 active.add(r);
                 needNames |= SolegramFilterEngine.needsNames(r);
+                needLabels |= SolegramFilterEngine.needsLabels(r);
             }
         }
         presetAds.enabled = SolegramConfig.filterAds;
@@ -143,7 +154,7 @@ public final class SolegramMessageFilters {
                 active.add(p);
             }
         }
-        needUrls = presetAds.enabled || presetInvites.enabled;
+        needUrls = needLabels || presetAds.enabled || presetInvites.enabled;
     }
 
     private static void changed() {
@@ -203,6 +214,8 @@ public final class SolegramMessageFilters {
             }
         }
         stats.remove(id);
+        final String prefix = id + ":";
+        counted.keySet().removeIf(key -> key.startsWith(prefix));
         changed();
     }
 
@@ -253,7 +266,8 @@ public final class SolegramMessageFilters {
 
     private static final class Verdict {
         int account;
-        int editDate;
+        /** {@link SolegramMessageText#stamp}: an edited message is checked again. */
+        int stamp;
         /** [0] = in a chat, [1] = in the Feed */
         final int[] version = {-1, -1};
         final Rule[] rule = new Rule[2];
@@ -341,11 +355,11 @@ public final class SolegramMessageFilters {
             return null;
         }
         final Verdict e = entry(account, dialogId, m.getId(), true);
-        final int editDate = m.messageOwner.edit_date;
+        final int stamp = SolegramMessageText.stamp(m.messageOwner);
         final int slot = feed ? 1 : 0;
         final int v = version();
-        if (e.editDate != editDate) {
-            e.editDate = editDate;
+        if (e.stamp != stamp) {
+            e.stamp = stamp;
             e.version[0] = e.version[1] = -1;
         }
         if (e.version[slot] == v) {
@@ -404,32 +418,39 @@ public final class SolegramMessageFilters {
     private static boolean evaluationIncomplete;
 
     private static Rule evaluate(int account, MessageObject m, int where, boolean feed) {
-        final TLRPC.Message msg = m.messageOwner;
         final SolegramFilterEngine.Subject s = subject;
+        fill(s, account, m.messageOwner, m.getDialogId(), where, feed, needUrls, needLabels, needNames);
+        final Rule rule = SolegramFilterEngine.firstMatch(active, s);
+        evaluationIncomplete = rule == null && s.incomplete;
         s.reset();
-        s.text = msg.message;
-        s.dialogId = m.getDialogId();
+        return rule;
+    }
+
+    private static void fill(SolegramFilterEngine.Subject s, int account, TLRPC.Message msg, long dialogId, int where, boolean feed,
+                             boolean urls, boolean labels, boolean names) {
+        s.reset();
+        s.text = SolegramMessageText.text(msg);
+        s.dialogId = dialogId;
         s.where = where;
         s.feed = feed;
-        s.senderId = m.getFromChatId();
+        s.senderId = MessageObject.getFromChatId(msg);
         if (msg.fwd_from != null && msg.fwd_from.from_id != null) {
             s.forwardId = MessageObject.getPeerId(msg.fwd_from.from_id);
             s.forwardFromChannel = msg.fwd_from.from_id instanceof TLRPC.TL_peerChannel && isBroadcast(account, msg.fwd_from.from_id.channel_id);
         }
-        if (needUrls) {
-            s.urls = collectUrls(msg);
+        if (urls) {
+            s.urls = SolegramMessageText.urls(msg);
             s.linkTexts = collectLinkTexts(msg);
         }
-        if (needNames) {
+        if (labels) {
+            s.labels = SolegramMessageText.labels(msg);
+        }
+        if (names) {
             s.senderName = peerName(account, s.senderId);
             if (msg.fwd_from != null) {
                 s.forwardName = !TextUtils.isEmpty(msg.fwd_from.from_name) ? msg.fwd_from.from_name : peerName(account, s.forwardId);
             }
         }
-        final Rule rule = SolegramFilterEngine.firstMatch(active, s);
-        evaluationIncomplete = rule == null && s.incomplete;
-        s.reset();
-        return rule;
     }
 
     /** A channel, not a supergroup (a chat not loaded yet counts as a channel: a forward from a group is rarer). */
@@ -453,37 +474,6 @@ public final class SolegramMessageFilters {
                     sb = append(sb, msg.message.substring(start, end));
                 }
             }
-        }
-        return sb == null ? null : sb.toString();
-    }
-
-    /** Link targets the text does not show: text links, URL buttons, the link preview. */
-    private static String collectUrls(TLRPC.Message msg) {
-        StringBuilder sb = null;
-        if (msg.entities != null) {
-            for (int i = 0, n = msg.entities.size(); i < n; i++) {
-                final TLRPC.MessageEntity entity = msg.entities.get(i);
-                if (entity instanceof TLRPC.TL_messageEntityTextUrl && entity.url != null) {
-                    sb = append(sb, entity.url);
-                }
-            }
-        }
-        if (msg.reply_markup instanceof TLRPC.TL_replyInlineMarkup) {
-            for (TL_keyboard.KeyboardInlineButtonRow row : ((TLRPC.TL_replyInlineMarkup) msg.reply_markup).rows) {
-                for (TL_keyboard.KeyboardInlineButton button : row.buttons) {
-                    final TL_keyboard.TL_inlineButtonTypeUrl url = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
-                    if (url != null) {
-                        sb = append(sb, url.url);
-                    }
-                    final TL_keyboard.TL_inlineButtonTypeUrlAuth auth = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrlAuth.class);
-                    if (auth != null) {
-                        sb = append(sb, auth.url);
-                    }
-                }
-            }
-        }
-        if (msg.media instanceof TLRPC.TL_messageMediaWebPage && msg.media.webpage != null) {
-            sb = append(sb, msg.media.webpage.url);
         }
         return sb == null ? null : sb.toString();
     }
@@ -512,6 +502,102 @@ public final class SolegramMessageFilters {
         final TLRPC.Chat chat = mc.getChat(-peerId);
         return chat == null ? null : chat.title;
     }
+
+    /** What a person is called now, or was when they were added to the rule (the account may not have them loaded). */
+    public static String personName(int account, Person p) {
+        final String now = peerName(account, p.id);
+        return !TextUtils.isEmpty(now) ? now : !TextUtils.isEmpty(p.name) ? p.name : !TextUtils.isEmpty(p.username) ? "@" + p.username : "ID " + p.id;
+    }
+    // endregion
+
+    // region Trying a rule on real messages
+
+    /** A message of the user's chats, ready to be checked against a rule being edited. */
+    public static final class Sample {
+        public final SolegramFilterEngine.Subject subject = new SolegramFilterEngine.Subject();
+        /** Who or where it is from, and how it starts. */
+        public String from = "", text = "";
+    }
+
+    private static final int SAMPLE_CHATS = 24;
+    private static final int SAMPLES_PER_CHAT = 30;
+    private static final int SAMPLES_FIRST_CHAT = 250;
+
+    /**
+     * Loads the latest messages kept on this phone: many of one chat (the one a rule is for, 0 = none) and some of each
+     * of the latest chats. Nothing is asked from the server. The callback comes on the UI thread.
+     */
+    public static void loadSamples(int account, long ruleDialog, boolean insideIt, Utilities.Callback<ArrayList<Sample>> done) {
+        // a hidden chat is not read out here, unless the rule is being made inside of it
+        final long firstDialog = insideIt || !SolegramHiddenChats.isHidden(account, ruleDialog) ? ruleDialog : 0;
+        final ArrayList<Long> dialogs = new ArrayList<>();
+        if (firstDialog != 0) {
+            dialogs.add(firstDialog);
+        }
+        final long self = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        final MessagesController mc = MessagesController.getInstance(account);
+        for (TLRPC.Dialog d : new ArrayList<>(mc.getAllDialogs())) {
+            if (dialogs.size() >= SAMPLE_CHATS) {
+                break;
+            }
+            if (d == null || d instanceof TLRPC.TL_dialogFolder || d.id == self || d.id == 777000L || dialogs.contains(d.id)
+                || DialogObject.isEncryptedDialog(d.id) || isChatExcluded(d.id) || SolegramHiddenChats.isHidden(account, d.id)) {
+                continue;
+            }
+            dialogs.add(d.id);
+        }
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        storage.getStorageQueue().postRunnable(() -> {
+            final ArrayList<Sample> samples = new ArrayList<>();
+            for (int i = 0; i < dialogs.size(); i++) {
+                final long dialogId = dialogs.get(i);
+                final int limit = i == 0 && firstDialog != 0 ? SAMPLES_FIRST_CHAT : SAMPLES_PER_CHAT;
+                try {
+                    loadSamples(storage, account, dialogId, limit, samples);
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> done.run(samples));
+        });
+    }
+
+    private static void loadSamples(MessagesStorage storage, int account, long dialogId, int limit, ArrayList<Sample> out) throws Exception {
+        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+        final int where = whereOf(chat);
+        final SQLiteCursor cursor = storage.getDatabase().queryFinalized(String.format(Locale.US,
+            "SELECT data FROM messages_v2 WHERE uid = %d AND mid > 0 ORDER BY mid DESC LIMIT %d", dialogId, limit));
+        try {
+            while (cursor.next()) {
+                final NativeByteBuffer data = cursor.byteBufferValue(0);
+                if (data == null) {
+                    continue;
+                }
+                final TLRPC.Message msg;
+                try {
+                    msg = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                } finally {
+                    data.reuse();
+                }
+                if (msg == null || msg.out || msg instanceof TLRPC.TL_messageService || msg instanceof TLRPC.TL_messageEmpty) {
+                    continue;
+                }
+                final Sample sample = new Sample();
+                fill(sample.subject, account, msg, dialogId, where, false, true, true, true);
+                final String name = peerName(account, dialogId);
+                final String sender = where == SolegramFilterEngine.WHERE_GROUP ? sample.subject.senderName : null;
+                sample.from = TextUtils.isEmpty(name) ? "" : TextUtils.isEmpty(sender) ? name : name + " · " + sender;
+                CharSequence text = sample.subject.text;
+                if (TextUtils.isEmpty(text)) {
+                    text = sample.subject.labels;
+                }
+                sample.text = text == null ? "" : ellipsize(text.toString().replace('\n', ' '), 90);
+                out.add(sample);
+            }
+        } finally {
+            cursor.dispose();
+        }
+    }
     // endregion
 
     // region Names
@@ -535,6 +621,7 @@ public final class SolegramMessageFilters {
         }
         switch (r.type) {
             case SolegramFilterEngine.TYPE_SENDER:
+                return peopleNames(r);
             case SolegramFilterEngine.TYPE_FORWARD:
                 return TextUtils.isEmpty(r.peerName) ? String.valueOf(r.peerId) : r.peerName;
             case SolegramFilterEngine.TYPE_REGEX:
@@ -542,6 +629,32 @@ public final class SolegramMessageFilters {
             default:
                 return ellipsize(r.pattern.replace('\n', ',').replaceAll("\\s*,\\s*", ", "), 40);
         }
+    }
+
+    /** "Anna, Boris +3" */
+    public static String peopleNames(Rule r) {
+        final int account = org.telegram.messenger.UserConfig.selectedAccount;
+        final StringBuilder sb = new StringBuilder();
+        final int shown = Math.min(2, r.people.size());
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(ellipsize(personName(account, r.people.get(i)), 24));
+        }
+        if (r.people.size() > shown) {
+            sb.append(" +").append(r.people.size() - shown);
+        }
+        return sb.toString();
+    }
+
+    /** Whose messages a rule is limited to ("Only: Anna"), or null when it looks at everyone's. */
+    public static String peopleLimit(Rule r) {
+        if (r.type == SolegramFilterEngine.TYPE_SENDER || r.peopleMode == SolegramFilterEngine.PEOPLE_ALL || r.people.isEmpty()) {
+            return null;
+        }
+        return LocaleController.formatString(r.peopleMode == SolegramFilterEngine.PEOPLE_ONLY ? R.string.SG_FilterPeopleOnlyShort
+            : R.string.SG_FilterPeopleExceptShort, peopleNames(r));
     }
 
     private static String ellipsize(String s, int max) {
@@ -612,15 +725,20 @@ public final class SolegramMessageFilters {
     }
 
     private static void count(long dialogId, int messageId, Rule rule) {
-        int[] range = counted.get(dialogId);
+        final String key = rule.id + ":" + dialogId;
+        int[] range = counted.get(key);
+        if (range == null && countedBefore.containsKey(dialogId) && hitsTotal(rule.id) > 0) {
+            counted.put(key, range = countedBefore.get(dialogId).clone());
+        }
         if (range != null && messageId >= range[0] && messageId <= range[1]) {
             return;
         }
         if (range == null) {
-            if (counted.size() > 1000) {
+            if (counted.size() > 2000) {
                 counted.clear();
+                countedBefore.clear();
             }
-            counted.put(dialogId, new int[]{messageId, messageId});
+            counted.put(key, new int[]{messageId, messageId});
         } else {
             range[0] = Math.min(range[0], messageId);
             range[1] = Math.max(range[1], messageId);
@@ -731,7 +849,15 @@ public final class SolegramMessageFilters {
                 for (Iterator<String> it = seen.keys(); it.hasNext(); ) {
                     final String key = it.next();
                     final JSONArray a = seen.getJSONArray(key);
-                    counted.put(Long.parseLong(key), new int[]{a.getInt(0), a.getInt(1)});
+                    countedBefore.put(Long.parseLong(key), new int[]{a.getInt(0), a.getInt(1)});
+                }
+            }
+            final JSONObject seenBy = root.optJSONObject("countedBy");
+            if (seenBy != null) {
+                for (Iterator<String> it = seenBy.keys(); it.hasNext(); ) {
+                    final String key = it.next();
+                    final JSONArray a = seenBy.getJSONArray(key);
+                    counted.put(key, new int[]{a.getInt(0), a.getInt(1)});
                 }
             }
         } catch (Throwable e) {
@@ -792,10 +918,15 @@ public final class SolegramMessageFilters {
                 }
                 root.put("stats", st);
                 final JSONObject seen = new JSONObject();
-                for (Map.Entry<Long, int[]> e : counted.entrySet()) {
+                for (Map.Entry<Long, int[]> e : countedBefore.entrySet()) {
                     seen.put(String.valueOf(e.getKey()), new JSONArray().put(e.getValue()[0]).put(e.getValue()[1]));
                 }
                 root.put("counted", seen);
+                final JSONObject seenBy = new JSONObject();
+                for (Map.Entry<String, int[]> e : counted.entrySet()) {
+                    seenBy.put(e.getKey(), new JSONArray().put(e.getValue()[0]).put(e.getValue()[1]));
+                }
+                root.put("countedBy", seenBy);
             } else {
                 final JSONObject presets = new JSONObject();
                 presets.put("ads", SolegramConfig.filterAds);
@@ -821,8 +952,19 @@ public final class SolegramMessageFilters {
         o.put("scope", r.scope);
         o.put("chatId", r.chatId);
         o.put("chatTitle", r.chatTitle);
-        o.put("peerId", r.peerId);
-        o.put("peerName", r.peerName);
+        // a sender rule also names its first person the old way, for versions before several people
+        final Person first = r.type == SolegramFilterEngine.TYPE_SENDER && !r.people.isEmpty() ? r.people.get(0) : null;
+        o.put("peerId", first != null ? first.id : r.peerId);
+        o.put("peerName", first != null ? first.name : r.peerName);
+        if (!r.people.isEmpty()) {
+            final JSONArray people = new JSONArray();
+            for (Person p : r.people) {
+                people.put(new JSONObject().put("id", p.id).put("name", p.name).put("username", p.username));
+            }
+            o.put("people", people);
+            o.put("peopleMode", r.peopleMode);
+        }
+        o.put("deep", r.deep);
         o.put("enabled", r.enabled);
         return o;
     }
@@ -844,6 +986,25 @@ public final class SolegramMessageFilters {
         r.chatTitle = o.optString("chatTitle", "");
         r.peerId = o.optLong("peerId");
         r.peerName = o.optString("peerName", "");
+        // rules saved before this existed looked at the text only, and stay so
+        r.deep = o.optBoolean("deep", false);
+        final JSONArray people = o.optJSONArray("people");
+        for (int i = 0; people != null && i < people.length() && r.people.size() < SolegramFilterEngine.MAX_PEOPLE; i++) {
+            final JSONObject p = people.optJSONObject(i);
+            final long id = p == null ? 0 : p.optLong("id");
+            if (id != 0 && !r.hasPerson(id)) {
+                r.people.add(new Person(id, p.optString("name", ""), p.optString("username", "")));
+            }
+        }
+        if (r.type == SolegramFilterEngine.TYPE_SENDER) {
+            if (r.people.isEmpty() && r.peerId != 0) {
+                r.people.add(new Person(r.peerId, r.peerName, ""));
+            }
+            r.peerId = 0;
+            r.peerName = "";
+        } else {
+            r.peopleMode = Math.max(0, Math.min(SolegramFilterEngine.PEOPLE_EXCEPT, o.optInt("peopleMode")));
+        }
         r.enabled = o.optBoolean("enabled", true);
         if (r.pattern.length() > SolegramFilterEngine.MAX_PATTERN * 4) {
             return null;
@@ -916,11 +1077,24 @@ public final class SolegramMessageFilters {
 
     private static boolean isDuplicate(Rule r) {
         for (Rule o : rules) {
-            if (o.type == r.type && o.scope == r.scope && o.chatId == r.chatId && o.peerId == r.peerId && TextUtils.equals(o.pattern, r.pattern)) {
+            if (o.type == r.type && o.scope == r.scope && o.chatId == r.chatId && o.peerId == r.peerId && TextUtils.equals(o.pattern, r.pattern)
+                && o.peopleMode == r.peopleMode && samePeople(o, r)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean samePeople(Rule a, Rule b) {
+        if (a.people.size() != b.people.size()) {
+            return false;
+        }
+        for (Person p : a.people) {
+            if (!b.hasPerson(p.id)) {
+                return false;
+            }
+        }
+        return true;
     }
     // endregion
 
@@ -931,8 +1105,13 @@ public final class SolegramMessageFilters {
         if (!filterable(m) || m.getId() < 0) {
             return false;
         }
-        return !TextUtils.isEmpty(m.messageOwner.message) || m.messageOwner.fwd_from != null && m.messageOwner.fwd_from.from_id != null
+        return !TextUtils.isEmpty(SolegramMessageText.text(m.messageOwner)) || m.messageOwner.fwd_from != null && m.messageOwner.fwd_from.from_id != null
             || m.getFromChatId() != 0;
+    }
+
+    /** The text or caption of a message, of a formatted one its blocks. */
+    public static String textOf(MessageObject m) {
+        return m == null || m.messageOwner == null ? null : SolegramMessageText.text(m.messageOwner);
     }
 
     /** First line of a message, cut at a word, as a starting point for a word rule. */

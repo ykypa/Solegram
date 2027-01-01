@@ -221,6 +221,72 @@ public final class MessageVault {
         return hasEdits.containsKey(key(account, scopeOf(messageObject.messageOwner), messageObject.getId()));
     }
 
+    /** The texts the user's own edits replace, until the server takes the edit: key -> the older ones first. */
+    private static final ConcurrentHashMap<String, ArrayList<EditVersion>> ownEdits = new ConcurrentHashMap<>();
+
+    /**
+     * The user edits their message: its old text is remembered. The app writes the new text into its local copy at
+     * once, so when the server's update comes ({@link #captureBeforeEdit}) the old one is gone from there.
+     */
+    public static void noteOwnEdit(int account, MessageObject messageObject) {
+        if (!SolegramConfig.saveEditsHistory || messageObject == null || messageObject.messageOwner == null
+            || messageObject.scheduled || messageObject.getId() <= 0) {
+            return;
+        }
+        final TLRPC.Message old = messageObject.messageOwner;
+        if (old.message == null || messageObject.editingMessage == null || TextUtils.equals(old.message, messageObject.editingMessage.toString())) {
+            return;
+        }
+        final String k = key(account, scopeOf(old), messageObject.getId());
+        synchronized (ownEdits) {
+            ArrayList<EditVersion> list = ownEdits.get(k);
+            if (list == null) {
+                ownEdits.put(k, list = new ArrayList<>());
+            }
+            int version = old.edit_date != 0 ? old.edit_date : old.date;
+            if (!list.isEmpty()) {
+                // a second edit before the first one was answered: after it, not in its place
+                version = Math.max(version, list.get(list.size() - 1).date + 1);
+            }
+            list.add(new EditVersion(version, old.message));
+        }
+    }
+
+    /** The edit was cancelled or refused: the text it would have replaced is the current one again. */
+    public static void dropOwnEdit(int account, MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || ownEdits.isEmpty()) {
+            return;
+        }
+        final String k = key(account, scopeOf(messageObject.messageOwner), messageObject.getId());
+        synchronized (ownEdits) {
+            final ArrayList<EditVersion> list = ownEdits.get(k);
+            // (an edit that left the text as it was, a new photo say, had nothing noted)
+            if (list != null && TextUtils.equals(list.get(list.size() - 1).text, messageObject.previousMessage)) {
+                list.remove(list.size() - 1);
+                if (list.isEmpty()) {
+                    ownEdits.remove(k);
+                }
+            }
+        }
+    }
+
+    private static void saveVersion(int account, long scope, int mid, int version, String text) {
+        hasEdits.put(key(account, scope, mid), Boolean.TRUE);
+        queue.postRunnable(() -> {
+            try {
+                ContentValues v = new ContentValues();
+                v.put("account", account);
+                v.put("scope", scope);
+                v.put("mid", mid);
+                v.put("version", version);
+                v.put("text", text);
+                db().insertWithOnConflict("edits", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
     /**
      * Called before an edit update is applied: reads the stored (old) version of the message on the
      * storage queue. The update's own DB write is queued later on the same FIFO queue, so we always
@@ -234,6 +300,25 @@ public final class MessageVault {
         final int mid = edited.id;
         final long scope = scopeOf(edited);
         final String newText = edited.message;
+        if (!ownEdits.isEmpty()) {
+            final ArrayList<EditVersion> own;
+            synchronized (ownEdits) {
+                final String k = key(account, scope, mid);
+                final ArrayList<EditVersion> pending = ownEdits.get(k);
+                if (pending != null && TextUtils.equals(pending.get(pending.size() - 1).text, newText)) {
+                    return; // another change of the message (its keyboard, a link preview) before our edit was taken
+                }
+                own = ownEdits.remove(k);
+            }
+            if (own != null) {
+                for (EditVersion v : own) {
+                    if (!TextUtils.equals(v.text, newText)) {
+                        saveVersion(account, scope, mid, v.date, v.text);
+                    }
+                }
+                return; // (the local copy already has the new text: nothing older to read there)
+            }
+        }
         MessagesStorage storage = MessagesStorage.getInstance(account);
         storage.getStorageQueue().postRunnable(() -> {
             TLRPC.Message old = null;
@@ -259,20 +344,7 @@ public final class MessageVault {
             }
             final int version = old.edit_date != 0 ? old.edit_date : old.date;
             final String oldText = old.message;
-            hasEdits.put(key(account, scope, mid), Boolean.TRUE);
-            queue.postRunnable(() -> {
-                try {
-                    ContentValues v = new ContentValues();
-                    v.put("account", account);
-                    v.put("scope", scope);
-                    v.put("mid", mid);
-                    v.put("version", version);
-                    v.put("text", oldText);
-                    db().insertWithOnConflict("edits", null, v, SQLiteDatabase.CONFLICT_REPLACE);
-                } catch (Throwable e) {
-                    FileLog.e(e);
-                }
-            });
+            saveVersion(account, scope, mid, version, oldText);
         });
     }
 

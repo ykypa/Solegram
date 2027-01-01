@@ -1270,7 +1270,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
 
         /**
-         * Draws a list that redraws itself while it rests (a live camera cell) by its rows that meet
+         * Draws a list that redraws itself while it rests (loading photos) by its rows that meet
          * {@code position}, not by its display list: the screen and the capture would both hold the list's node, and a
          * node held twice in a frame redraws every glass over it whole on each redraw of anything in it. A row's own
          * redraw reaches only the glass over that row. Of what the list draws besides its rows only its IBlur3Capture
@@ -1516,6 +1516,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     protected FrameLayout buttonsRecyclerViewWrapper;
     protected RecyclerListView buttonsRecyclerView;
+    /** Solegram: the gallery's round camera button over the tabs' left end; null in the sheets without the camera. */
+    @Nullable
+    private com.solegram.messenger.ui.SolegramAttachCameraButton sgCameraButton;
 
     private LinearLayoutManager buttonsLayoutManager;
     private ButtonsAdapter buttonsAdapter;
@@ -2691,6 +2694,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         buttonsRecyclerViewWrapper.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
+        if (needCamera) {
+            sgCreateCameraButton(context);
+        }
         containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         buttonsRecyclerView.setOnItemClickListener((view, position) -> {
             BaseFragment lastFragment = baseFragment;
@@ -6846,10 +6852,66 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             // the bar re-shows its back button when it re-applies its own state (done button, search): placed again
             // before every frame
             applyHeaderPlacement(sheetMetrics);
+            sgUpdateCameraButton();
         }
         updateSheetBackgroundHole();
         return true;
     };
+
+    // region Solegram camera button
+
+    /** The button's gap to the tabs under it (their glass is 56 dp, 7 dp over the sheet's bottom inset), in dp. */
+    private static final int SG_CAMERA_BUTTON_GAP = 10;
+
+    private void sgCreateCameraButton(Context context) {
+        final int pad = com.solegram.messenger.ui.SolegramAttachCameraButton.PAD;
+        final int size = com.solegram.messenger.ui.SolegramAttachCameraButton.SIZE;
+        sgCameraButton = new com.solegram.messenger.ui.SolegramAttachCameraButton(context, resourcesProvider);
+        final BlurredBackgroundDrawable glass = iBlur3FactoryLiquidGlass.create(sgCameraButton, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+        glass.setRadius(dp(size / 2f));
+        glass.setPadding(dp(pad));
+        sgCameraButton.setBackground(glass);
+        sgCameraButton.setOnClickListener(v -> photoLayout.openCameraByClick());
+        // as a long press on the grid's camera cell did
+        sgCameraButton.setOnLongClickListener(v -> {
+            if (storyMediaPicker) {
+                return false;
+            }
+            photoLayout.sgOpenSystemCamera();
+            return true;
+        });
+        // one vertical line with the centre of the tabs' round left end
+        containerView.addView(sgCameraButton, LayoutHelper.createFrame(size + pad * 2, size + pad * 2, Gravity.LEFT | Gravity.BOTTOM, 4, 0, 0, 56 + 7 + SG_CAMERA_BUTTON_GAP - pad));
+    }
+
+    /**
+     * Before every frame: the button is there while the gallery is, unless photos are selected (the caption and the send
+     * button are at the bottom), a keyboard is up, or the sheet is open up to its header (its tabs are away too). It moves
+     * as the tabs do; without them (the pickers) it stands in their place.
+     */
+    private void sgUpdateCameraButton() {
+        if (sgCameraButton == null || frameLayout2 == null || header == null) {
+            return;
+        }
+        final AttachAlertLayout layout = nextAttachLayout != null ? nextAttachLayout : currentAttachLayout;
+        final boolean show = layout == photoLayout && photoLayout.sgIsCameraOffered() && frameLayout2.getTag() == null
+            && !header.isPinned() && !keyboardVisible && !isImeTargetVisible() && keyboardInsets.getInAppKeyboardHeight() == 0;
+        sgCameraButton.setButtonShown(show, true);
+        final float y = buttonsRecyclerViewWrapper.getTranslationY() + (typeButtonsAvailable ? 0 : dp(56));
+        if (sgCameraButton.getTranslationY() != y) {
+            sgCameraButton.setTranslationY(y);
+        }
+    }
+
+    /** The camera button's circle in the window's coordinates ({@link #getContainer}), false while it isn't shown. */
+    boolean sgGetCameraButtonRect(RectF out) {
+        if (sgCameraButton == null || containerView == null || !sgCameraButton.getCircle(out)) {
+            return false;
+        }
+        out.offset(containerView.getX(), containerView.getY());
+        return true;
+    }
+    // endregion
 
     /** Draws the sheet's background, handle and the layouts' clip from {@link #sheetMetrics}. */
     private AttachSheetChrome sheetChrome;
@@ -7817,6 +7879,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             header.setHalfShown(0f);
         }
         animatorActionBarVisible.setValue(false, false);
+        if (sgCameraButton != null) {
+            // comes up again with the sheet (see sgUpdateCameraButton)
+            sgCameraButton.setButtonShown(false, false);
+        }
         halfShown = 0f;
         releaseHeaderOwner();
         appliedTitle = null;
@@ -8281,18 +8347,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
 
-    private static boolean checkPhotoAndCameraPermission(Context context) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-                && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-                && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-        } else if (Build.VERSION.SDK_INT >= 23) {
-            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-        }
-
-        return true;
-    }
-
     private static boolean checkPhotoAndDocumentsPermission(Context context) {
         if (Build.VERSION.SDK_INT >= 33) {
             return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
@@ -8523,7 +8577,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     if (position == galleryButton) {
                         attachButton.setTextAndIcon(1, getString(R.string.ChatGallery), GlassTabView.TabAnimation.GALLERY);
                         attachButton.setTag(1);
-                        err = !checkPhotoAndCameraPermission(mContext);
+                        err = !checkPhotoAndDocumentsPermission(mContext);
                     } else if (position == moneyButton) {
                         attachButton.setTextAndIcon(LAYOUT_TYPE_MONEY, getString(R.string.WalletAttachMoney), GlassTabView.TabAnimation.GRAM);
                         attachButton.setTag(LAYOUT_TYPE_MONEY);

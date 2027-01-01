@@ -6061,7 +6061,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public int getChecksX() {
-        return layoutWidth - dp(SharedConfig.bubbleRadius >= 10 ? 27.3f : 25.3f);
+        return layoutWidth - dp(SharedConfig.bubbleRadius >= 10 ? 27.3f : 25.3f) + (sgTimeBeside && shouldDrawTimeOnMedia() ? (int) sgTimeShiftX(timeX) : 0);
     }
 
     public int getChecksY() {
@@ -10887,7 +10887,101 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         highlightCaptionToSetStart = highlightCaptionToSetEnd = -1;
 
         updateFlagSecure();
+        sgCheckKept();
     }
+
+    // region Solegram: a message deleted on the server but kept on this phone (MessageVault) is half see-through
+
+    private static final float SG_KEPT_ALPHA = .55f;
+    private static final long SG_KEPT_FADE_MS = 320;
+    private int sgKeptId;           // the message the two flags below are about
+    private long sgKeptDialogId;
+    private boolean sgKept;         // this very message was deleted
+    private boolean sgKeptWhole;    // ... and so was its whole album: the shared bubble, caption, time, reactions
+    private long sgKeptSince;       // when the fade to half see-through began, 0 = settled
+    private boolean sgKeptDrawing;  // something is being drawn into the see-through layer: nested parts add none
+
+    /** Called whenever a message is bound: the vault is asked here only, drawing just reads the flags. */
+    private void sgCheckKept() {
+        final MessageObject m = currentMessageObject;
+        final int id = m == null ? 0 : m.getId();
+        final long dialogId = m == null ? 0 : m.getDialogId();
+        final boolean same = id != 0 && id == sgKeptId && dialogId == sgKeptDialogId;
+        if (same && m.deleted) {
+            return; // on its way out of the chat: it leaves with the look it had
+        }
+        // the chat's own cells only (not previews, players, stories)
+        final boolean kept = canDrawBackgroundInParent && com.solegram.messenger.SolegramHooks.isMessageDeleted(currentAccount, m);
+        boolean whole = kept;
+        if (kept && currentMessagesGroup != null) {
+            for (int a = 0, size = currentMessagesGroup.messages.size(); a < size; a++) {
+                if (!com.solegram.messenger.SolegramHooks.isMessageDeleted(currentAccount, currentMessagesGroup.messages.get(a))) {
+                    whole = false;
+                    break;
+                }
+            }
+        }
+        if (!same) {
+            sgKeptId = id;
+            sgKeptDialogId = dialogId;
+            sgKeptSince = 0;
+        } else if (kept != sgKept) {
+            sgKeptSince = kept && attachedToWindow ? SystemClock.uptimeMillis() : 0;
+        }
+        if (kept != sgKept || whole != sgKeptWhole) {
+            sgKept = kept;
+            sgKeptWhole = whole;
+            sgInvalidateKept();
+        }
+    }
+
+    private void sgInvalidateKept() {
+        invalidate();
+        if (getParent() instanceof View) {
+            ((View) getParent()).invalidate(); // the list draws parts of the message itself
+        }
+    }
+
+    /**
+     * The chat's list draws a message in several goes (its bubble, the cell, the time, the names, what is outside of the
+     * cell...). Each of them goes through its own layer here, on top of whatever alpha the animators give to the cell.
+     * @param whole the part belongs to the whole album, if the message is in one
+     */
+    private int sgBeginKept(Canvas canvas, boolean whole) {
+        if (sgKeptDrawing || !(whole ? sgKeptWhole : sgKept)) {
+            return -1;
+        }
+        final int width = Math.max(getWidth(), getParentWidth());
+        final int around = dp(currentMessagesGroup != null ? 400 : 64) + getPaddingTop();
+        return sgBeginKept(canvas, whole, -width, -around, 2 * width, getHeight() + around);
+    }
+
+    private int sgBeginKept(Canvas canvas, boolean whole, float left, float top, float right, float bottom) {
+        if (sgKeptDrawing || drawFromPinchToZoom || !(whole ? sgKeptWhole : sgKept)) {
+            return -1;
+        }
+        float alpha = SG_KEPT_ALPHA;
+        if (sgKeptSince != 0) {
+            final float t = (SystemClock.uptimeMillis() - sgKeptSince) / (float) SG_KEPT_FADE_MS;
+            if (t >= 1f) {
+                sgKeptSince = 0;
+            } else {
+                alpha = lerp(1f, SG_KEPT_ALPHA, CubicBezierInterpolator.DEFAULT.getInterpolation(t));
+                sgInvalidateKept();
+            }
+        }
+        sgKeptDrawing = true;
+        return canvas.saveLayerAlpha(left, top, right, bottom, (int) (0xFF * alpha), Canvas.ALL_SAVE_FLAG);
+    }
+
+    private void sgEndKept(Canvas canvas, int restoreTo) {
+        if (restoreTo != -1) {
+            canvas.restoreToCount(restoreTo);
+            sgKeptDrawing = false;
+        }
+    }
+
+    // endregion
 
     public void checkPollFileState() {
         if (currentMessageObject != null && currentMessageObject.isPoll()) {
@@ -13036,7 +13130,102 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 videoRadialProgress.setProgressRect(videoButtonX, videoButtonY, videoButtonX + dp(24), videoButtonY + dp(24));
             }
         }
+        sgPlaceStickerTime();
     }
+
+    // region Solegram: the time of a sticker stands beside it (left of mine, right of others'), not over its corner
+
+    private boolean sgTimeBeside;  // false = Telegram's own place
+    private float sgTimeEdge;      // the pill's side next to the sticker: its right one for mine, its left one for others'
+    private float sgTimeTop;       // the pill's top
+    private float sgTimeShiftY;    // from Telegram's place down to it
+    private int sgNameUp;          // the sender's name (beside the sticker too) moves up by this, to stand over the time
+
+    /** The pill's left side when the time starts at x (as drawTimeInternal draws it). */
+    private float sgTimeLeft(float x) {
+        return x + dp(-STICKER_STATUS_OFFSET) - (effectId != 0 ? dp(14 + 4) : 0) - dp(4) - dp(2);
+    }
+
+    private float sgTimePillWidth() {
+        return timeWidth + 2 * dp(2) + dp(8 + (currentMessageObject.isOutOwner() ? 20 : 0));
+    }
+
+    private float sgTimeShiftX(float x) {
+        if (currentMessageObject.isOutOwner()) {
+            return sgTimeEdge - sgTimeLeft(timeX) - sgTimePillWidth(); // the ticks are placed from the cell's edge
+        }
+        float shift = sgTimeEdge - sgTimeLeft(x);
+        if (checkBoxTranslation > 0) {
+            // selecting messages moves the others' ones right: the pill stays on the screen
+            shift -= Math.max(0, sgTimeEdge + sgTimePillWidth() + checkBoxTranslation - (layoutWidth - dp(4)));
+        }
+        return shift;
+    }
+
+    private void sgPlaceStickerTime() {
+        sgTimeBeside = false;
+        sgNameUp = 0;
+        final MessageObject m = currentMessageObject;
+        if (m.type != MessageObject.TYPE_STICKER && m.type != MessageObject.TYPE_ANIMATED_STICKER
+                || documentAttachType != DOCUMENT_ATTACH_TYPE_STICKER || m.isAnimatedEmoji() || m.isDice()
+                || m.sendPreview || m.isRepostPreview || m.notime || currentPosition != null || isWidthAdaptive()
+                || timeLayout == null || !shouldDrawTimeOnMedia() || hasPsaHint || ephemeralLayout != null
+                || reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
+            return;
+        }
+        final boolean out = m.isOutOwner();
+        final float stickerLeft = photoImage.getImageX(), stickerRight = photoImage.getImageX2(), stickerBottom = photoImage.getImageY2();
+        if (stickerRight <= stickerLeft) {
+            return;
+        }
+
+        // across: between the sticker and the edge (on the left: past the topics' menu and the selection's check box)
+        final float pillWidth = sgTimePillWidth();
+        float edge = out ? stickerLeft - dp(6) : stickerRight + dp(6);
+        if (out ? edge - pillWidth < dp(34 + (isSideMenuEnabled || isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : 0)) : edge + pillWidth > layoutWidth - dp(8)) {
+            return;
+        }
+
+        // down: the pill at the sticker's bottom, over it the sender's name or the side button, over them the reply / forward
+        final float pillHeight = Math.max(dp(17), Theme.chat_timePaint.getTextSize() + dp(5));
+        final float pillTop = Math.max(dp(2), stickerBottom - pillHeight);
+        float top = pillTop;
+        int nameUp = 0;
+        if (drawNameLayout && nameLayout != null) {
+            if (drawSideButton != 0) {
+                return;
+            }
+            final float nameTop = layoutHeight - dp(38) - dp(5), nameBottom = layoutHeight - dp(38) + dp(22);
+            if (nameTop < pillTop + pillHeight && nameBottom > pillTop - dp(4)) {
+                nameUp = (int) Math.ceil(nameBottom - (pillTop - dp(4)));
+                top = nameTop - nameUp;
+                if (!out && edge + dp(12) + pillWidth <= layoutWidth - dp(8)) {
+                    edge += dp(12); // right under the name, from the same left side
+                }
+            }
+        } else if (drawSideButton != 0) {
+            top = pillTop - dp(4 + 32) - (drawSideButton == 3 && commentLayout != null ? dp(18) : 0);
+        }
+        float panelBottom = 0;
+        if (drawForwardedName && forwardedNameLayout[0] != null && forwardedNameLayout[1] != null) {
+            panelBottom = dp(12) + dp(4) + (int) Theme.chat_forwardNamePaint.getTextSize() * 2 + dp(6);
+        }
+        if (replyNameLayout != null) {
+            panelBottom = Math.max(panelBottom, dp(12)) + dp(9) + Theme.chat_replyNamePaint.getTextSize()
+                + Math.max(replyTextHeight - dp(3.66f), Theme.chat_replyTextPaint.getTextSize()) + dp(4);
+        }
+        if (top < (panelBottom > 0 ? panelBottom + dp(4) : 0)) {
+            return;
+        }
+
+        sgTimeBeside = true;
+        sgTimeEdge = edge;
+        sgTimeTop = pillTop;
+        sgTimeShiftY = pillTop - (stickerBottom + additionalTimeOffsetY - dp(23));
+        sgNameUp = nameUp;
+    }
+
+    // endregion
 
     public boolean needDelayRoundProgressDraw() {
         return (documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND || documentAttachType == DOCUMENT_ATTACH_TYPE_VIDEO) && currentMessageObject != null && currentMessageObject.type != MessageObject.TYPE_ROUND_VIDEO && MediaController.getInstance().isPlayingMessage(currentMessageObject);
@@ -17892,6 +18081,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (topicSeparator != null) {
             left = Math.min(sideMenuWidth - (int) getCompactSideMenuShift(), left);
         }
+        if (sgTimeBeside && isOut) {
+            left = Math.min(left, (int) (sgTimeEdge - sgTimePillWidth()) - dp(2));
+        }
         return Math.max(0, left);
     }
 
@@ -17921,6 +18113,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (topicSeparator != null) {
             right = Math.max(right, getWidth());
         }
+        if (sgTimeBeside && isIn) {
+            right = Math.max(right, (int) (sgTimeEdge + sgTimePillWidth()) + dp(2));
+        }
         return right;
     }
 
@@ -17930,6 +18125,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         drawInternal(canvas);
     }
     public void drawInternal(Canvas canvas) {
+        final int kept = sgBeginKept(canvas, false);
+        sgDrawInternal(canvas);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawInternal(Canvas canvas) {
         if (currentMessageObject == null) {
             return;
         }
@@ -18173,7 +18374,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawBackgroundInternal(Canvas canvas, boolean fromParent) {
+        final int kept = sgBeginKept(canvas, false);
         drawBackgroundInternal(canvas, fromParent, false);
+        sgEndKept(canvas, kept);
     }
 
     @SuppressLint("WrongCall")
@@ -18905,6 +19108,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawOutboundsContent(Canvas canvas) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawOutboundsContent(canvas);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawOutboundsContent(Canvas canvas) {
         if (channelRecommendationsCell != null && currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
             channelRecommendationsCell.draw(canvas);
             return;
@@ -19074,7 +19283,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (currentNameBotVerificationId != 0) {
                     nameX += dp(20);
                 }
-                nameY = layoutHeight - dp(38);
+                nameY = layoutHeight - dp(38) - sgNameUp;
                 nameX -= nameOffsetX;
             } else {
                 if (mediaBackground || currentMessageObject.isOutOwner()) {
@@ -19664,6 +19873,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 sideStartY = 0;
             }
         }
+        if (sgTimeBeside) {
+            // Solegram: the sticker's time has the place at the bottom, the button stands over it
+            sideStartY = Math.min(sideStartY, sgTimeTop - dp(4 + 32));
+        }
         if (!currentMessageObject.isOutOwner() && isRoundVideo && !hasLinkPreview) {
             float offsetSize = isAvatarVisible ? ((AndroidUtilities.roundPlayingMessageSize(isSideMenued, isCompactMode()) - AndroidUtilities.roundMessageSize) * 0.7f) : dp(50);
             float offsetX = isPlayingRound ? offsetSize * (1f - getVideoTranscriptionProgress()) : 0;
@@ -19944,6 +20157,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawBackground(Canvas canvas, int left, int top, int right, int bottom, boolean pinnedTop, boolean pinnedBottom, boolean selected, int keyboardHeight) {
+        // an album's shared bubble, drawn by the list in its own coordinates
+        final int kept = sgBeginKept(canvas, true, left - dp(16), top - dp(16), right + dp(16), bottom + dp(16));
+        sgDrawBackground(canvas, left, top, right, bottom, pinnedTop, pinnedBottom, selected, keyboardHeight);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawBackground(Canvas canvas, int left, int top, int right, int bottom, boolean pinnedTop, boolean pinnedBottom, boolean selected, int keyboardHeight) {
         if (currentMessageObject != null && currentMessageObject.isOutOwner()) {
             if (!mediaBackground && !pinnedBottom) {
                 currentBackgroundDrawable = outBubbleDrawable(selected ? Theme.key_drawable_msgOutSelected : Theme.key_drawable_msgOut);
@@ -20012,6 +20232,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawNamesLayout(Canvas canvas, float alpha) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawNamesLayout(canvas, alpha);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawNamesLayout(Canvas canvas, float alpha) {
         long newAnimationTime = SystemClock.elapsedRealtime();
         long dt = newAnimationTime - lastNamesAnimationTime;
         if (dt > 17) {
@@ -20060,7 +20286,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (currentNameBotVerificationId != 0) {
                     nameX += dp(20);
                 }
-                nameY = layoutHeight - dp(38);
+                nameY = layoutHeight - dp(38) - sgNameUp;
                 float alphaProgress = currentMessageObject.isOut() && (checkBoxVisible || checkBoxAnimationInProgress) ? (1.0f - checkBoxAnimationProgress) : 1.0f;
 
                 rect.set((int) nameX - dp(12), (int) nameY - dp(5), (int) nameX + dp(12) + nameWidth, (int) nameY + dp(22));
@@ -21276,6 +21502,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawCaptionLayout(Canvas canvas, boolean selectionOnly, float alpha) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawCaptionLayout(canvas, selectionOnly, alpha);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawCaptionLayout(Canvas canvas, boolean selectionOnly, float alpha) {
         if (animatedEmojiStack != null && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
             animatedEmojiStack.clearPositions();
         }
@@ -21439,6 +21671,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawCommentLayout(Canvas canvas, float alpha) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawCommentLayout(canvas, alpha);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawCommentLayout(Canvas canvas, float alpha) {
         if (isCompactLayout()) {
             drawCompactCommentRow(canvas);
             return;
@@ -21733,6 +21971,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawReactionsLayout(Canvas canvas, float alpha, Integer only) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawReactionsLayout(canvas, alpha, only);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawReactionsLayout(Canvas canvas, float alpha, Integer only) {
         if (isRoundVideo) {
             reactionsLayoutInBubble.drawServiceShaderBackground = 1f - getVideoTranscriptionProgress();
         }
@@ -22255,6 +22499,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawTime(Canvas canvas, float alpha, boolean fromParent) {
+        final int kept = sgBeginKept(canvas, true);
+        sgDrawTime(canvas, alpha, fromParent);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawTime(Canvas canvas, float alpha, boolean fromParent) {
         if (!drawFromPinchToZoom && delegate != null && delegate.getPinchToZoomHelper() != null && delegate.getPinchToZoomHelper().isInOverlayModeFor(this) && shouldDrawTimeOnMedia()) {
             return;
         }
@@ -22377,6 +22627,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Theme.chat_timePaint.setAlpha((int) (Theme.chat_timePaint.getAlpha() * alpha));
         }
         canvas.save();
+        // Solegram: the time of a sticker, all of it (the pill, the ticks, the views...), is moved beside the sticker
+        final boolean sgBeside = sgTimeBeside && shouldDrawTimeOnMedia();
+        final float sgShiftX = sgBeside ? sgTimeShiftX(timeX) : 0, sgShiftY = sgBeside ? sgTimeShiftY : 0;
+        if (sgBeside) {
+            canvas.translate(sgShiftX, sgShiftY);
+        }
         if (drawPinnedBottom && !shouldDrawTimeOnMedia() && !isCompactTimeInName()) {
             canvas.translate(0, dp(2));
         }
@@ -22481,7 +22737,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     canvas.drawRoundRect(rect, r, r, dimPaint);
                     dimPaint.setAlpha(oldAlpha2);
                 } else {
-                    applyServiceShaderMatrix();
+                    applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX() + sgShiftX, viewTop + sgShiftY);
                     canvas.drawRoundRect(rect, r, r, paint);
                     if (paint == getThemedPaint(Theme.key_paint_chatActionBackground) && hasGradientService()) {
                         int oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
@@ -22557,6 +22813,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             canvas.translate(drawTimeX = timeTitleTimeX + additionalX, drawTimeY = timeY - dp(7.3f) - timeLayout.getHeight());
             timeLayout.draw(canvas);
             canvas.restore();
+            drawTimeX += sgShiftX;
+            drawTimeY += sgShiftY;
             Theme.chat_timePaint.setAlpha(255);
         } else {
             if (currentMessageObject.isSponsored()) {
@@ -22881,7 +23139,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public float getTimeX() {
-        return transitionParams.shouldAnimateTimeX ? AndroidUtilities.lerp(transitionParams.animateFromTimeX, timeX, transitionParams.animateChangeProgress) : timeX;
+        final float x = transitionParams.shouldAnimateTimeX ? AndroidUtilities.lerp(transitionParams.animateFromTimeX, timeX, transitionParams.animateChangeProgress) : timeX;
+        return sgTimeBeside && shouldDrawTimeOnMedia() ? x + sgTimeShiftX(x) : x;
     }
 
     public float getTimeY() {
@@ -22898,7 +23157,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 timeYOffset = -(drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(43)) : 0);
             }
         }
-        return getTimeY(timeYOffset);
+        return getTimeY(timeYOffset) + (sgTimeBeside && shouldDrawTimeOnMedia() ? sgTimeShiftY : 0);
     }
 
     public float getTimeY(float timeYOffset) {
@@ -23323,6 +23582,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     Paint srcOutPaint;
 
     public void drawOverlays(Canvas canvas) {
+        final int kept = sgBeginKept(canvas, false);
+        sgDrawOverlays(canvas);
+        sgEndKept(canvas, kept);
+    }
+
+    private void sgDrawOverlays(Canvas canvas) {
         if (!drawFromPinchToZoom && delegate != null && delegate.getPinchToZoomHelper() != null && delegate.getPinchToZoomHelper().isInOverlayModeFor(this)) {
             return;
         }

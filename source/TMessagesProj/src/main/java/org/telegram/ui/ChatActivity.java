@@ -17210,6 +17210,19 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    /** Solegram: messages that mention someone are laid out again (their profile cards were changed in the settings). */
+    public void solegramRelayoutMentions() {
+        for (int k = 0, n = messages.size(); k < n; k++) {
+            final MessageObject mo = messages.get(k);
+            if (mo != null && com.solegram.messenger.ui.SolegramMentionBubble.mentions(mo)) {
+                mo.forceUpdate = true;
+            }
+        }
+        if (chatAdapter != null) {
+            chatAdapter.notifyDataSetChanged(false);
+        }
+    }
+
     private void sgRecheckVisibleReaders() {
         if (chatListView == null) {
             return;

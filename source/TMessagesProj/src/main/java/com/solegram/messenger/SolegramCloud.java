@@ -48,7 +48,7 @@ public final class SolegramCloud {
     public static final String BASE = "https://solegram-api.sblauncherrblx.workers.dev";
     private static final String LOGIN_URL = BASE + "/login";
 
-    private static final String PREFS = "solegram_cloud";
+    static final String PREFS = "solegram_cloud";
     private static final long FRESH_MS = 60 * 60 * 1000L;           // a user's shared look is asked again after 1 h
     // fewer requests: the server's free plan has a daily limit, and when it ran out every request failed until the next
     // day — logins and saves of everyone included
@@ -538,12 +538,12 @@ public final class SolegramCloud {
 
     private static final String[] FIELDS = {"look", "name", "style", "card"};
 
-    /** What this phone shares now, in the order of {@link #FIELDS}. */
+    /** What this phone shares now for the account {@code self} (its own look, not the open account's), in the order of {@link #FIELDS}. */
     private static String[] ownValues(long self) {
         return new String[]{
-            SolegramNameEmojiShare.ownProfileMark(),
-            SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark() : "",
-            SolegramProfileCard.ownStyle(),
+            SolegramNameEmojiShare.ownProfileMark(self),
+            SolegramNameEmojiShare.enabled() ? SolegramNameEmojiShare.ownMark(self) : "",
+            SolegramProfileCard.ownStyle(self),
             prefs().getString("card_" + self, "")
         };
     }
@@ -609,6 +609,53 @@ public final class SolegramCloud {
         });
     }
 
+    /**
+     * Before 3.6.4 the whole app had ONE look and it was sent for every account. An account that did not get that look
+     * (SolegramOwnProfile.migrate) may still show its copy on the server: what the server holds is read, and only a field
+     * that still is exactly the other account's look is marked as «sent by this phone», so the normal push replaces it
+     * with this account's own value (or removes it when there is none). Anything else there was set up for this account
+     * (another phone): left alone. UI thread; {@code then} runs whatever the answer (unreachable: tried with the next push —
+     * until then nothing is removed, an empty field is never sent without that mark).
+     */
+    private static void settleCopies(int account, long self, Runnable then) {
+        final long owner = prefs().getLong(SolegramOwnProfile.COPY_OF + self, 0);
+        queue.postRunnable(() -> {
+            final String body = http("GET", BASE + "/v1/profiles?ids=" + self, null, null);
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    if (body != null && prefs().contains(SolegramOwnProfile.COPY_OF + self)) {
+                        final JSONObject profiles = new JSONObject(body).optJSONObject("profiles");
+                        final JSONObject held = profiles == null ? null : profiles.optJSONObject(String.valueOf(self));
+                        final String[] theirs = ownValues(owner);
+                        final SharedPreferences.Editor e = prefs().edit().remove(SolegramOwnProfile.COPY_OF + self);
+                        for (int i = 0; i < 3; i++) {
+                            final String there = held == null ? "" : held.optString(FIELDS[i], "");
+                            final String copy = prefs().getString(SolegramOwnProfile.COPY + FIELDS[i] + "_" + self, "");
+                            final String sent = "sent_" + FIELDS[i] + "_" + self;
+                            if (!there.isEmpty() && (there.equals(copy) || there.equals(theirs[i])) && !prefs().contains(sent)) {
+                                e.putString(sent, there);
+                            }
+                            e.remove(SolegramOwnProfile.COPY + FIELDS[i] + "_" + self);
+                        }
+                        // the banner card stays (it was published from this account), only the other account's colours on it go
+                        final String card = prefs().getString("card_" + self, "");
+                        if (!card.isEmpty() && (held == null || card.equals(held.optString("card", "")))) {
+                            final String clean = SolegramProfileCard.withoutCopiedStyle(card, self, owner);
+                            if (clean != null) {
+                                e.putString("card_" + self, clean);
+                                SolegramProfileCard.forget(self);
+                            }
+                        }
+                        e.apply();
+                    }
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+                then.run();
+            });
+        });
+    }
+
     private static void pushNow(int account, @Nullable Utilities.Callback<String> done, int attempt) {
         if (!UserConfig.getInstance(account).isClientActivated()) {
             if (done != null) {
@@ -618,6 +665,10 @@ public final class SolegramCloud {
         }
         final long self = UserConfig.getInstance(account).getClientUserId();
         final SharedPreferences p = prefs();
+        if (attempt == 0 && p.contains(SolegramOwnProfile.COPY_OF + self)) {
+            settleCopies(account, self, () -> pushNow(account, done, 1));
+            return;
+        }
         final String[] keys = FIELDS;
         final String[] values = ownValues(self);
         final JSONObject o = new JSONObject();

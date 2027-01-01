@@ -35,12 +35,13 @@ public final class SolegramStickerShapes {
     /** Material You shapes: the loading indicator's ({@link SolegramShapeProgress}, 100 + its index) and more (200+). */
     private static final int LOADING = 100, MORE = 200;
     private static final int COOKIE_6 = MORE, COOKIE_12 = MORE + 1, CLOVER_8 = MORE + 2, VERY_SUNNY = MORE + 3,
-        DIAMOND = MORE + 4, GEM = MORE + 5, TRIANGLE = MORE + 6, OVAL = MORE + 7;
+        DIAMOND = MORE + 4, GEM = MORE + 5, TRIANGLE = MORE + 6, OVAL = MORE + 7,
+        COOKIE_7 = MORE + 8; // (ids are shared with other users, two hex digits: new ones only at the end, never renumbered)
     private static final int[] ORDER;
 
     static {
         final int loading = SolegramShapeProgress.shapeCount();
-        final int[] more = {COOKIE_6, COOKIE_12, CLOVER_8, VERY_SUNNY, DIAMOND, GEM, TRIANGLE, OVAL};
+        final int[] more = {COOKIE_6, COOKIE_12, CLOVER_8, VERY_SUNNY, DIAMOND, GEM, TRIANGLE, OVAL, COOKIE_7};
         ORDER = new int[5 + loading + more.length];
         int k = 0;
         for (int shape : new int[]{ROUNDED, CIRCLE, HEART, STAR, SQUIRCLE}) {
@@ -79,6 +80,25 @@ public final class SolegramStickerShapes {
     /** A superformula outline (rounded polygons). */
     private static Radius superformula(double m, double n1, double n2, double n3) {
         return a -> Math.pow(Math.pow(Math.abs(Math.cos(m * a / 4)), n2) + Math.pow(Math.abs(Math.sin(m * a / 4)), n3), -1 / n1);
+    }
+
+    /**
+     * Material 3's cookie outline: {@code sides} round bumps (the first at angle 0) joined by hollows, all arcs of one
+     * radius {@code arc} (the outline's largest radius is 1). {@code inner}: the hollows' distance from the centre.
+     */
+    private static Radius cookie(int sides, double inner, double arc) {
+        final double half = Math.PI / sides, bump = 1 - arc, hollow = inner + arc; // the arcs' centres from the middle
+        // equal arcs meet half-way between their centres
+        final double join = Math.atan2(hollow * Math.sin(half), bump + hollow * Math.cos(half));
+        return a -> {
+            final double t = Math.abs(a - Math.round(a / (2 * half)) * 2 * half); // from the nearest bump, 0..half
+            if (t <= join) {
+                final double s = bump * Math.sin(t);
+                return bump * Math.cos(t) + Math.sqrt(Math.max(0, arc * arc - s * s));
+            }
+            final double s = hollow * Math.sin(half - t);
+            return hollow * Math.cos(half - t) - Math.sqrt(Math.max(0, arc * arc - s * s));
+        };
     }
 
     /** A regular polygon with its corners rounded by smoothing its radius round the circle. */
@@ -132,6 +152,7 @@ public final class SolegramStickerShapes {
                 case DIAMOND: r = radial(a -> Math.pow(Math.pow(Math.abs(Math.cos(a)), 1.35) + Math.pow(Math.abs(Math.sin(a)), 1.35), -1 / 1.35), 0); break;
                 case GEM: r = smoothPolygon(6, up, 6); break;
                 case TRIANGLE: r = radial(superformula(3, 4.5, 8, 8), Math.PI / 2); break;
+                case COOKIE_7: r = radial(cookie(7, 0.896, 0.397), up); break; // one bump at the top
                 case OVAL: r = radial(a -> 1 / Math.sqrt(Math.pow(Math.cos(a - Math.PI / 4), 2) + Math.pow(Math.sin(a - Math.PI / 4) / 0.72, 2)), 0); break;
                 default: return null;
             }
@@ -141,10 +162,25 @@ public final class SolegramStickerShapes {
     }
 
     /** A radius array as a closed path in the square {@code r} (smoothed through the points' midpoints). */
-    private static void radialPath(float[] radius, RectF r, Path out) {
+    private static void radialPath(float[] radius, RectF r, Path out, boolean fit) {
         final int n = radius.length;
-        final float cx = r.centerX(), cy = r.centerY(), half = Math.min(r.width(), r.height()) / 2f;
+        float cx = r.centerX(), cy = r.centerY(), half = Math.min(r.width(), r.height()) / 2f;
         final float[] xs = new float[n], ys = new float[n];
+        if (fit) {
+            // an odd number of bumps: the outline isn't even round its centre, its own bounds are centred in the square
+            float left = 0, top = 0, right = 0, bottom = 0;
+            for (int i = 0; i < n; i++) {
+                final double a = i * 2 * Math.PI / n;
+                final float x = (float) Math.cos(a) * radius[i], y = (float) Math.sin(a) * radius[i];
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+            }
+            half *= 2f / Math.max(right - left, bottom - top);
+            cx -= (left + right) / 2f * half;
+            cy -= (top + bottom) / 2f * half;
+        }
         for (int i = 0; i < n; i++) {
             final double a = i * 2 * Math.PI / n;
             xs[i] = cx + (float) Math.cos(a) * radius[i] * half;
@@ -198,7 +234,7 @@ public final class SolegramStickerShapes {
         out.rewind();
         final float[] radius = radialOf(shape);
         if (radius != null) {
-            radialPath(radius, r, out);
+            radialPath(radius, r, out, shape == COOKIE_7);
             return;
         }
         final float w = r.width(), h = r.height();

@@ -46,6 +46,7 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
 
     /** true: the shape of the OWN avatar that everyone sees (profile); false: the app's shape for all avatars. */
     private final boolean own;
+    private final int account;
 
     public SolegramAvatarShapePicker(Context context, int account, Listener listener) {
         this(context, account, false, listener);
@@ -54,6 +55,7 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
     public SolegramAvatarShapePicker(Context context, int account, boolean own, Listener listener) {
         super(context);
         this.own = own;
+        this.account = account;
         this.listener = listener;
         final int[] choices = SolegramStickerShapes.avatarChoices();
         shapes = new int[choices.length + 1];
@@ -84,7 +86,7 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
     }
 
     private int current() {
-        return own ? SolegramConfig.ownAvatarShape : SolegramConfig.avatarShape;
+        return own ? com.solegram.messenger.SolegramOwnProfile.ofAccount(account).avatarShape : SolegramConfig.avatarShape;
     }
 
     private int indexOf(int shape) {

@@ -67,6 +67,8 @@ import java.util.HashSet;
 public class SolegramMentionBubble {
 
     private static final int BANNER = 64, AVATAR = 54, AVATAR_TOP = 36, RING = 3, SIDE = 12;
+    /** The short card: one row with the avatar, the name and the username line (no banner, bio or links). */
+    private static final int SHORT_AVATAR = 36, SHORT_PAD = 8;
     private static final int CHIP_H = 28, CHIP_GAP = 6, CHIP_CIRCLE = 20, CHIP_ICON = 13;
     private static final int MAX_BIO_LINES = 3, MAX_CHIPS = 6;
 
@@ -125,6 +127,8 @@ public class SolegramMentionBubble {
 
     private MessageObject messageObject;
     private boolean active, replacesText, attached;
+    private boolean compact;
+    private int avatarSize = dp(AVATAR), avatarTop = dp(AVATAR_TOP), avatarLeft = dp(SIDE);
     private long dialogId;
     @Nullable
     private TLRPC.User user;
@@ -187,7 +191,12 @@ public class SolegramMentionBubble {
 
     /** Whether a message gets a card at all (without looking anyone up): a plain text that mentions someone. */
     public static boolean candidate(MessageObject m) {
-        if (!SolegramConfig.mentionCards || m == null || m.messageOwner == null || m.type != MessageObject.TYPE_TEXT
+        return SolegramConfig.mentionCards && mentions(m);
+    }
+
+    /** The same, whatever the setting says now. */
+    public static boolean mentions(MessageObject m) {
+        if (m == null || m.messageOwner == null || m.type != MessageObject.TYPE_TEXT
             || m.isSponsored() || m.isRepostPreview || m.isRestrictedMessage || TextUtils.isEmpty(m.messageOwner.message)
             || m.messageOwner.entities == null || m.messageOwner.entities.isEmpty()) {
             return false;
@@ -296,6 +305,10 @@ public class SolegramMentionBubble {
 
     private void layout(int account, int w) {
         width = w;
+        compact = SolegramConfig.mentionCardsShort;
+        avatarSize = dp(compact ? SHORT_AVATAR : AVATAR);
+        avatarTop = dp(compact ? SHORT_PAD : AVATAR_TOP);
+        avatarLeft = dp(compact ? SHORT_PAD : SIDE);
         final Theme.ResourcesProvider rp = parent.getResourcesProvider();
         namePaint.setTextSize(dp(15));
         subPaint.setTextSize(dp(13));
@@ -316,8 +329,9 @@ public class SolegramMentionBubble {
         }
         // Solegram: the profile's own colours (chosen in Solegram, read from the profile card) win over the palette
         if (user != null) {
-            final int[] own = user.self && com.solegram.messenger.SolegramSelfColors.customColor1() != 0
-                ? new int[]{com.solegram.messenger.SolegramSelfColors.customColor1(), com.solegram.messenger.SolegramSelfColors.customColor2()}
+            final com.solegram.messenger.SolegramOwnProfile.Own me = user.self ? com.solegram.messenger.SolegramOwnProfile.ofUser(user.id) : null;
+            final int[] own = me != null && me.custom1 != 0
+                ? new int[]{me.custom1, me.custom2}
                 : com.solegram.messenger.SolegramProfileCard.customColorsOf(user.id);
             if (own != null) {
                 bannerColors = own;
@@ -328,14 +342,14 @@ public class SolegramMentionBubble {
         if (user != null) {
             full = controller.getUserFull(user.id);
             final SolegramProfileCard.Card card = SolegramProfileCard.get(user.id);
-            if (card != null && card.hasBanner() && card.post != null) {
+            if (!compact && card != null && card.hasBanner() && card.post != null) {
                 hasBannerImage = setBanner(card.post);
             }
             final String fullKey = "f" + account + ":" + user.id;
-            if (full == null) {
+            if (full == null && !compact) {
                 waitFor(fullKey);
             }
-            if (loadingFull.add(user.id)) {
+            if (!compact && loadingFull.add(user.id)) { // (the short card shows nothing of it)
                 final TLRPC.User u = user;
                 if (full == null) {
                     controller.loadFullUser(u, 0, false, f -> AndroidUtilities.runOnUIThread(() -> {
@@ -352,7 +366,7 @@ public class SolegramMentionBubble {
             bannerImage.clearImage();
         }
         // the profile-background emoji, over the banner colours, when there is no banner picture
-        bannerEmojiId = !hasBannerImage
+        bannerEmojiId = !hasBannerImage && !compact
             ? (user != null ? UserObject.getProfileEmojiId(user) : chat != null ? ChatObject.getProfileEmojiId(chat) : 0)
             : 0;
         if (bannerEmojiId != 0) {
@@ -370,7 +384,7 @@ public class SolegramMentionBubble {
         // avatar: the profile shape (Telegram's radius scaled by the avatar corners option)
         avatarImage.solegramShape = SolegramUi.SHAPE_DEFAULT;
         avatarDrawable.solegramShape = SolegramUi.SHAPE_DEFAULT;
-        avatarImage.setRoundRadius(dp(AVATAR) / 2);
+        avatarImage.setRoundRadius(avatarSize / 2);
         if (user != null) {
             avatarDrawable.setInfo(account, user);
             avatarImage.setForUserOrChat(user, avatarDrawable);
@@ -379,7 +393,7 @@ public class SolegramMentionBubble {
             avatarImage.setForUserOrChat(chat, avatarDrawable);
         }
 
-        textX = dp(SIDE + AVATAR + 10);
+        textX = avatarLeft + avatarSize + dp(10);
         final int textWidth = width - textX - dp(SIDE);
 
         // the name, then the emoji status and the Solegram badge after it
@@ -415,6 +429,20 @@ public class SolegramMentionBubble {
         final String sub = (username != null ? "@" + username + "  ·  " : "") + status;
         subLayout = new StaticLayout(TextUtils.ellipsize(sub, subPaint, textWidth, TextUtils.TruncateAt.END), subPaint, Math.max(dp(40), textWidth), Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
 
+        if (compact) {
+            // one row as wide as its text, the two lines in the avatar's middle
+            final int nameW = (int) Math.ceil(nameLayout.getLineCount() > 0 ? nameLayout.getLineWidth(0) : 0) + extras + (extras > 0 ? dp(4) : 0);
+            final int subW = (int) Math.ceil(subLayout.getLineCount() > 0 ? subLayout.getLineWidth(0) : 0);
+            width = Math.min(width, Math.max(dp(150), textX + Math.max(nameW, subW) + dp(SIDE)));
+            final int lines = nameLayout.getHeight() + subLayout.getHeight();
+            height = Math.max(avatarSize, lines) + dp(SHORT_PAD * 2);
+            avatarTop = (height - avatarSize) / 2;
+            nameY = (height - lines) / 2;
+            subY = nameY + nameLayout.getHeight();
+            bioLayout = null;
+            chips.clear();
+            return;
+        }
         nameY = dp(BANNER + 6);
         subY = nameY + nameLayout.getHeight() + dp(1);
         int y = Math.max(dp(AVATAR_TOP + AVATAR), subY + subLayout.getHeight()) + dp(8);
@@ -532,7 +560,9 @@ public class SolegramMentionBubble {
 
         // banner
         final float bannerBottom = top + dp(BANNER);
-        if (hasBannerImage) {
+        if (compact) {
+            // (no banner: the avatar on the card itself)
+        } else if (hasBannerImage) {
             bannerImage.setImageCoords(left, top, width, dp(BANNER));
             bannerImage.draw(canvas);
         } else {
@@ -558,11 +588,13 @@ public class SolegramMentionBubble {
         }
 
         // avatar with a ring that follows its shape: the same corners, grown by the ring's width
-        final float ax = left + dp(SIDE), ay = top + dp(AVATAR_TOP), size = dp(AVATAR), ring = dp(RING);
-        final float avatarRadius = SolegramUi.avatarRadius(dp(AVATAR));
+        final float ax = left + avatarLeft, ay = top + avatarTop, size = avatarSize, ring = dp(RING);
+        final float avatarRadius = SolegramUi.avatarRadius(avatarSize);
         // the notch follows the avatar's own shape (its personal one or the app's), grown by the ring round it
         final int form = com.solegram.messenger.SolegramAvatarShape.forPeer(avatarImage.solegramShape, user != null ? user.id : 0);
-        if (form >= 0) {
+        if (compact) {
+            // no banner behind the avatar: nothing to cut a ring out of
+        } else if (form >= 0) {
             if (notchPaint == null) {
                 notchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 notchPaint.setStyle(Paint.Style.FILL_AND_STROKE);

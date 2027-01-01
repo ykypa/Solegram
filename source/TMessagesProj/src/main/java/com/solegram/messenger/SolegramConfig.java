@@ -29,8 +29,7 @@ public class SolegramConfig {
     public static int avatarCorners = 100;
     /** Avatar shape (a {@link com.solegram.messenger.ui.SolegramStickerShapes} id), or -1: the corners slider decides. */
     public static int avatarShape = -1;
-    /** The shape of the OWN avatar as everyone with Solegram sees it (shared through the cloud), -1 = none. */
-    public static int ownAvatarShape = -1;
+    // (the own profile's look — avatar shape, name emoji / effect, colours, signatures, stats.fm — is per account: SolegramOwnProfile)
     public static boolean useSystemFont;
     /** The app's font: "" = bundled Roboto, "system" = device font, "custom" = the user's chosen/loaded font. */
     public static String appFont = "";
@@ -197,8 +196,6 @@ public class SolegramConfig {
     public static boolean localSavedTags = true;
     /** Custom emoji next to the chats screen title, kept on this device (0 = none). */
     public static long titleEmoji = 0;
-    /** Custom emoji next to the user's own name (like Premium's emoji status), kept on this device (0 = none). */
-    public static long nameEmoji = 0;
     /** The name emoji is shown to other Solegram users (an invisible mark at the end of the bio). */
     public static boolean nameEmojiShare = true;
     /** The call screen with the glass sheet (controls at the bottom in the app's glass). */
@@ -223,12 +220,8 @@ public class SolegramConfig {
     public static int nowPlayingStyle = 0;
     /** How profiles show their music: Solegram's card in one of its looks (0..2, as nowPlayingStyle) or 3, Telegram's line under the photo. */
     public static int profileMusicStyle = 0;
-    /** The linked stats.fm profile name ("" none): what plays there shows in the profile's music line. */
-    public static String statsFmUser = "";
     /** The music island's background: the cover blurred (true) or its colours. */
     public static boolean nowPlayingBlurBackground = true;
-    /** The emoji spreading out from the cover on the own profile's music (0: none chosen). */
-    public static long profileMusicEmoji;
     /** The cover as a rounded square, or as a record that turns while the music plays. */
     public static boolean nowPlayingVinyl = false;
     /** The song's progress and time on the own card. */
@@ -413,6 +406,8 @@ public class SolegramConfig {
     public static boolean hidePremiumNags;
     /** A message that mentions someone (@name) shows their small profile card in the bubble. */
     public static boolean mentionCards;
+    /** That card is short: one row with the avatar, the name and the username (no banner, bio and links). */
+    public static boolean mentionCardsShort;
     /** Voice messages and round videos transcribed on the phone, free, without Premium (SolegramVoiceTranscriber). */
     public static boolean freeTranscribe = true;
     /** A voice message is not sent when the button is let go: it waits to be heard (and given an effect). */
@@ -529,6 +524,7 @@ public class SolegramConfig {
             if (freshInstall && MonetTheme.isSupported()) {
                 prefs().edit().putBoolean("monetAccent", true).apply();
             }
+            SolegramOwnProfile.migrate(); // once: the own profile's look goes from the whole app to one account
             reload();
             loaded = true;
         }
@@ -539,12 +535,11 @@ public class SolegramConfig {
 
     public static void reload() {
         version++;
-        SolegramNameEffect.forgetOwn();
+        SolegramOwnProfile.forget();
         SolegramSignature.forgetOwn();
         SharedPreferences p = prefs();
         avatarCorners = clamp(p.getInt("avatarCorners", 100), 0, 100);
         avatarShape = p.getInt("avatarShape", -1);
-        ownAvatarShape = p.getInt("ownAvatarShape", -1);
         useSystemFont = p.getBoolean("useSystemFont", false);
         // Roboto Flex is the base font: new installs start with it, and once for everyone who was on the old default
         // (the bundled Roboto) — a font someone picked themselves (the phone's, an added one) stays
@@ -715,7 +710,6 @@ public class SolegramConfig {
         localRepeats = p.getBoolean("localRepeats", true);
         localSavedTags = p.getBoolean("localSavedTags", true);
         titleEmoji = readLong(p, "titleEmoji");
-        nameEmoji = readLong(p, "nameEmoji");
         nameEmojiShare = p.getBoolean("nameEmojiShare", true);
         glassCallScreen = p.getBoolean("glassCallScreen", true);
         if (!glassOn) {
@@ -734,9 +728,7 @@ public class SolegramConfig {
         nowPlayingStyle = 4;
         // the music is a line of its own under the status (Telegram's place), in Solegram's glass look
         profileMusicStyle = 3;
-        statsFmUser = p.getString("statsFmUser", "");
         nowPlayingBlurBackground = p.getBoolean("nowPlayingBlurBackground", true);
-        profileMusicEmoji = p.getLong("profileMusicEmoji", 0);
         nowPlayingVinyl = p.getBoolean("nowPlayingVinyl", false);
         nowPlayingProgress = p.getBoolean("nowPlayingProgress", true);
         nowPlayingEqualizer = p.getBoolean("nowPlayingEqualizer", true);
@@ -846,6 +838,7 @@ public class SolegramConfig {
         hidePremiumSettings = p.getBoolean("hidePremiumSettings", false);
         hidePremiumNags = p.getBoolean("hidePremiumNags", true);
         mentionCards = p.getBoolean("mentionCards", true);
+        mentionCardsShort = p.getBoolean("mentionCardsShort", false);
         freeTranscribe = p.getBoolean("freeTranscribe", true);
         voicePreview = p.getBoolean("voicePreview", true);
         voiceEffects = p.getBoolean("voiceEffects", true);
@@ -1203,7 +1196,7 @@ public class SolegramConfig {
     private static final String[] PRIVATE_PREFIXES = {
         "scheduledRepeats", "localPins_", "savedTags", "favoriteReactions", "shared", "bioClean_", "card_", "tok_", "hasTok_", "loginWhy_",
         "themePreviewSnapshot", "autoUpdate", "monetSeed", "pluginsEngine", "devTestGift", "nowPlayingBio", "lastUpdateCheck",
-        "skippedUpdateBuild", "dock"};
+        "skippedUpdateBuild", "dock", SolegramOwnProfile.MIGRATED};
 
     public static String exportToJson() {
         try {
@@ -1213,7 +1206,8 @@ public class SolegramConfig {
             JSONObject values = new JSONObject();
             for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
                 // the bio kept while music is shared belongs to this device and account
-                boolean skip = e.getKey().startsWith("nowPlayingBio") || privateKey(e.getKey());
+                // (the own profile's look is written below, for the account open now and without user ids)
+                boolean skip = e.getKey().startsWith("nowPlayingBio") || privateKey(e.getKey()) || SolegramOwnProfile.isOwnKey(e.getKey());
                 for (String k : NOT_EXPORTED) {
                     if (k.equals(e.getKey())) {
                         skip = true;
@@ -1224,6 +1218,7 @@ public class SolegramConfig {
                     values.put(e.getKey(), e.getValue());
                 }
             }
+            SolegramOwnProfile.exportTo(values);
             root.put("values", values);
             return root.toString(2);
         } catch (Exception e) {
@@ -1248,6 +1243,13 @@ public class SolegramConfig {
                     continue;
                 }
                 Object v = values.get(key);
+                if (SolegramOwnProfile.isOwnKey(key)) {
+                    // the own profile's look: to the account open now only
+                    if (SolegramOwnProfile.importValue(editor, key, v)) {
+                        count++;
+                    }
+                    continue;
+                }
                 if (PROTECTION_KEPT.contains(key)
                         || (PROTECTION_ON.contains(key) && !Boolean.TRUE.equals(v))
                         || (PROTECTION_OFF.contains(key) && !Boolean.FALSE.equals(v))) {
@@ -1288,7 +1290,7 @@ public class SolegramConfig {
         final SharedPreferences.Editor editor = prefs().edit();
         for (String key : prefs().getAll().keySet()) {
             // what the music in the bio needs to give the user's own bio back stays
-            if (!key.startsWith("nowPlayingBio")) {
+            if (!key.startsWith("nowPlayingBio") && !key.equals(SolegramOwnProfile.MIGRATED)) {
                 editor.remove(key);
             }
         }

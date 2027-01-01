@@ -22,6 +22,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
+import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.util.Pair;
@@ -67,7 +68,9 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.FiltersSetupActivity;
+import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsActivity;
+import org.telegram.ui.TopicsFragment;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -352,17 +355,34 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
             alreadySectionRow = -1;
         }
 
+        // Solegram: a second button under Telegram's, when the link brings chats the person is not in yet
+        final boolean sgAlone = sgHasNewChats();
+        final int sgBottom = sgAlone ? 44 : 0;
+
         button = new Button(getContext(), "");
         button.setOnClickListener(e -> onJoinButtonClicked());
-        containerView.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 10, 16, 10));
+        containerView.addView(button, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 10, 16, 10 + sgBottom));
 
         buttonShadow = new View(getContext());
         ThemeBind.backgroundColor(buttonShadow, Theme.key_windowBackgroundGray);
-        containerView.addView(buttonShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1f / AndroidUtilities.density, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 6, 0, 6, 68));
-        recyclerListView.setPadding(dp(6), 0, dp(6), dp(button != null ? 68 : 0));
+        containerView.addView(buttonShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 1f / AndroidUtilities.density, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 6, 0, 6, 68 + sgBottom));
+        recyclerListView.setPadding(dp(6), 0, dp(6), dp(68 + sgBottom));
+
+        if (sgAlone) {
+            sgAloneButton = new TextView(getContext());
+            sgAloneButton.setText(getString(R.string.SG_FolderJoinAlone));
+            sgAloneButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            sgAloneButton.setTypeface(AndroidUtilities.bold());
+            sgAloneButton.setGravity(Gravity.CENTER);
+            sgAloneButton.setSingleLine(true);
+            ThemeBind.textColor(sgAloneButton, Theme.key_featuredStickers_addButton);
+            sgAloneButton.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton), .10f), 8, 8));
+            sgAloneButton.setOnClickListener(v -> sgJoinAlone());
+            containerView.addView(sgAloneButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 0, 16, 8));
+        }
 
         bulletinContainer = new FrameLayout(getContext());
-        containerView.addView(bulletinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 6, 0, 6, 68));
+        containerView.addView(bulletinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 6, 0, 6, 68 + sgBottom));
 
         fixNavigationBar(Theme.getColor(Theme.key_dialogBackground));
 
@@ -371,10 +391,159 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
         actionBar.setTitle(getTitle());
     }
 
+    // region Solegram: single chats of a folder link, without the folder
+
+    /** «Join without the folder» (null: not offered for this sheet). */
+    private TextView sgAloneButton;
+    private boolean sgJoining, sgClosed;
+
+    /** A folder somebody shared (a t.me/addlist link), not a folder being deleted or its new chats. */
+    private boolean sgFromLink() {
+        return slug != null && !deleting;
+    }
+
+    /** Whether the link adds a new folder and brings at least one group or channel the person is not in. */
+    private boolean sgHasNewChats() {
+        if (!sgFromLink() || !(invite instanceof TL_chatlists.TL_chatlists_chatlistInvite) || peers == null) {
+            return false;
+        }
+        for (int i = 0; i < peers.size(); ++i) {
+            final long did = DialogObject.getPeerDialogId(peers.get(i));
+            if (did < 0 && !alreadyJoined.contains(did)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void sgBulletin(CharSequence text) {
+        BulletinFactory.of(bulletinContainer, null).createSimpleBulletin(R.raw.error, text, 4, Bulletin.DURATION_PROLONG).show();
+    }
+
+    /** A chat's name was tapped: its preview (the chat itself for a member). Back from it, the sheet is there again. */
+    private void sgOpenChat(long did) {
+        final BaseFragment base = getBaseFragment();
+        if (sgJoining || button != null && button.isLoading() || base == null || base.getParentLayout() == null) {
+            return;
+        }
+        final Bundle args = new Bundle();
+        TLRPC.Chat chat = null;
+        if (did > 0) {
+            args.putLong("user_id", did);
+        } else {
+            chat = base.getMessagesController().getChat(-did);
+            if (chat == null) {
+                return;
+            }
+            if (ChatObject.isNotInChat(chat) && !com.solegram.messenger.SolegramFolderJoin.canJoinAlone(chat)) {
+                // Telegram shows nothing of a private chat to those who are not in it
+                sgBulletin(getString(R.string.SG_FolderOpenPrivate));
+                return;
+            }
+            args.putLong("chat_id", -did);
+        }
+        if (!base.getMessagesController().checkCanOpenChat(args, base)) {
+            return;
+        }
+        final BaseFragment next = ChatObject.isForum(chat) ? TopicsFragment.getTopicsOrChat(base, args) : new ChatActivity(args);
+        final ArrayList<Long> ticked = new ArrayList<>(selectedPeers);
+        dismiss();
+        if (!base.presentFragment(next) || AndroidUtilities.isTablet()) {
+            return;
+        }
+        base.whenFullyVisible(() -> AndroidUtilities.runOnUIThread(() -> {
+            if (base.getParentActivity() == null || base.getParentLayout() == null || base.getParentLayout().getLastFragment() != base) {
+                return;
+            }
+            final FolderBottomSheet again = new FolderBottomSheet(base, slug, invite);
+            again.sgTick(ticked);
+            base.showDialog(again);
+        }, 80));
+    }
+
+    /** The ticks the person left (chats joined meanwhile stay ticked as Telegram shows them). */
+    private void sgTick(ArrayList<Long> ticked) {
+        for (int i = selectedPeers.size() - 1; i >= 0; --i) {
+            final Long did = selectedPeers.get(i);
+            if (!ticked.contains(did) && !alreadyJoined.contains(did)) {
+                selectedPeers.remove(i);
+            }
+        }
+        updateCount(false);
+    }
+
+    /** Joins only the ticked chats, one by one; the folder is not added. */
+    private void sgJoinAlone() {
+        if (sgJoining || button != null && button.isLoading() || peers == null) {
+            return;
+        }
+        final BaseFragment base = getBaseFragment();
+        final ArrayList<Long> ids = new ArrayList<>();
+        boolean any = false;
+        for (int i = 0; i < peers.size(); ++i) {
+            final long did = DialogObject.getPeerDialogId(peers.get(i));
+            if (did < 0 && selectedPeers.contains(did) && !alreadyJoined.contains(did)) {
+                ids.add(-did);
+                any |= com.solegram.messenger.SolegramFolderJoin.canJoinAlone(base.getMessagesController().getChat(-did));
+            }
+        }
+        if (ids.isEmpty()) {
+            AndroidUtilities.shakeViewSpring(sgAloneButton, shiftDp = -shiftDp);
+            BotWebViewVibrationEffect.APP_ERROR.vibrate();
+            return;
+        }
+        if (!any) {
+            sgBulletin(getString(R.string.SG_FolderJoinPrivateOnly));
+            return;
+        }
+        sgJoining = true;
+        final boolean started = com.solegram.messenger.SolegramFolderJoin.start(base.getCurrentAccount(), ids, new com.solegram.messenger.SolegramFolderJoin.Listener() {
+            @Override
+            public void onProgress(int done, int total) {
+                sgAloneButton.setText(formatString(R.string.SG_FolderJoinProgress, Math.min(done + 1, total), total));
+            }
+
+            @Override
+            public void onFinished(com.solegram.messenger.SolegramFolderJoin.Result result) {
+                sgJoined(base, result);
+            }
+        });
+        if (!started) {
+            sgJoining = false; // another folder's chats are still being joined
+            sgBulletin(getString(R.string.SG_FolderJoinBusy));
+        }
+    }
+
+    private void sgJoined(BaseFragment base, com.solegram.messenger.SolegramFolderJoin.Result result) {
+        sgJoining = false;
+        sgAloneButton.setText(getString(R.string.SG_FolderJoinAlone));
+        if (!sgClosed) {
+            if (result.joined + result.requested == 0 && result.limit == null) {
+                sgBulletin(result.text()); // nothing came of it: the sheet stays (the folder is still a way in)
+                return;
+            }
+            dismiss();
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            final BaseFragment last = base.getParentLayout() != null ? base.getParentLayout().getLastFragment() : LaunchActivity.getSafeLastFragment();
+            if (last == null || last.getParentActivity() == null) {
+                return;
+            }
+            final CharSequence text = result.text();
+            if (text.length() > 0) {
+                BulletinFactory.of(last).createSimpleBulletin(result.joined + result.requested > 0 ? R.raw.contact_check : R.raw.error, text, 5, Bulletin.DURATION_PROLONG).show();
+            }
+            if (result.limit != null) {
+                FilterCreateActivity.processErrors(result.limit, last, BulletinFactory.of(last)); // Telegram's «too many channels»
+            }
+        }, 200);
+    }
+    // endregion
+
     private int reqId = -1;
 
     private void onJoinButtonClicked() {
-        if (button != null && button.isLoading()) {
+        if (button != null && button.isLoading() || sgJoining) {
             return;
         }
         if (peers == null) {
@@ -615,6 +784,7 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
 
     @Override
     public void dismiss() {
+        sgClosed = true;
         super.dismiss();
         if (reqId >= 0) {
             getBaseFragment().getConnectionsManager().cancelRequest(reqId, true);
@@ -633,8 +803,20 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
         super.onViewCreated(containerView);
         recyclerListView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         recyclerListView.setPadding(dp(6), 0, dp(6), dp(button != null ? 68 : 0));
-        recyclerListView.setOnItemClickListener((view, position) -> {
+        recyclerListView.setOnItemClickListener((view, position, x, y) -> {
             if (view instanceof GroupCreateUserCell) {
+                if (sgJoining) {
+                    return;
+                }
+                // Solegram: in a folder link a tap on the picture (with the tick) ticks the chat, as before; a tap on the
+                // name opens it. (0, 0) is a screen reader's click: it ticks.
+                final boolean sgAlready = alreadyUsersStartRow >= 0 && position - 1 >= alreadyUsersStartRow && position - 1 < alreadyUsersEndRow;
+                if (sgFromLink() && (sgAlready || !(x == 0 && y == 0) && (LocaleController.isRTL ? x < view.getWidth() - dp(68) : x > dp(68)))) {
+                    if (view.getTag() instanceof Long && (Long) view.getTag() != 0) {
+                        sgOpenChat((Long) view.getTag());
+                    }
+                    return;
+                }
                 int peersPosition = position - 1 - usersStartRow;
                 if (peersPosition < 0 || peersPosition >= peers.size()) {
                     return;
@@ -702,6 +884,9 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
         }
         if (titleCell != null) {
             titleCell.setSelectedCount(count, animated);
+        }
+        if (sgAloneButton != null) {
+            sgAloneButton.setAlpha(count > alreadyJoined.size() ? 1f : .5f);
         }
     }
 
@@ -1018,7 +1203,9 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
 
             @Override
             public boolean isEnabled(RecyclerView.ViewHolder holder) {
-                return holder.getItemViewType() == VIEW_TYPE_USER && holder.getAdapterPosition() >= usersStartRow && holder.getAdapterPosition() <= usersEndRow;
+                return holder.getItemViewType() == VIEW_TYPE_USER && (holder.getAdapterPosition() >= usersStartRow && holder.getAdapterPosition() <= usersEndRow
+                    // Solegram: the folder's chats the person already has open with a tap too (positions count the padding row)
+                    || sgFromLink() && alreadyUsersStartRow >= 0 && holder.getAdapterPosition() > alreadyUsersStartRow && holder.getAdapterPosition() <= alreadyUsersEndRow);
             }
 
             @NonNull
@@ -1116,7 +1303,7 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
                         if (deleting) {
                             hintCell.setText(getString(R.string.FolderLinkHintRemove));
                         } else {
-                            hintCell.setText(getString(R.string.FolderLinkHint));
+                            hintCell.setText(sgFromLink() ? getString(R.string.FolderLinkHint) + "\n" + getString(R.string.SG_FolderTapHint) : getString(R.string.FolderLinkHint));
                         }
                     }
                 } else if (viewType == VIEW_TYPE_TITLE) {

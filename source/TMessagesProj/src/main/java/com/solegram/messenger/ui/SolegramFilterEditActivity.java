@@ -10,8 +10,12 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.InputType;
+import android.text.Spannable;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -19,8 +23,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.solegram.messenger.SolegramFilterEngine;
+import com.solegram.messenger.SolegramFilterEngine.Person;
 import com.solegram.messenger.SolegramFilterEngine.Rule;
 import com.solegram.messenger.SolegramMessageFilters;
+import com.solegram.messenger.SolegramPeerFinder;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
@@ -49,7 +55,8 @@ import java.util.regex.Pattern;
 
 /**
  * Editor of one message filter: its kind (words, expression, sender, forwards from a channel), the text with
- * live checking, where it works, a sample text to try it on, a name. Opened from the settings, from the
+ * live checking, whose messages it looks at, where it works, a sample text to try it on, what it would hide among the
+ * latest messages, a name. Opened from the settings, from the
  * message menu ("Hide similar", filled in from the message) and from a hidden message.
  */
 public class SolegramFilterEditActivity extends UniversalFragment {
@@ -62,10 +69,14 @@ public class SolegramFilterEditActivity extends UniversalFragment {
     private static final int ID_FUZZY = 11;
     private static final int ID_NAMES = 12;
     private static final int ID_PEER = 13;
+    private static final int ID_DEEP = 14;
     private static final int ID_SCOPE_BASE = 20;
     private static final int ID_ENABLED = 30;
     private static final int ID_SAVE = 31;
     private static final int ID_DELETE = 32;
+    private static final int ID_PEOPLE_BASE = 40;
+    private static final int ID_PERSON = 50;
+    private static final int ID_ADD_PERSON = 51;
     private static final int MENU_DONE = 1;
 
     private Rule rule;
@@ -84,6 +95,17 @@ public class SolegramFilterEditActivity extends UniversalFragment {
     /** null = still checking, "" = fine, else the problem */
     private String regexVerdict = "";
     private int regexCheckId;
+
+    private static final int PREVIEW_ROWS = 3;
+    private LinearLayout previewView;
+    private TextView previewStatus;
+    private final TextView[] previewRows = new TextView[PREVIEW_ROWS];
+    /** The latest messages of the user's chats; null = not loaded yet. */
+    private ArrayList<SolegramMessageFilters.Sample> samples;
+    private boolean samplesLoading;
+    /** The chat the samples were mostly taken from. */
+    private long samplesChat;
+    private volatile int previewId;
 
     public static SolegramFilterEditActivity create() {
         final SolegramFilterEditActivity a = new SolegramFilterEditActivity();
@@ -108,15 +130,15 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         final SolegramFilterEditActivity a = create();
         final int account = chat.getCurrentAccount();
         MessageObject textMessage = m;
-        if (group != null && TextUtils.isEmpty(m.messageOwner.message)) {
+        if (group != null && TextUtils.isEmpty(SolegramMessageFilters.textOf(m))) {
             for (MessageObject g : group.messages) {
-                if (!TextUtils.isEmpty(g.messageOwner.message)) {
+                if (!TextUtils.isEmpty(SolegramMessageFilters.textOf(g))) {
                     textMessage = g;
                     break;
                 }
             }
         }
-        final String text = textMessage.messageOwner.message;
+        final String text = SolegramMessageFilters.textOf(textMessage);
         final TLRPC.Chat currentChat = chat.getCurrentChat();
         a.suggestChat = chat.getDialogId();
         a.suggestChatTitle = currentChat != null ? currentChat.title : SolegramMessageFilters.peerName(account, chat.getDialogId());
@@ -160,6 +182,41 @@ public class SolegramFilterEditActivity extends UniversalFragment {
     }
 
     @Override
+    public void onFragmentDestroy() {
+        previewId++;
+        AndroidUtilities.cancelRunOnUIThread(previewRunnable);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // people chosen on the next screen are already in the rule
+        refresh();
+        updatePreview();
+    }
+
+    private void refresh() {
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
+    /** Photos and today's names of people who are not loaded in the app (after a restart). */
+    private void loadPeople() {
+        for (Person p : new ArrayList<>(rule.people)) {
+            if (SolegramMessageFilters.peerName(currentAccount, p.id) == null) {
+                SolegramPeerFinder.findLocally(currentAccount, p.id, peer -> {
+                    if (peer != null && SolegramPeerFinder.idOf(peer) == p.id) {
+                        p.name = SolegramPersonCell.nameOf(peer);
+                        refresh();
+                    }
+                });
+            }
+        }
+    }
+
+    @Override
     protected CharSequence getTitle() {
         return getString(isNew ? R.string.SG_FilterNew : R.string.SG_FilterEditTitle);
     }
@@ -184,6 +241,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         });
         validatePattern();
         updateTest();
+        loadPeople();
         return fragmentView;
     }
 
@@ -196,6 +254,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
                 rule.pattern = newText == null ? "" : newText.toString();
                 validatePattern();
                 updateTest();
+                updatePreview();
             }
         };
         patternField.setText(rule.pattern);
@@ -219,6 +278,25 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         testView.setOrientation(LinearLayout.VERTICAL);
         testView.addView(testStatus, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         testView.addView(testField, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        previewView = new LinearLayout(context);
+        previewView.setOrientation(LinearLayout.VERTICAL);
+        previewStatus = statusView(context);
+        previewStatus.setPadding(dp(21), dp(10), dp(21), dp(10));
+        previewStatus.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        previewStatus.setTypeface(AndroidUtilities.bold());
+        previewView.addView(previewStatus, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        for (int i = 0; i < PREVIEW_ROWS; i++) {
+            final TextView row = statusView(context);
+            row.setPadding(dp(21), 0, dp(21), dp(10));
+            row.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            row.setMaxLines(3);
+            row.setEllipsize(TextUtils.TruncateAt.END);
+            row.setVisibility(View.GONE);
+            previewRows[i] = row;
+            previewView.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        setStatus(previewStatus, getString(R.string.SG_FilterPreviewLoading), Theme.key_windowBackgroundWhiteGrayText4);
 
         titleField = new EditTextCell(context, getString(R.string.SG_FilterNameHint), false, false, 64, resourceProvider) {
             @Override
@@ -331,6 +409,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         } else {
             setStatus(patternStatus, SolegramMessageFilters.regexProblemText(regexVerdict), Theme.key_text_RedRegular);
         }
+        updatePreview();
     }
 
     /** Tries the rule's text part on the sample (where it works is not part of the test). */
@@ -345,6 +424,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         final Rule probe = rule.copy();
         probe.enabled = true;
         probe.names = false;
+        probe.peopleMode = SolegramFilterEngine.PEOPLE_ALL;
         probe.scope = SolegramFilterEngine.SCOPE_ALL;
         SolegramFilterEngine.compile(probe);
         if (probe.getError() != null) {
@@ -357,9 +437,132 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         subject.where = SolegramFilterEngine.WHERE_GROUP;
         final boolean match = SolegramFilterEngine.firstMatch(Collections.singletonList(probe), subject) != null;
         if (match) {
-            setStatus(testStatus, getString(R.string.SG_FilterTestMatch), Theme.key_windowBackgroundWhiteGreenText);
+            // what caught it: with ten words in a filter "would be hidden" alone explains nothing
+            String part = SolegramFilterEngine.matchedPart(probe, subject);
+            part = part == null ? "" : part.replace('\n', ' ').trim();
+            if (part.length() > 40) {
+                part = part.substring(0, 39).trim() + "…";
+            }
+            setStatus(testStatus, part.isEmpty() ? getString(R.string.SG_FilterTestMatch) : LocaleController.formatString(R.string.SG_FilterTestMatchBy, part),
+                Theme.key_windowBackgroundWhiteGreenText);
         } else {
             setStatus(testStatus, getString(R.string.SG_FilterTestNoMatch), Theme.key_text_RedRegular);
+        }
+    }
+    // endregion
+
+    // region What it would hide
+
+    private final Runnable previewRunnable = this::runPreview;
+
+    private void updatePreview() {
+        AndroidUtilities.cancelRunOnUIThread(previewRunnable);
+        AndroidUtilities.runOnUIThread(previewRunnable, 250);
+    }
+
+    /** Checks the whole rule (people and place too) against the latest messages on this phone, in the background. */
+    private void runPreview() {
+        if (previewStatus == null) {
+            return;
+        }
+        final int id = ++previewId;
+        final long chat = rule.scope == SolegramFilterEngine.SCOPE_CHAT && rule.chatId != 0 ? rule.chatId : suggestChat;
+        if (samples == null || samplesChat != chat) {
+            if (!samplesLoading || samplesChat != chat) {
+                samplesLoading = true;
+                samplesChat = chat;
+                samples = null;
+                SolegramMessageFilters.loadSamples(currentAccount, chat, chat != 0 && chat == suggestChat, loaded -> {
+                    if (samplesChat == chat) {
+                        samplesLoading = false;
+                        samples = loaded;
+                        runPreview();
+                    }
+                });
+            }
+            showPreview(getString(R.string.SG_FilterPreviewLoading), Theme.key_windowBackgroundWhiteGrayText4, null);
+            return;
+        }
+        final Rule probe = rule.copy();
+        probe.enabled = true;
+        SolegramFilterEngine.compile(probe);
+        final boolean regex = probe.type == SolegramFilterEngine.TYPE_REGEX;
+        if (probe.getError() != null || regex && !(rule.pattern.equals(regexChecked) && "".equals(regexVerdict))) {
+            showPreview(getString(R.string.SG_FilterTestNoRule), Theme.key_windowBackgroundWhiteGrayText4, null);
+            return;
+        }
+        final ArrayList<SolegramMessageFilters.Sample> list = samples;
+        final Thread thread = new Thread(() -> {
+            final ArrayList<SolegramMessageFilters.Sample> first = new ArrayList<>();
+            final long until = SystemClock.elapsedRealtime() + 2500;
+            int hits = 0, checked = 0;
+            for (int i = 0, n = list.size(); i < n; i++) {
+                if (id != previewId) {
+                    return;
+                }
+                if (SystemClock.elapsedRealtime() > until) {
+                    break;
+                }
+                final SolegramMessageFilters.Sample sample = list.get(i);
+                // the Feed shows channels' posts
+                sample.subject.feed = probe.scope == SolegramFilterEngine.SCOPE_FEED && sample.subject.where == SolegramFilterEngine.WHERE_CHANNEL;
+                try {
+                    if (SolegramFilterEngine.matchesHere(probe, sample.subject)) {
+                        hits++;
+                        if (first.size() < PREVIEW_ROWS) {
+                            first.add(sample);
+                        }
+                    }
+                } catch (Throwable ignore) {
+                    // StackOverflowError of an expression on one message
+                }
+                checked++;
+            }
+            final int found = hits, of = checked;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (id == previewId) {
+                    onPreview(found, of, first);
+                }
+            });
+        }, "SolegramFilterPreview");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        thread.start();
+    }
+
+    private void onPreview(int hits, int checked, ArrayList<SolegramMessageFilters.Sample> first) {
+        if (checked == 0) {
+            showPreview(getString(R.string.SG_FilterPreviewEmpty), Theme.key_windowBackgroundWhiteGrayText4, null);
+        } else if (hits == 0) {
+            showPreview(LocaleController.formatString(R.string.SG_FilterPreviewNone, checked), Theme.key_windowBackgroundWhiteGrayText4, null);
+        } else {
+            final String text = LocaleController.formatString(R.string.SG_FilterPreviewHits, hits, checked);
+            // a short word caught inside others hides half of everything: say so before it is saved
+            final boolean many = (rule.type == SolegramFilterEngine.TYPE_WORDS || rule.type == SolegramFilterEngine.TYPE_REGEX)
+                && checked >= 20 && hits * 3 > checked;
+            showPreview(many ? text + " " + getString(R.string.SG_FilterPreviewMany) : text,
+                many ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteGreenText, first);
+        }
+    }
+
+    private void showPreview(String status, int colorKey, ArrayList<SolegramMessageFilters.Sample> first) {
+        setStatus(previewStatus, status, colorKey);
+        for (int i = 0; i < PREVIEW_ROWS; i++) {
+            final TextView row = previewRows[i];
+            final SolegramMessageFilters.Sample sample = first != null && i < first.size() ? first.get(i) : null;
+            row.setVisibility(sample == null ? View.GONE : View.VISIBLE);
+            if (sample == null) {
+                continue;
+            }
+            final SpannableStringBuilder sb = new SpannableStringBuilder();
+            if (!sample.from.isEmpty()) {
+                sb.append(sample.from).append('\n');
+                sb.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourceProvider)), 0, sb.length(),
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            sb.append(sample.text.isEmpty() ? "…" : sample.text);
+            row.setText(sb);
+            row.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider));
         }
     }
     // endregion
@@ -382,16 +585,31 @@ public class SolegramFilterEditActivity extends UniversalFragment {
                 items.add(UItem.asCheck(ID_WHOLE_WORD, getString(R.string.SG_FilterWholeWord)).setChecked(rule.wholeWord));
                 items.add(UItem.asButtonCheck(ID_FUZZY, getString(R.string.SG_FilterFuzzy), getString(R.string.SG_FilterFuzzyInfo)).setChecked(rule.fuzzy));
             }
+            items.add(UItem.asButtonCheck(ID_DEEP, getString(R.string.SG_FilterDeep), getString(R.string.SG_FilterDeepInfo)).setChecked(rule.deep));
             items.add(UItem.asButtonCheck(ID_NAMES, getString(R.string.SG_FilterNames), getString(R.string.SG_FilterNamesInfo)).setChecked(rule.names));
             items.add(UItem.asShadow(getString(regex ? R.string.SG_FilterRegexInfo : R.string.SG_FilterWordsShadow)));
+        } else if (type == SolegramFilterEngine.TYPE_SENDER) {
+            items.add(UItem.asHeader(getString(R.string.SG_FilterSenderHeader)));
+            addPeople(items);
+            items.add(UItem.asShadow(getString(R.string.SG_FilterSenderInfo)));
         } else {
-            final boolean sender = type == SolegramFilterEngine.TYPE_SENDER;
-            items.add(UItem.asHeader(getString(sender ? R.string.SG_FilterSenderHeader : R.string.SG_FilterForwardHeader)));
+            items.add(UItem.asHeader(getString(R.string.SG_FilterForwardHeader)));
             final CharSequence value = rule.peerId != 0 ? rule.peerName : getString(R.string.SG_FilterChoose);
-            items.add(SolegramFiltersActivity.tile(UItem.asButton(ID_PEER, sender ? R.drawable.msg_user_remove : R.drawable.msg_forward,
-                getString(sender ? R.string.SG_FilterSender : R.string.SG_FilterForwardSource), value),
-                sender ? new int[]{0xFFFF9500, 0xFFFF9F0A} : new int[]{0xFF5856D6, 0xFF5E5CE6}));
-            items.add(UItem.asShadow(getString(sender ? R.string.SG_FilterSenderInfo : R.string.SG_FilterForwardInfo)));
+            items.add(SolegramFiltersActivity.tile(UItem.asButton(ID_PEER, R.drawable.msg_forward, getString(R.string.SG_FilterForwardSource), value),
+                new int[]{0xFF5856D6, 0xFF5E5CE6}));
+            items.add(UItem.asShadow(getString(R.string.SG_FilterForwardInfo)));
+        }
+
+        if (type != SolegramFilterEngine.TYPE_SENDER) {
+            items.add(UItem.asHeader(getString(R.string.SG_FilterPeople)));
+            final int[] modes = {R.string.SG_FilterPeopleAll, R.string.SG_FilterPeopleOnly, R.string.SG_FilterPeopleExcept};
+            for (int i = 0; i < modes.length; i++) {
+                items.add(UItem.asRadio(ID_PEOPLE_BASE + i, getString(modes[i])).setChecked(rule.peopleMode == i));
+            }
+            if (rule.peopleMode != SolegramFilterEngine.PEOPLE_ALL) {
+                addPeople(items);
+            }
+            items.add(UItem.asShadow(getString(R.string.SG_FilterPeopleInfo)));
         }
 
         items.add(UItem.asHeader(getString(R.string.SG_FilterWhere)));
@@ -413,6 +631,10 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             items.add(UItem.asShadow(null));
         }
 
+        items.add(UItem.asHeader(getString(R.string.SG_FilterPreview)));
+        items.add(UItem.asCustom(previewView));
+        items.add(UItem.asShadow(getString(R.string.SG_FilterPreviewInfo)));
+
         items.add(UItem.asHeader(getString(R.string.SG_FilterName)));
         items.add(UItem.asCustom(titleView));
         items.add(UItem.asShadow(getString(R.string.SG_FilterNameInfo)));
@@ -428,6 +650,18 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
     }
 
+    /** The chosen people, each with a cross, and a button to choose more. */
+    private void addPeople(ArrayList<UItem> items) {
+        for (Person p : rule.people) {
+            items.add(SolegramPersonCell.Factory.of(ID_PERSON, currentAccount, p, v -> {
+                rule.removePerson(p.id);
+                refresh();
+                updatePreview();
+            }));
+        }
+        items.add(UItem.asButton(ID_ADD_PERSON, R.drawable.msg_contact_add, getString(R.string.SG_FilterAddPerson)).accent());
+    }
+
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         final int id = item.id;
@@ -436,9 +670,24 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             updatePatternField();
             validatePattern();
             updateTest();
+            updatePreview();
             listView.adapter.update(true);
-            if ((rule.type == SolegramFilterEngine.TYPE_SENDER || rule.type == SolegramFilterEngine.TYPE_FORWARD) && rule.peerId == 0) {
-                pickPeer();
+            if (rule.type == SolegramFilterEngine.TYPE_SENDER && rule.people.isEmpty()) {
+                pickPeople();
+            } else if (rule.type == SolegramFilterEngine.TYPE_FORWARD && rule.peerId == 0) {
+                pickSource();
+            }
+            return;
+        }
+        if (id >= ID_PEOPLE_BASE && id <= ID_PEOPLE_BASE + SolegramFilterEngine.PEOPLE_EXCEPT) {
+            rule.peopleMode = id - ID_PEOPLE_BASE;
+            if (rule.peopleMode != SolegramFilterEngine.PEOPLE_ALL && rule.people.isEmpty() && suggestSender != 0) {
+                addSuggestedSender();
+            }
+            listView.adapter.update(true);
+            updatePreview();
+            if (rule.peopleMode != SolegramFilterEngine.PEOPLE_ALL && rule.people.isEmpty()) {
+                pickPeople();
             }
             return;
         }
@@ -456,6 +705,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             }
             rule.scope = scope;
             listView.adapter.update(true);
+            updatePreview();
             return;
         }
         switch (id) {
@@ -463,22 +713,36 @@ public class SolegramFilterEditActivity extends UniversalFragment {
                 rule.wholeWord = !rule.wholeWord;
                 setChecked(view, rule.wholeWord);
                 updateTest();
+                updatePreview();
                 return;
             case ID_FUZZY:
                 rule.fuzzy = !rule.fuzzy;
                 setChecked(view, rule.fuzzy);
                 updateTest();
+                updatePreview();
                 return;
             case ID_NAMES:
                 rule.names = !rule.names;
                 setChecked(view, rule.names);
+                updatePreview();
+                return;
+            case ID_DEEP:
+                rule.deep = !rule.deep;
+                setChecked(view, rule.deep);
+                updatePreview();
                 return;
             case ID_ENABLED:
                 rule.enabled = !rule.enabled;
                 setChecked(view, rule.enabled);
                 return;
             case ID_PEER:
-                pickPeer();
+                pickSource();
+                return;
+            case ID_PERSON:
+                SolegramPeerFinder.openProfile(this, item.dialogId);
+                return;
+            case ID_ADD_PERSON:
+                pickPeople();
                 return;
             case ID_SAVE:
                 save();
@@ -496,10 +760,9 @@ public class SolegramFilterEditActivity extends UniversalFragment {
     private void setType(int type) {
         rule.type = type;
         // the sender or forward source of the message the editor came from
-        if (type == SolegramFilterEngine.TYPE_SENDER && (rule.peerId == 0 || rule.peerId == suggestForward) && suggestSender != 0) {
-            rule.peerId = suggestSender;
-            rule.peerName = suggestSenderName;
-        } else if (type == SolegramFilterEngine.TYPE_FORWARD && (rule.peerId == 0 || rule.peerId == suggestSender) && suggestForward != 0) {
+        if (type == SolegramFilterEngine.TYPE_SENDER && rule.people.isEmpty() && suggestSender != 0) {
+            addSuggestedSender();
+        } else if (type == SolegramFilterEngine.TYPE_FORWARD && rule.peerId == 0 && suggestForward != 0) {
             rule.peerId = suggestForward;
             rule.peerName = suggestForwardName;
         }
@@ -507,6 +770,10 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             // hiding someone is meant for groups: in a private chat it would hide the whole conversation
             rule.scope = SolegramFilterEngine.SCOPE_GROUPS;
         }
+    }
+
+    private void addSuggestedSender() {
+        rule.people.add(new Person(suggestSender, suggestSenderName, SolegramPersonCell.usernameOf(getMessagesController().getUserOrChat(suggestSender))));
     }
 
     private static void setChecked(View view, boolean checked) {
@@ -519,13 +786,15 @@ public class SolegramFilterEditActivity extends UniversalFragment {
 
     // region Pickers
 
-    private void pickPeer() {
-        final boolean sender = rule.type == SolegramFilterEngine.TYPE_SENDER;
-        openPicker(sender ? DialogsActivity.DIALOGS_TYPE_DEFAULT : DialogsActivity.DIALOGS_TYPE_CHANNELS_ONLY, dialogId -> {
-            rule.peerId = dialogId;
-            rule.peerName = nameOr(SolegramMessageFilters.peerName(currentAccount, dialogId), dialogId);
-            listView.adapter.update(true);
-        });
+    private void pickPeople() {
+        presentFragment(SolegramPeoplePickerActivity.people(rule.people));
+    }
+
+    private void pickSource() {
+        presentFragment(SolegramPeoplePickerActivity.source(person -> {
+            rule.peerId = person.id;
+            rule.peerName = SolegramMessageFilters.personName(currentAccount, person);
+        }));
     }
 
     private void pickChat() {
@@ -534,6 +803,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             rule.chatTitle = nameOr(SolegramMessageFilters.peerName(currentAccount, dialogId), dialogId);
             rule.scope = SolegramFilterEngine.SCOPE_CHAT;
             listView.adapter.update(true);
+            updatePreview();
         });
     }
 
@@ -559,8 +829,12 @@ public class SolegramFilterEditActivity extends UniversalFragment {
 
     /** What the user can change, to know whether leaving loses anything. */
     private String state() {
+        final StringBuilder people = new StringBuilder();
+        for (Person p : rule.people) {
+            people.append(p.id).append(',');
+        }
         return rule.type + "|" + rule.pattern + "|" + rule.title + "|" + rule.wholeWord + rule.fuzzy + rule.names + rule.enabled
-            + "|" + rule.scope + "|" + rule.chatId + "|" + rule.peerId;
+            + "|" + rule.scope + "|" + rule.chatId + "|" + rule.peerId + "|" + rule.deep + rule.peopleMode + "|" + people;
     }
 
     private boolean hasChanges() {
@@ -604,6 +878,15 @@ public class SolegramFilterEditActivity extends UniversalFragment {
         if (rule.scope == SolegramFilterEngine.SCOPE_CHAT && rule.chatId == 0) {
             rule.scope = SolegramFilterEngine.SCOPE_ALL;
         }
+        if (rule.type == SolegramFilterEngine.TYPE_SENDER || rule.people.isEmpty()) {
+            rule.peopleMode = SolegramFilterEngine.PEOPLE_ALL;
+        } else if (rule.peopleMode == SolegramFilterEngine.PEOPLE_ALL) {
+            rule.people.clear();
+        }
+        if (rule.type != SolegramFilterEngine.TYPE_FORWARD) {
+            rule.peerId = 0;
+            rule.peerName = "";
+        }
         rule.title = rule.title == null ? "" : rule.title.trim();
         rule.pattern = rule.type == SolegramFilterEngine.TYPE_REGEX ? rule.pattern.trim() : rule.pattern;
         SolegramMessageFilters.saveRule(rule);
@@ -613,6 +896,9 @@ public class SolegramFilterEditActivity extends UniversalFragment {
 
     /** Why the rule cannot be saved yet, or null. */
     private String problem() {
+        if (rule.type != SolegramFilterEngine.TYPE_SENDER && rule.peopleMode == SolegramFilterEngine.PEOPLE_ONLY && rule.people.isEmpty()) {
+            return getString(R.string.SG_FilterPeopleChoose);
+        }
         switch (rule.type) {
             case SolegramFilterEngine.TYPE_WORDS:
                 return SolegramFilterEngine.splitWords(rule.pattern, rule.fuzzy).length == 0 ? getString(R.string.SG_FilterPatternEmpty) : null;
@@ -628,6 +914,8 @@ public class SolegramFilterEditActivity extends UniversalFragment {
                 }
                 return TextUtils.isEmpty(regexVerdict) ? null : SolegramMessageFilters.regexProblemText(regexVerdict);
             }
+            case SolegramFilterEngine.TYPE_SENDER:
+                return rule.people.isEmpty() ? getString(R.string.SG_FilterChooseFirst) : null;
             default:
                 return rule.peerId == 0 ? getString(R.string.SG_FilterChooseFirst) : null;
         }

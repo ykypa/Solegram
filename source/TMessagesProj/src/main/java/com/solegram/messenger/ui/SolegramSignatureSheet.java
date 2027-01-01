@@ -102,7 +102,7 @@ public class SolegramSignatureSheet extends BottomSheet {
 
     /** Draw a new signature and add it to the profile. */
     public static void show(Context context, int account, Theme.ResourcesProvider rp, Runnable onChanged) {
-        if (!SolegramSignature.canAddOwn()) {
+        if (!SolegramSignature.canAddOwn(account)) {
             BulletinFactory.global().createSimpleBulletin(R.raw.error, LocaleController.formatString(R.string.SG_SignaturesFull, SolegramSignature.MAX_OWN)).show();
             return;
         }
@@ -111,7 +111,7 @@ public class SolegramSignatureSheet extends BottomSheet {
 
     /** Move / resize the profile's signature at {@code index} (it keeps its drawing and who drew it). */
     public static void showEdit(Context context, int account, Theme.ResourcesProvider rp, int index, Runnable onChanged) {
-        if (index < 0 || index >= SolegramSignature.ownAll().size()) {
+        if (index < 0 || index >= SolegramSignature.ownAll(account).size()) {
             return;
         }
         new SolegramSignatureSheet(context, account, rp, onChanged, MODE_EDIT, null, null, null, index).show();
@@ -124,7 +124,7 @@ public class SolegramSignatureSheet extends BottomSheet {
 
     /** A signature received in a chat: place it on the own header (where and how big is the receiver's choice). */
     public static void showReceived(Context context, int account, Theme.ResourcesProvider rp, SolegramSignature.Sig sig, SolegramSignature.Author from) {
-        if (!SolegramSignature.canAddOwn()) {
+        if (!SolegramSignature.canAddOwn(account)) {
             BulletinFactory.global().createSimpleBulletin(R.raw.error, LocaleController.formatString(R.string.SG_SignaturesFull, SolegramSignature.MAX_OWN)).show();
             return;
         }
@@ -140,7 +140,7 @@ public class SolegramSignatureSheet extends BottomSheet {
         this.author = author;
         this.sendCallback = send;
         this.editIndex = editIndex;
-        this.start = START[Math.min(START.length - 1, SolegramSignature.ownAll().size())];
+        this.start = START[Math.min(START.length - 1, SolegramSignature.ownAll(account).size())];
         fixNavigationBar(Theme.getColor(Theme.key_dialogBackground, rp));
         setCanDismissWithSwipe(false); // a drag over the canvas is drawing
 
@@ -155,7 +155,7 @@ public class SolegramSignatureSheet extends BottomSheet {
             title.setText(author == null ? getString(R.string.SG_SignatureTitle) : author.anonymous() ? getString(R.string.SG_SignatureFromAnon)
                 : LocaleController.formatString(R.string.SG_SignatureFrom, TextUtils.isEmpty(author.name) ? getString(R.string.SG_SignatureSomeone) : author.name));
         } else if (mode == MODE_EDIT) {
-            final SolegramSignature.Author a = SolegramSignature.ownAll().get(editIndex).author;
+            final SolegramSignature.Author a = SolegramSignature.ownAll(account).get(editIndex).author;
             title.setText(a == null ? getString(R.string.SG_SignatureEditTitle) : a.anonymous() ? getString(R.string.SG_SignatureFromAnon)
                 : LocaleController.formatString(R.string.SG_SignatureFrom, TextUtils.isEmpty(a.name) ? getString(R.string.SG_SignatureSomeone) : a.name));
         } else {
@@ -276,7 +276,7 @@ public class SolegramSignatureSheet extends BottomSheet {
 
         if (mode == MODE_EDIT) {
             box.addView(textButton(context, R.string.SG_SignatureDelete, () -> {
-                SolegramSignature.removeOwn(editIndex);
+                SolegramSignature.removeOwn(account, editIndex);
                 if (onChanged != null) {
                     onChanged.run();
                 }
@@ -301,7 +301,7 @@ public class SolegramSignatureSheet extends BottomSheet {
             placed.size = 0.42f;
             setPlacing(true);
         } else if (mode == MODE_EDIT) {
-            placed = SolegramSignature.ownAll().get(editIndex).sig.copy();
+            placed = SolegramSignature.ownAll(account).get(editIndex).sig.copy();
             setPlacing(true);
         }
         refresh();
@@ -457,8 +457,8 @@ public class SolegramSignatureSheet extends BottomSheet {
             return;
         }
         if (mode == MODE_EDIT) {
-            SolegramSignature.replaceOwn(editIndex, text); // keeps who drew it
-        } else if (!SolegramSignature.addOwn(text, mode == MODE_RECEIVED ? author : null)) { // author null: own drawing
+            SolegramSignature.replaceOwn(account, editIndex, text); // keeps who drew it
+        } else if (!SolegramSignature.addOwn(account, text, mode == MODE_RECEIVED ? author : null)) { // author null: own drawing
             BulletinFactory.of(container, resourcesProvider).createSimpleBulletin(R.raw.error,
                 LocaleController.formatString(R.string.SG_SignaturesFull, SolegramSignature.MAX_OWN)).show();
             return;
@@ -716,7 +716,7 @@ public class SolegramSignatureSheet extends BottomSheet {
             canvas.save();
             canvas.clipRect(0, 0, w, h);
             // the profile's other signatures, faint, so this one finds its own place
-            final java.util.ArrayList<SolegramSignature.Own> others = SolegramSignature.ownAll();
+            final java.util.ArrayList<SolegramSignature.Own> others = SolegramSignature.ownAll(account);
             for (int i = 0; i < others.size(); i++) {
                 if (i != editIndex) {
                     SolegramSignature.draw(canvas, others.get(i).sig, w, avatarX(), avatarY(), 0.32f, paint);

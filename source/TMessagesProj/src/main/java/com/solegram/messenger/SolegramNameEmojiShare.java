@@ -154,12 +154,13 @@ public final class SolegramNameEmojiShare {
         }
     }
 
-    /** The own profile's look as a mark (the colour and background emoji chosen in Solegram), or "". */
-    public static String ownProfileMark() {
+    /** An own account's profile look as a mark (the colour and background emoji chosen in Solegram), or "". */
+    public static String ownProfileMark(long userId) {
         int flags = 0;
-        final int color = SolegramSelfColors.isSet() ? SolegramSelfColors.profileColor() : -1;
-        final long emoji = SolegramSelfColors.isSet() ? SolegramSelfColors.profileEmoji() : 0;
-        final int c1 = SolegramSelfColors.customColor1(), c2 = SolegramSelfColors.customColor2();
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(userId);
+        final int color = me.colorsSet ? me.profileColor : -1;
+        final long emoji = me.colorsSet ? me.profileEmoji : 0;
+        final int c1 = me.custom1, c2 = me.custom2;
         if (c1 != 0 && c2 != 0) {
             flags |= PF_CUSTOM;
         } else if (color >= 0 && color < 256) {
@@ -168,7 +169,7 @@ public final class SolegramNameEmojiShare {
         if (emoji != 0) {
             flags |= PF_EMOJI;
         }
-        final int shape = SolegramConfig.ownAvatarShape;
+        final int shape = me.avatarShape;
         if (shape >= 0 && shape < 256 && com.solegram.messenger.ui.SolegramStickerShapes.known(shape)) {
             flags |= PF_SHAPE;
         }
@@ -426,10 +427,11 @@ public final class SolegramNameEmojiShare {
         return out.toString();
     }
 
-    /** The own mark to put at the end of the bio, or "" when nothing is shared. */
-    public static String ownMark() {
-        final long id = SolegramNameEmoji.get();
-        final int effect = SolegramNameEffect.own();
+    /** An own account's mark with its name's emoji and effect, or "" when nothing is shared. */
+    public static String ownMark(long userId) {
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(userId);
+        final long id = me.nameEmoji;
+        final int effect = me.nameEffect;
         return enabled() && (id != 0 || effect != 0) ? mark(id, effect) : "";
     }
 
@@ -446,8 +448,9 @@ public final class SolegramNameEmojiShare {
     @SuppressWarnings("unused")
     private static String withMarkOld(int account, String bio) {
         final String base = strip(bio == null ? "" : bio);
-        final String mark = ownMark();
-        final String look = ownProfileMark();
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final String mark = ownMark(self);
+        final String look = ownProfileMark(self);
         final int limit = MessagesController.getInstance(account).getAboutLimit();
         final int len = base.codePointCount(0, base.length());
         if (len + look.length() + mark.length() <= limit) {
@@ -468,7 +471,7 @@ public final class SolegramNameEmojiShare {
             return false; // nothing goes into the bio any more
         }
         final String base = strip(bio == null ? "" : bio);
-        return base.codePointCount(0, base.length()) + Math.max(LENGTH, ownMark().length()) > MessagesController.getInstance(account).getAboutLimit();
+        return base.codePointCount(0, base.length()) + Math.max(LENGTH, ownMark(UserConfig.getInstance(account).getClientUserId()).length()) > MessagesController.getInstance(account).getAboutLimit();
     }
     // endregion
 

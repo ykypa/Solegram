@@ -57,7 +57,6 @@ public final class SolegramNameEffect {
         0xFF33C7FF, 0xFF2EE6C2, 0xFF5BE36B, 0xFFE6E14A, 0xFFFFFFFF, 0xFFFF9EC7
     };
 
-    private static final String KEY_OWN = "nameEffect";
     private static final String KEY_KNOWN = "sharedNameEffect";
     private static LongSparseArray<Integer> known;
 
@@ -82,37 +81,20 @@ public final class SolegramNameEffect {
         return v & 0xF;
     }
 
-    // read on every own name draw: kept in memory (-1 = not read yet)
-    private static volatile int ownCached = -1;
-
-    public static int own() {
-        int v = ownCached;
-        if (v < 0) {
-            v = SolegramConfig.prefs().getInt(KEY_OWN, 0);
-            if (kindOf(v) == RETIRED_FLAME) {
-                v = 0;
-            }
-            ownCached = v;
-        }
-        return v;
-    }
-
-    /** The settings were reloaded (an import, a reset): the own effect is read again. */
-    static void forgetOwn() {
-        ownCached = -1;
+    /** The effect on this account's own name (each account has its own; kept in memory by SolegramOwnProfile). */
+    public static int own(int account) {
+        return SolegramOwnProfile.ofAccount(account).nameEffect;
     }
 
     /** Loads the effects others use off the UI thread before the first list asks for them. */
     public static void warm() {
-        own();
         synchronized (SolegramNameEffect.class) {
             known();
         }
     }
 
-    public static void setOwn(int v) {
-        ownCached = v;
-        SolegramConfig.prefs().edit().putInt(KEY_OWN, v).apply();
+    public static void setOwn(int account, int v) {
+        SolegramOwnProfile.edit(account).putInt(SolegramOwnProfile.NAME_EFFECT, v).apply();
         SolegramNameEmojiShare.scheduleSync();
     }
 
@@ -246,7 +228,7 @@ public final class SolegramNameEffect {
             return 0;
         }
         if (userId == UserConfig.getInstance(account).getClientUserId()) {
-            return own();
+            return SolegramOwnProfile.ofUser(userId).nameEffect;
         }
         synchronized (SolegramNameEffect.class) {
             final Integer v = known().get(userId);

@@ -132,8 +132,9 @@ public class SolegramFiltersActivity extends UniversalFragment {
             final SolegramFilterEngine.Rule r = rules.get(i);
             final CharSequence value = !r.enabled ? getString(R.string.SG_Off)
                 : r.getError() != null || r.isSuspended() ? getString(R.string.SG_FilterBroken) : hitsValue(r.id);
+            final String limit = SolegramMessageFilters.peopleLimit(r);
             final UItem item = tile(UItem.asButton(ID_RULE_BASE + i, typeIcon(r.type), SolegramMessageFilters.titleOf(r), value), typeColor(r.type, r.enabled))
-                .setSolegramSubtitle(SolegramMessageFilters.typeName(r.type) + " · " + SolegramMessageFilters.scopeName(r));
+                .setSolegramSubtitle(SolegramMessageFilters.typeName(r.type) + " · " + SolegramMessageFilters.scopeName(r) + (limit == null ? "" : " · " + limit));
             items.add(item);
         }
         items.add(UItem.asButton(ID_ADD, R.drawable.msg_add, getString(R.string.SG_FilterAdd)).accent());

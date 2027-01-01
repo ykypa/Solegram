@@ -5,7 +5,9 @@
 
 package com.solegram.messenger;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +40,12 @@ public final class SolegramFilterEngine {
     public static final int SCOPE_FEED = 4;
     public static final int SCOPE_CHAT = 5;
 
+    /** Whose messages a rule looks at: everyone's, only the chosen people's, everyone's but theirs. */
+    public static final int PEOPLE_ALL = 0;
+    public static final int PEOPLE_ONLY = 1;
+    public static final int PEOPLE_EXCEPT = 2;
+    public static final int MAX_PEOPLE = 200;
+
     public static final int WHERE_CHANNEL = 1;
     public static final int WHERE_GROUP = 2;
     public static final int WHERE_PRIVATE = 3;
@@ -54,6 +62,22 @@ public final class SolegramFilterEngine {
     /** A rule that runs out of time this many times is put aside until the rules change. */
     static final int MAX_TIMEOUTS = 3;
 
+    /**
+     * Someone a rule is about: a user, or a channel or group that writes as itself (negative id). The name and
+     * @username are only for showing: this account may know nothing of the person yet, or not have them loaded.
+     */
+    public static final class Person {
+        public final long id;
+        public String name = "";
+        public String username = "";
+
+        public Person(long id, String name, String username) {
+            this.id = id;
+            this.name = name == null ? "" : name;
+            this.username = username == null ? "" : username;
+        }
+    }
+
     public static final class Rule {
         public long id;
         public int type;
@@ -67,7 +91,13 @@ public final class SolegramFilterEngine {
         public int scope;
         public long chatId;
         public String chatTitle = "";
-        /** Sender or forward source for TYPE_SENDER / TYPE_FORWARD (user id, or -chat id). */
+        /** Also look at what is not in the text: buttons, link addresses, polls, link previews, file names. */
+        public boolean deep = true;
+        /** TYPE_SENDER: whose messages it hides. Other kinds: whose messages it looks at, see {@link #peopleMode}. */
+        public final ArrayList<Person> people = new ArrayList<>();
+        /** PEOPLE_*, not for TYPE_SENDER. */
+        public int peopleMode;
+        /** Forward source for TYPE_FORWARD (user id, or -chat id). */
         public long peerId;
         public String peerName = "";
         public boolean enabled = true;
@@ -75,6 +105,9 @@ public final class SolegramFilterEngine {
         public boolean strict;
 
         String[] words;
+        /** The same words without letter folding (for link addresses, which are Latin anyway) and as they were typed. */
+        String[] plainWords, shownWords;
+        HashSet<Long> peopleIds;
         Pattern regex;
         String error;
         volatile int timeouts;
@@ -102,6 +135,11 @@ public final class SolegramFilterEngine {
             r.wholeWord = wholeWord;
             r.fuzzy = fuzzy;
             r.names = names;
+            r.deep = deep;
+            for (Person p : people) {
+                r.people.add(new Person(p.id, p.name, p.username));
+            }
+            r.peopleMode = peopleMode;
             r.scope = scope;
             r.chatId = chatId;
             r.chatTitle = chatTitle;
@@ -111,6 +149,23 @@ public final class SolegramFilterEngine {
             r.strict = strict;
             return r;
         }
+
+        public boolean hasPerson(long personId) {
+            for (Person p : people) {
+                if (p.id == personId) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void removePerson(long personId) {
+            for (int i = people.size() - 1; i >= 0; i--) {
+                if (people.get(i).id == personId) {
+                    people.remove(i);
+                }
+            }
+        }
     }
 
     /** What is checked about one message. Reused for every message (one thread), see {@link #reset()}. */
@@ -118,6 +173,8 @@ public final class SolegramFilterEngine {
         public CharSequence text;
         /** Link targets of text links and buttons, one per line. */
         public String urls;
+        /** What the message shows besides its text: buttons, a poll, a link preview, a file name... one per line. */
+        public String labels;
         public long dialogId;
         public int where;
         public boolean feed;
@@ -132,11 +189,12 @@ public final class SolegramFilterEngine {
         /** Set by {@link #firstMatch}: an expression ran out of time, so "no match" is not final. */
         public boolean incomplete;
 
-        private String clipped, lines, flat, flatFolded, cased;
+        private String clipped, lines, flat, flatFolded, cased, loose, labelsFlat, labelsFolded, urlsFlat;
 
         public void reset() {
             text = null;
             urls = null;
+            labels = null;
             dialogId = 0;
             where = 0;
             feed = false;
@@ -147,7 +205,7 @@ public final class SolegramFilterEngine {
             senderName = null;
             forwardName = null;
             incomplete = false;
-            clipped = lines = flat = flatFolded = cased = null;
+            clipped = lines = flat = flatFolded = cased = loose = labelsFlat = labelsFolded = urlsFlat = null;
         }
 
         /** The text as is, at most {@link #MAX_TEXT} characters. */
@@ -188,21 +246,58 @@ public final class SolegramFilterEngine {
             }
             return flat;
         }
+
+        /** The folded text read past the usual tricks, see {@link #loosen}; empty when that says nothing new. */
+        String loose() {
+            if (loose == null) {
+                loose = loosen(flat(true));
+            }
+            return loose;
+        }
+
+        String labels(boolean fold) {
+            if (fold) {
+                if (labelsFolded == null) {
+                    labelsFolded = normalize(labels, true, false);
+                }
+                return labelsFolded;
+            }
+            if (labelsFlat == null) {
+                labelsFlat = normalize(labels, false, false);
+            }
+            return labelsFlat;
+        }
+
+        String urls() {
+            if (urlsFlat == null) {
+                urlsFlat = normalize(urls, false, false);
+            }
+            return urlsFlat;
+        }
     }
 
     // region Compiling
 
     /** Prepares a rule for matching; afterwards {@link Rule#getError()} tells whether it can work. */
     public static void compile(Rule r) {
-        r.words = null;
+        r.words = r.plainWords = r.shownWords = null;
+        r.peopleIds = null;
         r.regex = null;
         r.error = null;
         r.timeouts = 0;
+        if (r.type == TYPE_SENDER || r.type != TYPE_PRESET && r.peopleMode != PEOPLE_ALL) {
+            final HashSet<Long> ids = new HashSet<>();
+            for (Person p : r.people) {
+                ids.add(p.id);
+            }
+            r.peopleIds = ids;
+        }
         if (r.type == TYPE_WORDS) {
             r.words = splitWords(r.pattern, r.fuzzy);
             if (r.words.length == 0) {
                 r.error = "empty";
             }
+            compileShown(r);
         } else if (r.type == TYPE_REGEX) {
             final String problem = checkRegex(r.pattern);
             if (problem != null) {
@@ -210,16 +305,41 @@ public final class SolegramFilterEngine {
             } else {
                 r.regex = Pattern.compile(r.pattern, REGEX_FLAGS);
             }
-        } else if (r.type == TYPE_SENDER || r.type == TYPE_FORWARD) {
+        } else if (r.type == TYPE_SENDER) {
+            if (r.peopleIds.isEmpty()) {
+                r.error = "empty";
+            }
+        } else if (r.type == TYPE_FORWARD) {
             if (r.peerId == 0) {
                 r.error = "empty";
             }
         }
+        if (r.error == null && r.type != TYPE_PRESET && r.peopleMode == PEOPLE_ONLY && r.peopleIds.isEmpty()) {
+            r.error = "people";
+        }
     }
 
-    // Android's (ICU) \w and \b already know every alphabet; the JVM (tests) needs the flag, which Android lacks
-    static final int REGEX_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.MULTILINE
-        | (String.valueOf(System.getProperty("java.vendor")).contains("Android") ? 0 : Pattern.UNICODE_CHARACTER_CLASS);
+    /** Beside {@link Rule#words}, index by index: the word as typed and the word without folding. */
+    private static void compileShown(Rule r) {
+        final int n = r.words.length;
+        r.shownWords = new String[n];
+        r.plainWords = new String[n];
+        if (n == 0) {
+            return;
+        }
+        for (String part : r.pattern.split("[,\\n]")) {
+            final String w = normalize(part, r.fuzzy, false).trim();
+            for (int i = 0; i < n; i++) {
+                if (r.shownWords[i] == null && r.words[i].equals(w)) {
+                    r.shownWords[i] = part.trim();
+                    r.plainWords[i] = normalize(part, false, false).trim();
+                }
+            }
+        }
+    }
+
+    // Android's (ICU) \w and \b already know every alphabet
+    static final int REGEX_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.MULTILINE;
 
     /** Words and phrases separated by commas or lines, normalised like the text they are looked for in. */
     public static String[] splitWords(String pattern, boolean fold) {
@@ -427,9 +547,10 @@ public final class SolegramFilterEngine {
     // region Normalising
 
     /**
-     * Lower case, ё as е, invisible characters and combining accents dropped, white space runs as one space
-     * (line breaks kept when {@code keepLines}). With {@code fold} letters that look alike in Latin and
-     * Cyrillic become one letter, so text typed with mixed alphabets still matches.
+     * Lower case, ё as е, invisible characters and combining accents dropped, styled letters (𝐛𝐨𝐥𝐝, ⓒⓘⓡⓒⓛⓔⓓ,
+     * ｗｉｄｅ) as plain ones, white space runs as one space (line breaks kept when {@code keepLines}). With
+     * {@code fold} letters that look alike in Latin and Cyrillic become one letter and Latin letters lose their
+     * accents, so text typed with mixed alphabets still matches.
      */
     public static String normalize(CharSequence s, boolean fold, boolean keepLines) {
         return normalize(s, fold, keepLines, true);
@@ -444,8 +565,30 @@ public final class SolegramFilterEngine {
         boolean space = false;
         for (int i = 0; i < n; i++) {
             char c = s.charAt(i);
-            if (isInvisible(c) || isCombiningMark(c)) {
+            if (c == '\u0306' && sb.length() > 0) {
+                // "й" typed as "и" and a breve (text from a Mac) is a letter of its own, not an accent
+                final char last = sb.charAt(sb.length() - 1);
+                if (!space && (last == 'и' || last == 'И')) {
+                    sb.setCharAt(sb.length() - 1, last == 'и' ? 'й' : 'Й');
+                }
                 continue;
+            }
+            if (isInvisible(c) || isCombiningMark(c) || isFormatting(c)) {
+                continue;
+            }
+            if (c > 0x24F && (c < 0x370 || c > 0x5FF)) {
+                if (Character.isHighSurrogate(c) && i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
+                    final char plain = plainLetter(Character.toCodePoint(c, s.charAt(i + 1)));
+                    if (plain != 0) {
+                        c = plain;
+                        i++;
+                    }
+                } else {
+                    final char plain = plainLetter(c);
+                    if (plain != 0) {
+                        c = plain;
+                    }
+                }
             }
             if (c == '\n' && keepLines) {
                 // trailing spaces of a line go
@@ -460,7 +603,7 @@ public final class SolegramFilterEngine {
                 space = false;
                 continue;
             }
-            if (Character.isWhitespace(c) || c == ' ' || c == ' ' || c == ' ') {
+            if (Character.isWhitespace(c) || c == '\u00A0' || c == '\u2007' || c == '\u202F' || c == '\u2800') {
                 space = sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n';
                 continue;
             }
@@ -504,8 +647,116 @@ public final class SolegramFilterEngine {
             case 'ԝ': return 'w';
             case 'х': case 'χ': return 'x';
             case 'у': return 'y';
-            default: return c;
+            case 'ı': return 'i';
+            default:
+                if (c >= 0xC0 && c <= 0x24F) {
+                    // "cásino" is "casino"
+                    final char base = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).charAt(0);
+                    return base >= 'a' && base <= 'z' ? base : c;
+                }
+                return c;
         }
+    }
+
+    private static final String SMALL_CAPS = "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F"
+        + "\u1D0D\u0274\u1D0F\u1D18\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21\u028F\u1D22";
+    private static final String SMALL_CAPS_PLAIN = "abcdefghijklmnoprstuvwyz";
+
+    /** The plain letter or digit behind a styled one (bold, script, circled, squared, wide, small capitals), 0 = not one. */
+    static char plainLetter(int cp) {
+        if (cp >= 0xFF01 && cp <= 0xFF5E) {
+            return (char) (cp - 0xFEE0);
+        }
+        if (cp >= 0x24B6 && cp <= 0x24E9) {
+            return (char) ('a' + (cp - 0x24B6) % 26);
+        }
+        if (cp >= 0x1F130 && cp <= 0x1F149) {
+            return (char) ('a' + cp - 0x1F130);
+        }
+        if (cp >= 0x1F150 && cp <= 0x1F169) {
+            return (char) ('a' + cp - 0x1F150);
+        }
+        if (cp >= 0x1F170 && cp <= 0x1F189) {
+            return (char) ('a' + cp - 0x1F170);
+        }
+        if (cp >= 0x1D400 && cp <= 0x1D7FF || cp >= 0x2100 && cp <= 0x214F && cp != 0x2139) { // not the "i" sign, an emoji
+            final String plain = Normalizer.normalize(new String(Character.toChars(cp)), Normalizer.Form.NFKC);
+            return plain.length() == 1 && plain.charAt(0) != cp ? plain.charAt(0) : 0;
+        }
+        if (cp >= 0x250 && cp <= 0x2AF || cp >= 0x1D00 && cp <= 0x1D2B || cp == 0xA730 || cp == 0xA731) {
+            final int at = SMALL_CAPS.indexOf((char) cp);
+            return at < 0 ? 0 : SMALL_CAPS_PLAIN.charAt(at);
+        }
+        return 0;
+    }
+
+    /** Joiners, direction marks and variation selectors: nothing of a word, but enough to split it. */
+    private static boolean isFormatting(char c) {
+        return c >= '\u200C' && c <= '\u200F' || c >= '\u202A' && c <= '\u202E' || c >= '\u2066' && c <= '\u2069'
+            || c >= '\uFE00' && c <= '\uFE0F';
+    }
+
+    /**
+     * A second reading of folded text, for words written so that filters miss them: letters set apart ("к а з и н о",
+     * "к.а.з.и.н.о") and digits for letters inside a word ("зараб0ток", "каз1но"). Empty when it reads the same.
+     */
+    static String loosen(String text) {
+        final int n = text.length();
+        final StringBuilder sb = new StringBuilder(n);
+        boolean changed = false;
+        int i = 0;
+        while (i < n) {
+            if (!Character.isLetterOrDigit(text.charAt(i))) {
+                sb.append(text.charAt(i++));
+                continue;
+            }
+            // single letters with one and the same gap between them: four or more are a word set apart
+            int letters = 0, end = i;
+            if (Character.isLetter(text.charAt(i)) && (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1)))) {
+                int k = i;
+                while (Character.isLetter(text.charAt(k)) && (k + 1 >= n || !Character.isLetterOrDigit(text.charAt(k + 1)))) {
+                    letters++;
+                    end = k + 1;
+                    if (k + 2 >= n || text.charAt(k + 1) != text.charAt(i + 1)) {
+                        break;
+                    }
+                    k += 2;
+                }
+            }
+            if (letters >= 4) {
+                for (int k = i; k < end; k += 2) {
+                    sb.append(text.charAt(k));
+                }
+                changed = true;
+                i = end;
+                continue;
+            }
+            int digits = 0;
+            end = i;
+            letters = 0;
+            boolean cyrillic = false;
+            while (end < n && Character.isLetterOrDigit(text.charAt(end))) {
+                final char c = text.charAt(end++);
+                if (c >= '0' && c <= '9') {
+                    digits++;
+                } else {
+                    letters++;
+                    cyrillic |= c >= '\u0400' && c <= '\u052F';
+                }
+            }
+            if (digits > 0 && letters >= 3 && digits * 2 <= letters) {
+                for (int k = i; k < end; k++) {
+                    final char c = text.charAt(k);
+                    final int digit = c >= '0' && c <= '9' ? c - '0' : -1;
+                    sb.append(digit < 0 ? c : (cyrillic ? "oи2зч5б789" : "oi2eas6t89").charAt(digit));
+                }
+                changed = true;
+            } else {
+                sb.append(text, i, end);
+            }
+            i = end;
+        }
+        return changed ? sb.toString() : "";
     }
 
     /** Zero width and filler characters spammers use to break up words or make empty-looking text. */
@@ -546,45 +797,112 @@ public final class SolegramFilterEngine {
         }
     }
 
+    /** Whether the message is by someone the rule looks at (a channel's own post is by the channel). */
+    static boolean byWantedPeople(Rule r, Subject s) {
+        if (r.type == TYPE_SENDER || r.type == TYPE_PRESET || r.peopleMode == PEOPLE_ALL || r.peopleIds == null) {
+            return true;
+        }
+        final boolean chosen = r.peopleIds.contains(s.senderId != 0 ? s.senderId : s.dialogId);
+        return chosen == (r.peopleMode == PEOPLE_ONLY);
+    }
+
     /** Whether a rule wants the sender and forward source names in the subject. */
     public static boolean needsNames(Rule r) {
         return r.names && (r.type == TYPE_WORDS || r.type == TYPE_REGEX);
+    }
+
+    /** Whether a rule wants the link targets and labels in the subject. */
+    public static boolean needsLabels(Rule r) {
+        return r.deep && (r.type == TYPE_WORDS || r.type == TYPE_REGEX);
     }
 
     /**
      * Every rule but regular expressions, which go through {@link #firstMatch} so they run off the calling thread.
      */
     public static boolean matchesDirect(Rule r, Subject s) {
-        if (!r.enabled || r.error != null || !inScope(r, s)) {
+        if (!r.enabled || r.error != null || !inScope(r, s) || !byWantedPeople(r, s)) {
             return false;
         }
         switch (r.type) {
             case TYPE_SENDER:
-                return s.senderId == r.peerId;
+                return r.peopleIds != null && r.peopleIds.contains(s.senderId);
             case TYPE_FORWARD:
                 return s.forwardId != 0 && s.forwardId == r.peerId;
             case TYPE_PRESET:
                 return matchesPreset(r, s);
             case TYPE_WORDS:
-                if (containsWords(r, s.flat(r.fuzzy))) {
-                    return true;
-                }
-                return r.names && (containsWords(r, normalize(s.senderName, r.fuzzy, false)) || containsWords(r, normalize(s.forwardName, r.fuzzy, false)));
+                return findWord(r, s) >= 0;
             default:
                 return false;
         }
     }
 
-    static boolean containsWords(Rule r, String text) {
-        if (text == null || text.isEmpty() || r.words == null) {
-            return false;
+    /** Which of the rule's words the message has, -1 = none. */
+    private static int findWord(Rule r, Subject s) {
+        int at = indexOfWord(r, r.words, s.flat(r.fuzzy));
+        if (at < 0 && r.fuzzy) {
+            at = indexOfWord(r, r.words, s.loose());
         }
-        for (String w : r.words) {
-            if (r.wholeWord ? containsWholeWord(text, w) : text.contains(w)) {
-                return true;
+        if (at < 0 && r.deep) {
+            if (s.labels != null) {
+                at = indexOfWord(r, r.words, s.labels(r.fuzzy));
+            }
+            if (at < 0 && s.urls != null) {
+                // not folded: an address is Latin, and a short Russian word must not turn up in it
+                at = indexOfWord(r, r.plainWords, s.urls());
             }
         }
-        return false;
+        if (at < 0 && r.names) {
+            at = indexOfWord(r, r.words, normalize(s.senderName, r.fuzzy, false));
+            if (at < 0) {
+                at = indexOfWord(r, r.words, normalize(s.forwardName, r.fuzzy, false));
+            }
+        }
+        return at;
+    }
+
+    private static int indexOfWord(Rule r, String[] words, String text) {
+        if (text == null || text.isEmpty() || words == null) {
+            return -1;
+        }
+        for (int i = 0; i < words.length; i++) {
+            final String w = words[i];
+            if (w != null && !w.isEmpty() && (r.wholeWord ? containsWholeWord(text, w) : text.contains(w))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Any rule, run to the end on the calling thread: for a background thread that checks many messages (an expression
+     * must have passed {@link #stressTest}). The screen uses {@link #firstMatch}.
+     */
+    public static boolean matchesHere(Rule r, Subject s) {
+        if (r.type != TYPE_REGEX) {
+            return matchesDirect(r, s);
+        }
+        return r.enabled && r.error == null && r.regex != null && inScope(r, s) && byWantedPeople(r, s)
+            && findExpression(r, r.regex, s.clipped(), s.labels, s.urls, s.senderName, s.forwardName);
+    }
+
+    /** What in a message a matching rule caught: the word as it was typed, or the text an expression found; null = not told. */
+    public static String matchedPart(Rule r, Subject s) {
+        if (r.type == TYPE_WORDS && r.words != null) {
+            final int at = findWord(r, s);
+            return at < 0 || r.shownWords == null ? null : r.shownWords[at];
+        }
+        if (r.type == TYPE_REGEX && r.regex != null) {
+            final java.util.regex.Matcher m = r.regex.matcher(s.clipped());
+            return m.find() ? m.group() : null;
+        }
+        return null;
+    }
+
+    private static boolean findExpression(Rule r, Pattern p, String text, String labels, String urls, String sender, String forward) {
+        return p.matcher(text).find()
+            || r.deep && (labels != null && p.matcher(labels).find() || urls != null && p.matcher(urls).find())
+            || r.names && (sender != null && p.matcher(sender).find() || forward != null && p.matcher(forward).find());
     }
 
     static boolean containsWholeWord(String text, String word) {
@@ -603,7 +921,7 @@ public final class SolegramFilterEngine {
     }
 
     private static boolean isWordChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '_';
+        return (Character.isLetterOrDigit(c) || c == '_') && c != '\u2139'; // the "i" sign is an emoji, not a letter
     }
 
     /**
@@ -616,7 +934,7 @@ public final class SolegramFilterEngine {
         for (int i = 0, n = rules.size(); i < n; i++) {
             final Rule r = rules.get(i);
             if (r.type == TYPE_REGEX) {
-                if (r.enabled && r.error == null && r.regex != null && !r.isSuspended() && inScope(r, s)) {
+                if (r.enabled && r.error == null && r.regex != null && !r.isSuspended() && inScope(r, s) && byWantedPeople(r, s)) {
                     if (regexRules == null) {
                         regexRules = new ArrayList<>(4);
                     }
@@ -635,6 +953,9 @@ public final class SolegramFilterEngine {
     private static synchronized ExecutorService regexThread() {
         // a thread still stuck in an expression is left to finish on its own; the next ones get a fresh one
         if (regexThread == null || overrunTask != null && !overrunTask.isDone()) {
+            if (regexThread != null) {
+                regexThread.shutdown(); // its thread ends with the task it is stuck in
+            }
             regexThread = Executors.newSingleThreadExecutor(r -> {
                 final Thread t = new Thread(r, "SolegramFilters");
                 t.setDaemon(true);
@@ -648,7 +969,7 @@ public final class SolegramFilterEngine {
 
     private static Rule runRegex(ArrayList<Rule> rules, Subject s) {
         final String text = s.clipped();
-        final String sender = s.senderName, forward = s.forwardName;
+        final String sender = s.senderName, forward = s.forwardName, labels = s.labels, urls = s.urls;
         final Rule[] found = new Rule[1];
         final Rule[] running = new Rule[1];
         final Future<?> task;
@@ -660,7 +981,7 @@ public final class SolegramFilterEngine {
                     }
                     // the rule may be recompiled meanwhile when this task overran: work on what it had
                     final Pattern p = r.regex;
-                    if (p != null && (p.matcher(text).find() || r.names && (sender != null && p.matcher(sender).find() || forward != null && p.matcher(forward).find()))) {
+                    if (p != null && findExpression(r, p, text, labels, urls, sender, forward)) {
                         synchronized (running) {
                             found[0] = r;
                             running[0] = null;

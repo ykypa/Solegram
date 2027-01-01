@@ -8447,6 +8447,25 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         CanvasButton canvasButton;
 
+        // Solegram: «128*8 =» shows its answer in grey after the caret, a tap puts it in (only in a chat; null while the field is being made)
+        private final com.solegram.messenger.ui.SolegramCalcHint sgCalcHint = parentFragment != null ? new com.solegram.messenger.ui.SolegramCalcHint(this) : null;
+
+        @Override
+        protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
+            super.onTextChanged(text, start, lengthBefore, lengthAfter);
+            if (sgCalcHint != null) {
+                sgCalcHint.update(); // only reads the text
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (sgCalcHint != null && messageSendPreview == null) { // the send preview draws this field as the message
+                sgCalcHint.draw(canvas);
+            }
+        }
+
         @Override
         protected void onScrollChanged(int horiz, int vert, int oldHoriz, int oldVert) {
             super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
@@ -8532,6 +8551,19 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (sgCalcHint != null && sgCalcHint.onTouch(event)) {
+                // Solegram: a tap on the grey answer: the field forgets the gesture, the answer goes into the text
+                final MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                try {
+                    super.onTouchEvent(cancel);
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+                cancel.recycle();
+                sgCalcHint.accept();
+                return true;
+            }
             if (stickersDragging || stickersExpansionAnim != null) {
                 return false;
             }
@@ -8620,6 +8652,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         @Override
         protected void onSelectionChanged(int selStart, int selEnd) {
             super.onSelectionChanged(selStart, selEnd);
+            if (sgCalcHint != null) {
+                sgCalcHint.update(); // Solegram: the answer shows only with the caret at the end
+            }
             if (delegate != null) {
                 delegate.onTextSelectionChanged(selStart, selEnd);
             }

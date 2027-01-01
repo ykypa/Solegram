@@ -34,37 +34,34 @@ public final class SolegramNameEmoji {
     private SolegramNameEmoji() {
     }
 
-    /** Custom emoji document id, 0 = none. */
-    public static long get() {
-        return SolegramConfig.nameEmoji;
+    /** The account's custom emoji document id, 0 = none. */
+    public static long get(int account) {
+        return SolegramOwnProfile.ofAccount(account).nameEmoji;
     }
 
-    /** Saves the choice and shows it at once on every account. */
-    public static void set(long documentId) {
+    /** Saves the account's choice and shows it at once (each account has its own). */
+    public static void set(int account, long documentId) {
         if (documentId == 0) {
-            SolegramConfig.prefs().edit().remove("nameEmoji").apply();
-            SolegramConfig.reload();
+            SolegramOwnProfile.edit(account).remove(SolegramOwnProfile.NAME_EMOJI).apply();
         } else {
-            SolegramConfig.putLong("nameEmoji", documentId);
+            SolegramOwnProfile.edit(account).putLong(SolegramOwnProfile.NAME_EMOJI, documentId).apply();
         }
-        SolegramNameEmojiShare.scheduleSync(); // other Solegram users see it through the bio
+        SolegramNameEmojiShare.scheduleSync(); // other Solegram users see it through Solegram's cloud
         AndroidUtilities.runOnUIThread(() -> {
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                if (!UserConfig.isValidAccount(a)) {
-                    continue;
-                }
-                final UserConfig config = UserConfig.getInstance(a);
-                final TLRPC.User current = config.getCurrentUser();
-                apply(a, current);
-                final TLRPC.User cached = MessagesController.getInstance(a).getUser(config.getClientUserId());
-                if (cached != current) {
-                    apply(a, cached);
-                }
-                if (current != null) {
-                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.userEmojiStatusUpdated, current);
-                }
-                NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
+            if (!UserConfig.isValidAccount(account)) {
+                return;
             }
+            final UserConfig config = UserConfig.getInstance(account);
+            final TLRPC.User current = config.getCurrentUser();
+            apply(account, current);
+            final TLRPC.User cached = MessagesController.getInstance(account).getUser(config.getClientUserId());
+            if (cached != current) {
+                apply(account, cached);
+            }
+            if (current != null) {
+                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.userEmojiStatusUpdated, current);
+            }
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
         });
     }
 
@@ -76,7 +73,8 @@ public final class SolegramNameEmoji {
         if (user == null || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || !user.self && user.id != UserConfig.getInstance(account).getClientUserId()) {
             return;
         }
-        final long id = get();
+        // by the user's id: while the account logs in its config doesn't know the new user yet
+        final long id = SolegramOwnProfile.ofUser(user.id).nameEmoji;
         synchronized (serverStatus) {
             if (id != 0) {
                 if (user.emoji_status instanceof LocalStatus) {

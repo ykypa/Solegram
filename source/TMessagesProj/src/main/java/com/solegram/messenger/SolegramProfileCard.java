@@ -770,21 +770,22 @@ public final class SolegramProfileCard {
         });
     }
 
-    /** The profile colour and pattern chosen in Solegram, as the own card should carry them. */
-    static void applyLocalStyle(Card card) {
-        if (SolegramSelfColors.isSet()) {
-            card.profileColor = SolegramSelfColors.profileColor();
-            card.profileEmoji = SolegramSelfColors.profileEmoji();
+    /** The profile colour and pattern an own account chose in Solegram, as its card should carry them. */
+    static void applyLocalStyle(Card card, long userId) {
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(userId);
+        if (me.colorsSet) {
+            card.profileColor = me.profileColor;
+            card.profileEmoji = me.profileEmoji;
         } else {
             card.profileColor = -1;
             card.profileEmoji = 0;
         }
-        card.customColor1 = SolegramSelfColors.customColor1();
-        card.customColor2 = SolegramSelfColors.customColor2();
-        card.nameColor = SolegramSelfColors.isSet() ? SolegramSelfColors.nameColor() : -1;
-        card.nameEmoji = SolegramSelfColors.isSet() ? SolegramSelfColors.nameEmoji() : 0;
-        card.nameCustom1 = SolegramSelfColors.nameCustom1();
-        card.nameCustom2 = SolegramSelfColors.nameCustom2();
+        card.customColor1 = me.custom1;
+        card.customColor2 = me.custom2;
+        card.nameColor = me.colorsSet ? me.nameColor : -1;
+        card.nameEmoji = me.colorsSet ? me.nameColorEmoji : 0;
+        card.nameCustom1 = me.nameCustom1;
+        card.nameCustom2 = me.nameCustom2;
         // the theme's colours are not carried any more (cards from 3.4.1 betas 48-49 may still hold them: ignored)
         card.themeColor1 = 0;
         card.themeColor2 = 0;
@@ -792,9 +793,9 @@ public final class SolegramProfileCard {
         card.themePalette = null;
     }
 
-    private static boolean styleMatches(Card card) {
+    private static boolean styleMatches(Card card, long userId) {
         final Card want = new Card();
-        applyLocalStyle(want);
+        applyLocalStyle(want, userId);
         return card.profileColor == want.profileColor && card.profileEmoji == want.profileEmoji
             && card.customColor1 == want.customColor1 && card.customColor2 == want.customColor2
             && card.nameColor == want.nameColor && card.nameEmoji == want.nameEmoji
@@ -803,6 +804,29 @@ public final class SolegramProfileCard {
             && TextUtils.equals(card.themeBase, want.themeBase) && Arrays.equals(card.themePalette, want.themePalette);
     }
 
+    /**
+     * A card kept for the account {@code userId} ("<post id>;<config>") that carries the look of ANOTHER own account
+     * ({@code copyOf}: older versions had one look for the whole app): the same card with the account's own look, or
+     * null when it doesn't carry that look.
+     */
+    @Nullable
+    static String withoutCopiedStyle(String cloudCard, long userId, long copyOf) {
+        final int semi = cloudCard == null ? -1 : cloudCard.indexOf(';');
+        final Card card = semi <= 0 ? null : Card.decode(cloudCard.substring(semi + 1));
+        if (card == null || !styleMatches(card, copyOf)) {
+            return null;
+        }
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(userId), other = SolegramOwnProfile.ofUser(copyOf);
+        applyLocalStyle(card, userId);
+        if (card.musicEmoji == other.musicEmoji) {
+            card.musicEmoji = me.musicEmoji;
+        }
+        if (TextUtils.equals(SolegramStatsFm.clean(card.statsFm), SolegramStatsFm.clean(other.statsFm))) {
+            card.statsFm = SolegramStatsFm.clean(me.statsFm);
+        }
+        final String next = cloudCard.substring(0, semi + 1) + card.encode();
+        return next.equals(cloudCard) ? null : next;
+    }
 
     /** The card for these lookups: only on the UI thread (the cache is not thread-safe; UserObject is asked from
      *  other threads too, which then just see no Solegram style). */
@@ -841,15 +865,16 @@ public final class SolegramProfileCard {
     private static final java.util.HashMap<String, Card> styleCache = new java.util.HashMap<>();
 
     /**
-     * The own name colour, reply emoji and own colours as a style-only card config for the cloud ("" when nothing is
-     * chosen), so others see them without a banner card.
+     * An own account's name colour, reply emoji and own colours as a style-only card config for the cloud ("" when
+     * nothing is chosen), so others see them without a banner card.
      */
-    public static String ownStyle() {
+    public static String ownStyle(long userId) {
         final Card c = new Card();
-        applyLocalStyle(c);
+        applyLocalStyle(c, userId);
         // the profile signatures ride along (older readers skip the keys); the whole style stays ≤ 2048 characters
         // (older readers drop a longer one): the signatures past the first are simplified or left out to fit
-        final boolean hasSign = !SolegramSignature.ownAll().isEmpty();
+        final int signs = SolegramSignature.ownOf(userId).size();
+        final boolean hasSign = signs > 0;
         if (c.profileColor < 0 && c.profileEmoji == 0 && c.customColor1 == 0 && c.customColor2 == 0
             && c.nameColor < 0 && c.nameEmoji == 0 && c.nameCustom1 == 0 && c.nameCustom2 == 0 && !hasSign) {
             return "";
@@ -860,19 +885,19 @@ public final class SolegramProfileCard {
         }
         // within 2048 when everything fits (every version reads it); with more signatures than that holds, up to the
         // server's limit (3.6.2-beta4+ read it; older versions then skip this style — colours included — for this person)
-        final String small = SolegramSignature.ownStyleSuffix(SMALL_STYLE - style.length());
-        if (SolegramSignature.countIn(small) >= SolegramSignature.ownAll().size()) {
+        final String small = SolegramSignature.ownStyleSuffix(userId, SMALL_STYLE - style.length());
+        if (SolegramSignature.countIn(small) >= signs) {
             return style + small;
         }
-        return style + SolegramSignature.ownStyleSuffix(BIG_STYLE - style.length());
+        return style + SolegramSignature.ownStyleSuffix(userId, BIG_STYLE - style.length());
     }
 
     /** The style every version reads / the most the server keeps (the app never sends a field over 4000). */
     private static final int SMALL_STYLE = 2048, BIG_STYLE = 3990;
 
     /** How many of the own signatures others see (the shared style has room for them). */
-    public static int sharedSignatureCount() {
-        return SolegramSignature.countIn(ownStyle());
+    public static int sharedSignatureCount(int account) {
+        return SolegramSignature.countIn(ownStyle(UserConfig.getInstance(account).getClientUserId()));
     }
 
     /** The profile colour someone published on their card (-1: none, or the card is not read yet). */
@@ -940,8 +965,9 @@ public final class SolegramProfileCard {
             }
             return;
         }
-        if (card.musicEmoji == SolegramConfig.profileMusicEmoji && styleMatches(card)
-            && TextUtils.equals(SolegramStatsFm.clean(card.statsFm), SolegramStatsFm.clean(SolegramConfig.statsFmUser))) {
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(self);
+        if (card.musicEmoji == me.musicEmoji && styleMatches(card, self)
+            && TextUtils.equals(SolegramStatsFm.clean(card.statsFm), SolegramStatsFm.clean(me.statsFm))) {
             return;
         }
         final TLRPC.Chat channel = mc.getChat(-card.post.getDialogId());
@@ -963,13 +989,14 @@ public final class SolegramProfileCard {
      * is pinned (silently). {@code done} gets null on success, or Telegram's error. UI thread.
      */
     public static void publish(int account, TLRPC.Chat channel, MessageObject post, Card card, org.telegram.messenger.Utilities.Callback<String> done) {
-        card.musicEmoji = SolegramConfig.profileMusicEmoji; // the music's pattern goes with the card
-        card.statsFm = SolegramStatsFm.clean(SolegramConfig.statsFmUser); // and the linked stats.fm
-        applyLocalStyle(card); // and the profile's colour and pattern emoji chosen without Premium
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(self); // this account's look
+        card.musicEmoji = me.musicEmoji; // the music's pattern goes with the card
+        card.statsFm = SolegramStatsFm.clean(me.statsFm); // and the linked stats.fm
+        applyLocalStyle(card, self); // and the profile's colour and pattern emoji chosen without Premium
         // the banner stays a post of the own channel; WHICH post and the card's settings live in Solegram's cloud only
         // (nothing is written into the caption, the post is not pinned)
         final String cloud = post.getId() + ";" + card.encode();
-        final long self = UserConfig.getInstance(account).getClientUserId();
         cleanCaption(account, channel, post, false, () -> SolegramCloud.setOwnCard(account, cloud, error -> {
             forget(self);
             done.run(error);

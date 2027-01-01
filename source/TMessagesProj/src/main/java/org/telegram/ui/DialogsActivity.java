@@ -1726,6 +1726,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private float solegramDownX, solegramDownY, solegramLastX, solegramLastY;
         private View solegramDownCell;
         private int solegramDownPosition;
+        private long solegramDownDialogId;
         private final android.graphics.RectF solegramTmpRect = new android.graphics.RectF();
         private final Runnable solegramLongPress = () -> {
             final ViewPage page = viewPages != null && viewPages.length > 0 ? viewPages[0] : null;
@@ -1836,6 +1837,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 solegramChatsTouch = SG_TOUCH_TAP;
                 solegramDownCell = cell;
                 solegramDownPosition = list.getChildAdapterPosition(cell);
+                solegramDownDialogId = ((DialogCell) cell).getDialogId();
                 solegramDownX = solegramLastX = x;
                 solegramDownY = solegramLastY = y;
                 cell.drawableHotspotChanged(lx - cell.getX(), ly - cell.getY());
@@ -1915,12 +1917,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (l != null) {
                         l.onLongClickRelease();
                     }
-                } else if (action == MotionEvent.ACTION_UP && solegramDownCell != null && solegramDownPosition != RecyclerView.NO_POSITION) {
-                    // a tap: the chat opens, as a tap through the list would open it (no scrolling)
+                } else if (action == MotionEvent.ACTION_UP && solegramDownCell != null) {
+                    // a tap: the chat opens, as a tap through the list would open it (no scrolling). The list may have
+                    // been updated under the finger (a new message, no known positions until the next layout): the
+                    // row with the chat that was pressed is taken, as it is now
+                    final float cellX = x - solegramCellX(page), cellY = y - solegramCellY(page);
+                    View cell = solegramDownCell;
+                    if (!(cell instanceof DialogCell) || ((DialogCell) cell).getDialogId() != solegramDownDialogId || cell.getParent() != list) {
+                        cell = null;
+                        for (int i = 0; i < list.getChildCount(); i++) {
+                            final View child = list.getChildAt(i);
+                            if (child instanceof DialogCell && ((DialogCell) child).getDialogId() == solegramDownDialogId) {
+                                cell = child;
+                                break;
+                            }
+                        }
+                    }
+                    int position = cell != null ? list.getChildAdapterPosition(cell) : RecyclerView.NO_POSITION;
+                    if (position == RecyclerView.NO_POSITION && cell != null) {
+                        position = cell == solegramDownCell && solegramDownPosition != RecyclerView.NO_POSITION ? solegramDownPosition : list.getChildLayoutPosition(cell);
+                    }
                     final RecyclerListView.OnItemClickListenerExtended l = list.getOnItemClickListenerExtended();
-                    if (l != null) {
+                    if (l != null && position != RecyclerView.NO_POSITION) {
                         list.playSoundEffect(android.view.SoundEffectConstants.CLICK);
-                        l.onItemClick(solegramDownCell, solegramDownPosition, x - solegramCellX(page), y - solegramCellY(page));
+                        l.onItemClick(cell, position, cellX, cellY);
                     }
                 }
                 solegramChatsTouch = SG_TOUCH_NONE;
@@ -2768,7 +2788,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             // Solegram: a row still hidden under the header (the hidden archive) is not swiped by a finger on the header
             if (recyclerView instanceof RecyclerListView && viewHolder.itemView.getY() + viewHolder.itemView.getHeight()
-                <= recyclerView.getPaddingTop() + (int) scrollYOffset + dp(4)) {
+                <= solegramHeaderEnd((RecyclerListView) recyclerView, viewHolder.itemView) + dp(4)) {
                 return 0;
             }
             if (swipingFolder && swipeFolderBack) {
@@ -8715,9 +8735,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      * are touched only where they are below the header.
      */
     private boolean solegramUnderHeader(RecyclerListView listView, View view, float x, float y) {
-        // where the header ends now: it slides up with the list (as the top glow follows it)
-        final int top = listView.getPaddingTop() + (int) scrollYOffset;
-        if (top <= 0 || view == null) {
+        if (view == null) {
+            return false;
+        }
+        final int top = solegramHeaderEnd(listView, view);
+        if (top <= 0) {
             return false;
         }
         if (x == 0 && y == 0) {
@@ -8725,6 +8747,34 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return view.getY() + view.getHeight() <= top + dp(4);
         }
         return view.getY() + y < top;
+    }
+
+    /**
+     * Solegram: where the header ends for this row, in the list's coordinates. The header slides up with the list, and
+     * once the folder tabs fold into the title row the list takes their room too: counted as the header, that band ate
+     * the taps on the row lying there (the archive, the first chat). An archive that is really shown (pulled out or
+     * pinned) lies in plain sight between the floating parts of the header, so only the title row is not its own.
+     */
+    private int solegramHeaderEnd(RecyclerListView listView, View view) {
+        int top = listView.getPaddingTop() + (int) scrollYOffset;
+        if (viewPages == null) {
+            return top;
+        }
+        for (int a = 0; a < viewPages.length; a++) {
+            final ViewPage page = viewPages[a];
+            if (page == null || page.listView != listView) {
+                continue;
+            }
+            if (a == 0) {
+                top -= (int) Math.ceil(solegramTabsLift);
+            }
+            if (solegramFloatingHeader && page.archivePullViewState != ARCHIVE_ITEM_STATE_HIDDEN && actionBar != null
+                    && view instanceof DialogCell && DialogObject.isFolderDialogId(((DialogCell) view).getDialogId())) {
+                top = Math.min(top, actionBar.getMeasuredHeight());
+            }
+            break;
+        }
+        return top;
     }
 
     private void onItemClick(View view, int position, RecyclerListView.Adapter adapter, float x, float y) {
@@ -8809,6 +8859,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (searchViewPager != null && adapter == searchViewPager.dialogsSearchAdapter) {
             Object obj = searchViewPager.dialogsSearchAdapter.getItem(position);
             isGlobalSearch = searchViewPager.dialogsSearchAdapter.isGlobalSearch(position);
+            if (obj instanceof Long) {
+                // Solegram: the row «Open profile by ID»
+                if (!actionBar.isActionModeShowed()) {
+                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                    com.solegram.messenger.SolegramPeerFinder.openProfile(this, (Long) obj);
+                }
+                return;
+            }
             if (obj instanceof TLRPC.User) {
                 dialogId = ((TLRPC.User) obj).id;
                 if (!onlySelect) {

@@ -314,7 +314,7 @@ public final class SolegramStudio {
 
     // Each setting a scene changes is saved (on disk, so even a run cut short by the app closing is undone at the
     // next start) before its first change, and put back when the run ends.
-    private static final String U_SHAPE = "undo_avatarShape", U_OWN = "undo_ownAvatarShape", U_MONET = "undo_monet",
+    private static final String U_SHAPE = "undo_avatarShape", U_OWN = "undo_ownAvatarShape", U_OWN_ID = "undo_ownAvatarShapeOf", U_MONET = "undo_monet",
         U_SEED = "undo_monetSeed", U_COLORS = "undo_colors";
 
     /**
@@ -334,10 +334,15 @@ public final class SolegramStudio {
                 break;
             }
             case "own_avatar_shape": {
+                final long self = org.telegram.messenger.UserConfig.getInstance(org.telegram.messenger.UserConfig.selectedAccount).getClientUserId();
                 if (!p.contains(U_OWN)) {
-                    p.edit().putInt(U_OWN, com.solegram.messenger.SolegramConfig.ownAvatarShape).commit();
+                    // (the shape belongs to one account: whose it was is kept with it)
+                    p.edit().putInt(U_OWN, com.solegram.messenger.SolegramOwnProfile.ofUser(self).avatarShape).putLong(U_OWN_ID, self).commit();
                 }
-                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", toInt(value, -1));
+                if (p.getLong(U_OWN_ID, self) == self) {
+                    com.solegram.messenger.SolegramOwnProfile.edit(org.telegram.messenger.UserConfig.selectedAccount)
+                        .putInt(com.solegram.messenger.SolegramOwnProfile.AVATAR_SHAPE, toInt(value, -1)).apply();
+                }
                 refreshLooks();
                 break;
             }
@@ -386,7 +391,14 @@ public final class SolegramStudio {
                 com.solegram.messenger.SolegramConfig.putInt("avatarShape", p.getInt(U_SHAPE, -1));
             }
             if (p.contains(U_OWN)) {
-                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", p.getInt(U_OWN, -1));
+                for (int acc = 0; acc < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; acc++) {
+                    final long id = org.telegram.messenger.UserConfig.getInstance(acc).getClientUserId();
+                    if (id != 0 && (id == p.getLong(U_OWN_ID, 0) || !p.contains(U_OWN_ID) && acc == org.telegram.messenger.UserConfig.selectedAccount)) {
+                        com.solegram.messenger.SolegramOwnProfile.edit(acc)
+                            .putInt(com.solegram.messenger.SolegramOwnProfile.AVATAR_SHAPE, p.getInt(U_OWN, -1)).apply();
+                        break;
+                    }
+                }
             }
             if (p.contains(U_MONET)) {
                 final java.util.HashMap<String, Object> colors = new java.util.HashMap<>();
@@ -404,7 +416,7 @@ public final class SolegramStudio {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        p.edit().remove(U_SHAPE).remove(U_OWN).remove(U_MONET).remove(U_SEED).remove(U_COLORS).commit();
+        p.edit().remove(U_SHAPE).remove(U_OWN).remove(U_OWN_ID).remove(U_MONET).remove(U_SEED).remove(U_COLORS).commit();
         refreshLooks();
     }
 

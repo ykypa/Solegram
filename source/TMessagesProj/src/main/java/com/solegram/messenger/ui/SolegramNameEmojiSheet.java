@@ -57,15 +57,15 @@ public class SolegramNameEmojiSheet extends PremiumPreviewBottomSheet {
         ThemeBind.backgroundColor(bar, Theme.key_dialogBackground, resourcesProvider);
 
         final ButtonWithCounterView button = new ButtonWithCounterView(getContext(), resourcesProvider);
-        final boolean already = SolegramNameEmoji.get() == documentId;
+        final boolean already = SolegramNameEmoji.get(account) == documentId;
         button.setText(getString(already ? R.string.SG_NameEmojiSheetAlready : R.string.SG_NameEmojiSheetSet), false);
         button.setEnabled(!already);
         button.setAlpha(already ? 0.6f : 1f);
         button.setOnClickListener(v -> {
-            if (SolegramNameEmoji.get() == documentId) {
+            if (SolegramNameEmoji.get(account) == documentId) {
                 return;
             }
-            SolegramNameEmoji.set(documentId);
+            SolegramNameEmoji.set(account, documentId);
             dismiss();
             if (owner != null) {
                 BulletinFactory.of(owner).createSimpleBulletin(R.raw.contact_check, getString(R.string.SG_NameEmojiSheetDone)).show();

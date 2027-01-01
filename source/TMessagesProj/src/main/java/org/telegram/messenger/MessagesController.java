@@ -2462,8 +2462,8 @@ public class MessagesController extends BaseController implements NotificationCe
             new_emoji_status = emojiStatusCollectibleFromGift((TL_stars.TL_starGiftUnique) gift);
         }
 
-        if (myself && com.solegram.messenger.SolegramNameEmoji.get() != 0) {
-            com.solegram.messenger.SolegramNameEmoji.set(0); // a real status was picked: it replaces the one kept on this device
+        if (myself && com.solegram.messenger.SolegramNameEmoji.get(currentAccount) != 0) {
+            com.solegram.messenger.SolegramNameEmoji.set(currentAccount, 0); // a real status was picked: it replaces the one kept on this device
         }
         TLObject r;
         if (myself) {

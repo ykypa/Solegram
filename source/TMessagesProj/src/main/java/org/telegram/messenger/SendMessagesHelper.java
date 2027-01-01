@@ -1510,6 +1510,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     private void revertEditingMessageObject(MessageObject object) {
         object.cancelEditing = true;
+        com.solegram.messenger.MessageVault.dropOwnEdit(currentAccount, object); // Solegram: it never happened
         object.messageOwner.media = object.previousMedia;
         object.messageOwner.message = object.previousMessage;
         object.messageOwner.entities = object.previousMessageEntities;
@@ -3112,6 +3113,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 messageObject.editingMessageEntities = newMsg.entities;
                 path = newMsg.attachPath;
             } else {
+                // Solegram: the new text goes into the local copy right below, before the server's answer: the edit
+                // history gets the text from here (an own edit had nothing to compare with later)
+                if (messageObject.editingMessage != null) {
+                    com.solegram.messenger.MessageVault.noteOwnEdit(currentAccount, messageObject);
+                }
                 messageObject.previousMedia = newMsg.media;
                 messageObject.previousMessage = newMsg.message;
                 messageObject.previousMessageEntities = newMsg.entities;

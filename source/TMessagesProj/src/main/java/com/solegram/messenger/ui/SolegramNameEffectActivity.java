@@ -47,7 +47,7 @@ public class SolegramNameEffectActivity extends UniversalFragment {
 
     @Override
     public boolean onFragmentCreate() {
-        final int v = SolegramNameEffect.own();
+        final int v = SolegramNameEffect.own(currentAccount);
         kind = SolegramNameEffect.kindOf(v);
         mode = SolegramNameEffect.modeOf(v);
         color = SolegramNameEffect.colorOf(v);
@@ -71,7 +71,7 @@ public class SolegramNameEffectActivity extends UniversalFragment {
     }
 
     private void save() {
-        SolegramNameEffect.setOwn(value());
+        SolegramNameEffect.setOwn(currentAccount, value());
         if (preview != null) {
             preview.sgNameEffect = SolegramNameEffect.renderer(value());
             preview.invalidate();

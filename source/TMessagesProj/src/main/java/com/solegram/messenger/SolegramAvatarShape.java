@@ -37,7 +37,7 @@ public final class SolegramAvatarShape {
         if (userId > 0 && context != SolegramUi.SHAPE_CIRCLE) {
             if (isOwn(userId)) {
                 // the own avatar has its OWN shape, apart from the app's shape for everyone (none = the usual one)
-                final int own = SolegramConfig.ownAvatarShape;
+                final int own = SolegramOwnProfile.ofUser(userId).avatarShape; // that account's own
                 return own >= 0 && SolegramStickerShapes.known(own) ? own : -1;
             }
             final int theirs = personal(userId);
@@ -48,13 +48,13 @@ public final class SolegramAvatarShape {
         return forContext(context);
     }
 
-    /** The shape a user chose for their own avatar (the own accounts: this phone's setting), or -1. */
+    /** The shape a user chose for their own avatar (the own accounts: each one's setting on this phone), or -1. */
     public static int personal(long userId) {
         if (userId <= 0) {
             return -1;
         }
         if (isOwn(userId)) {
-            final int own = SolegramConfig.ownAvatarShape;
+            final int own = SolegramOwnProfile.ofUser(userId).avatarShape; // that account's own
             return own >= 0 && SolegramStickerShapes.known(own) ? own : -1;
         }
         final int shape = SolegramNameEmojiShare.shapeOf(userId); // lock-free: this runs on every avatar draw

@@ -326,6 +326,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_PREMIUM_NAGS = 4243;
     private static final int ID_PREMIUM_STICKERS = 4245;
     private static final int ID_MENTION_CARDS = 4246;
+    private static final int ID_MENTION_CARDS_SHORT = 4560;
+    private static final int ID_MENTION_CARDS_OFF = 4561;
     private static final int ID_FREE_TRANSCRIBE = 4256;
     private static final int ID_NAME_EFFECT = 4247;
     private static final int ID_VOICE_PREVIEW = 4248;
@@ -726,7 +728,6 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asCheck(ID_HIDE_PREMIUM, getString(R.string.SG_HidePremium)).setChecked(SolegramConfig.hidePremiumSettings));
         items.add(UItem.asCheck(ID_PREMIUM_NAGS, getString(R.string.SG_HidePremiumNags)).setChecked(SolegramConfig.hidePremiumNags));
         items.add(UItem.asCheck(ID_PREMIUM_STICKERS, getString(R.string.SG_PremiumStickersShare)).setChecked(com.solegram.messenger.SolegramPremiumStickers.enabled()));
-        items.add(UItem.asCheck(ID_MENTION_CARDS, getString(R.string.SG_MentionCards)).setChecked(SolegramConfig.mentionCards));
         items.add(UItem.asCheck(ID_FREE_TRANSCRIBE, getString(R.string.SG_FreeTranscribe)).setChecked(SolegramConfig.freeTranscribe));
         items.add(UItem.asCheck(ID_VOICE_PREVIEW, getString(R.string.SG_VoicePreview)).setChecked(SolegramConfig.voicePreview));
         items.add(UItem.asCheck(ID_VOICE_EFFECTS, getString(R.string.SG_VoiceFxSetting)).setChecked(SolegramConfig.voiceEffects));
@@ -1208,6 +1209,16 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asButtonCheck(ID_STREAKS, getString(R.string.SG_Streaks), getString(R.string.SG_StreaksInfo)).setChecked(SolegramConfig.streaks));
         items.add(UItem.asShadow(null));
 
+        // the small profile of someone a message mentions
+        items.add(UItem.asHeader(getString(R.string.SG_MentionCards)));
+        items.add(UItem.asRadio2(ID_MENTION_CARDS, getString(R.string.SG_MentionCardsFull), getString(R.string.SG_MentionCardsFullInfo))
+            .setChecked(SolegramConfig.mentionCards && !SolegramConfig.mentionCardsShort));
+        items.add(UItem.asRadio2(ID_MENTION_CARDS_SHORT, getString(R.string.SG_MentionCardsShort), getString(R.string.SG_MentionCardsShortInfo))
+            .setChecked(SolegramConfig.mentionCards && SolegramConfig.mentionCardsShort));
+        items.add(UItem.asRadio2(ID_MENTION_CARDS_OFF, getString(R.string.SG_MentionCardsOff), getString(R.string.SG_MentionCardsOffInfo))
+            .setChecked(!SolegramConfig.mentionCards));
+        items.add(UItem.asShadow(null));
+
         // the menu of a message
         items.add(UItem.asHeader(getString(R.string.SG_MessageMenu)));
         items.add(UItem.asButtonCheck(ID_MESSAGE_DETAILS, getString(R.string.SG_MessageDetailsItem), getString(R.string.SG_MessageDetailsItemInfo)).setChecked(SolegramConfig.messageDetails));
@@ -1426,6 +1437,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_SIZES, ID_UI_SCALE, R.string.SG_UiScale, -1},
         {PAGE_BUBBLES, 0, R.string.SG_Bubbles, -1},
         {PAGE_CHAT_HEADER, 0, R.string.SG_ChatHeader, -1},
+        {PAGE_CHATS, ID_MENTION_CARDS, R.string.SG_MentionCards, -1},
         {PAGE_CHAT_HEADER, ID_HEADER_NEW, R.string.SG_ChatHeaderAvatar, -1},
         {PAGE_CHAT_HEADER, ID_HEADER_POS_CENTER, R.string.SG_ChatHeaderPillPos, -1},
         {PAGE_BUBBLES, ID_BUBBLE_TAIL_CLASSIC, R.string.SG_BubbleTail, -1},
@@ -1830,11 +1842,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(tile(UItem.asButton(ID_CARD_PAGE, R.drawable.msg_photos, getString(R.string.SG_ProfileCard)), TILE_ORANGE)
             .setSolegramSubtitle(getString(R.string.SG_ProfileCardSub)));
         items.add(tile(UItem.asButton(ID_SELF_COLORS, R.drawable.msg_palette, getString(R.string.SG_SelfColors),
-            getString(com.solegram.messenger.SolegramSelfColors.isSet() ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone)), TILE_INDIGO));
-        if (com.solegram.messenger.SolegramSelfColors.isSet()) {
+            getString(com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).colorsSet ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone)), TILE_INDIGO));
+        if (com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).colorsSet) {
             items.add(UItem.asButton(ID_SELF_COLORS_RESET, R.drawable.msg_reset, getString(R.string.SG_SelfColorsReset)));
         }
-        final int nameEffect = com.solegram.messenger.SolegramNameEffect.own();
+        final int nameEffect = com.solegram.messenger.SolegramNameEffect.own(currentAccount);
         items.add(tile(UItem.asButton(ID_NAME_EFFECT, R.drawable.msg2_animations, getString(R.string.SG_NameEffect),
             getString(com.solegram.messenger.SolegramNameEffect.nameOf(com.solegram.messenger.SolegramNameEffect.kindOf(nameEffect)))), TILE_PURPLE));
         items.add(UItem.asButtonCheck(ID_NAME_EMOJI_SHARE, getString(R.string.SG_NameEmojiShare), getString(R.string.SG_NameEmojiShareInfo)).setChecked(SolegramConfig.nameEmojiShare));
@@ -1994,7 +2006,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         items.add(UItem.asShadow(null));
         // the music on the profile: a glass line under the status (Telegram's own music, or what plays on stats.fm)
         items.add(UItem.asHeader(getString(R.string.SG_StatsFmHeader)));
-        final String statsFm = com.solegram.messenger.SolegramStatsFm.clean(SolegramConfig.statsFmUser);
+        final String statsFm = com.solegram.messenger.SolegramStatsFm.clean(com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).statsFm);
         items.add(tile(UItem.asButton(ID_STATS_FM, R.drawable.files_music, getString(R.string.SG_StatsFm),
             statsFm != null ? statsFm : getString(R.string.SG_StatsFmNone)), TILE_GREEN));
         if (statsFm != null) {
@@ -2005,7 +2017,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     /** Links a stats.fm profile: its name or link is checked with stats.fm, then saved and put on the own card. */
     private void linkStatsFm() {
-        askText(getString(R.string.SG_StatsFm), getString(R.string.SG_StatsFmAsk), SolegramConfig.statsFmUser,
+        askText(getString(R.string.SG_StatsFm), getString(R.string.SG_StatsFmAsk), com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).statsFm,
             getString(R.string.SG_StatsFmHint), value -> {
                 final String id = com.solegram.messenger.SolegramStatsFm.clean(value);
                 if (id == null) {
@@ -2019,7 +2031,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                         BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.error, getString(R.string.SG_StatsFmNotFound)).show();
                         return;
                     }
-                    SolegramConfig.putString("statsFmUser", id);
+                    com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putString(com.solegram.messenger.SolegramOwnProfile.STATS_FM, id).apply();
                     // on the own card, so everyone with Solegram sees it
                     com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount);
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "statsFmUser");
@@ -3137,7 +3149,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 presentFragment(new org.telegram.ui.PeerColorActivity(0).setOnApplied(this));
                 return;
             case ID_SELF_COLORS_RESET:
-                com.solegram.messenger.SolegramSelfColors.reset();
+                com.solegram.messenger.SolegramSelfColors.reset(currentAccount);
+                com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount); // the banner card carries them too
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, org.telegram.messenger.MessagesController.UPDATE_MASK_ALL);
                 listView.adapter.update(true);
                 return;
@@ -3193,7 +3206,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_NAME_EMOJI_SHARE:
                 toggleCheck(view, "nameEmojiShare");
                 com.solegram.messenger.SolegramNameEmojiShare.scheduleSync();
-                if (SolegramConfig.nameEmojiShare && com.solegram.messenger.SolegramNameEmoji.get() != 0) {
+                if (SolegramConfig.nameEmojiShare && com.solegram.messenger.SolegramNameEmoji.get(currentAccount) != 0) {
                     final org.telegram.tgnet.TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
                     if (full != null && com.solegram.messenger.SolegramNameEmojiShare.tooLong(currentAccount, full.about)) {
                         org.telegram.ui.Components.BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.error, getString(R.string.SG_NameEmojiShareTooLong)).show();
@@ -3264,10 +3277,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             case ID_NP_PATTERN:
                 if (titleEmojiPicker == null || !titleEmojiPicker.isShowing()) {
                     titleEmojiPicker = com.solegram.messenger.SolegramTitleEmoji.showPicker(this, view, 0, 0, null, null, null,
-                        SolegramConfig.profileMusicEmoji, id -> {
-                            SolegramConfig.putLong("profileMusicEmoji", id == null ? 0 : id);
+                        com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount).musicEmoji, id -> {
+                            com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putLong(com.solegram.messenger.SolegramOwnProfile.MUSIC_EMOJI, id == null ? 0 : id).apply();
                             if (nowPlayingPreview != null) {
-                                nowPlayingPreview.setPatternEmoji(SolegramConfig.profileMusicEmoji);
+                                nowPlayingPreview.setPatternEmoji(id == null ? 0 : id);
                             }
                             // others read the emoji from the profile card: it goes there at once
                             com.solegram.messenger.SolegramProfileCard.syncMusicEmoji(currentAccount, () ->
@@ -3276,7 +3289,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 }
                 return;
             case ID_NP_PATTERN_RESET:
-                SolegramConfig.putLong("profileMusicEmoji", 0);
+                com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putLong(com.solegram.messenger.SolegramOwnProfile.MUSIC_EMOJI, 0).apply();
                 if (nowPlayingPreview != null) {
                     nowPlayingPreview.setPatternEmoji(0);
                 }
@@ -3453,7 +3466,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 linkStatsFm();
                 return;
             case ID_STATS_FM_UNLINK:
-                SolegramConfig.putString("statsFmUser", "");
+                com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putString(com.solegram.messenger.SolegramOwnProfile.STATS_FM, "").apply();
                 com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.solegramSettingsChanged, "statsFmUser");
                 if (listView != null && listView.adapter != null) {
@@ -3608,7 +3621,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 // the same picker; the emoji shows next to the own name and only on this device
                 if (titleEmojiPicker == null || !titleEmojiPicker.isShowing()) {
                     titleEmojiPicker = com.solegram.messenger.SolegramTitleEmoji.showPicker(this, view, 0, 0, null, null, null,
-                        com.solegram.messenger.SolegramNameEmoji.get(), com.solegram.messenger.SolegramNameEmoji::set, () -> listView.adapter.update(true));
+                        com.solegram.messenger.SolegramNameEmoji.get(currentAccount), id -> com.solegram.messenger.SolegramNameEmoji.set(currentAccount, id == null ? 0 : id), () -> listView.adapter.update(true));
                 }
                 return;
             case ID_MAIN_TITLE:
@@ -4018,7 +4031,14 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 toggleCheck(view, "roundEditor");
                 return;
             case ID_MENTION_CARDS:
-                toggleCheck(view, "mentionCards");
+            case ID_MENTION_CARDS_SHORT:
+            case ID_MENTION_CARDS_OFF:
+                if (item.id != ID_MENTION_CARDS_OFF) {
+                    SolegramConfig.putBoolean("mentionCardsShort", item.id == ID_MENTION_CARDS_SHORT);
+                }
+                SolegramConfig.putBoolean("mentionCards", item.id != ID_MENTION_CARDS_OFF);
+                listView.adapter.update(true);
+                relayoutMentions();
                 redrawEverything();
                 return;
             case ID_FREE_TRANSCRIBE:
@@ -4247,6 +4267,28 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         }
         if (listView != null && listView.adapter != null) {
             listView.adapter.update(true);
+        }
+    }
+
+    /** Open chats lay their mention cards out again: in this window's layout and in the other panes (a tablet, landscape). */
+    private void relayoutMentions() {
+        final java.util.LinkedHashSet<org.telegram.ui.ActionBar.INavigationLayout> layouts = new java.util.LinkedHashSet<>();
+        layouts.add(getParentLayout());
+        final org.telegram.ui.LaunchActivity launch = org.telegram.ui.LaunchActivity.instance;
+        if (launch != null) {
+            layouts.add(launch.getActionBarLayout());
+            layouts.add(launch.getRightActionBarLayout());
+            layouts.add(launch.getLayersActionBarLayout());
+        }
+        for (org.telegram.ui.ActionBar.INavigationLayout layout : layouts) {
+            if (layout == null || layout.getFragmentStack() == null) {
+                continue;
+            }
+            for (org.telegram.ui.ActionBar.BaseFragment f : layout.getFragmentStack()) {
+                if (f instanceof org.telegram.ui.ChatActivity) {
+                    ((org.telegram.ui.ChatActivity) f).solegramRelayoutMentions();
+                }
+            }
         }
     }
 

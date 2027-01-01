@@ -22,7 +22,7 @@ import java.util.ArrayList;
 /**
  * A hand-drawn signature placed in the profile's header (over the banner / profile colour, under the avatar and name).
  *
- * It travels inside the shared profile style ({@link SolegramProfileCard#ownStyle()}, key {@code sg}) as base64url of
+ * It travels inside the shared profile style ({@link SolegramProfileCard#ownStyle(long)}, key {@code sg}) as base64url of
  * a tiny binary: version, placement (offset from the avatar's centre and the box's width, both in header widths, the
  * box's aspect), up to 8 opaque colours, up to 32 strokes of up to 256 points on a 0..255 grid inside the box, the
  * first point whole and the rest as zigzag varint steps. A typical signature is a few hundred bytes.
@@ -309,18 +309,27 @@ public final class SolegramSignature {
         }
     }
 
-    private static volatile ArrayList<Own> ownList;
+    /** The own signatures read so far, by the account's user id (each account has its own). */
+    private static final androidx.collection.LongSparseArray<ArrayList<Own>> ownLists = new androidx.collection.LongSparseArray<>();
     private static final LruCache<String, ArrayList<Shown>> parsedLists = new LruCache<>(48);
 
-    /** The own signatures, first = the one older versions show (read once; a single old signature is taken over). */
-    public static synchronized ArrayList<Own> ownAll() {
-        ArrayList<Own> l = ownList;
+    /** The signatures of the account in this slot, first = the one older versions show. */
+    public static ArrayList<Own> ownAll(int account) {
+        return ownOf(UserConfig.getInstance(account).getClientUserId());
+    }
+
+    /** An own account's signatures by its USER ID (read once; a single old signature is taken over). */
+    static synchronized ArrayList<Own> ownOf(long userId) {
+        ArrayList<Own> l = ownLists.get(userId);
         if (l != null) {
             return l;
         }
         l = new ArrayList<>();
+        if (userId == 0) {
+            return l;
+        }
         final android.content.SharedPreferences p = SolegramConfig.prefs();
-        final String json = p.getString(KEY_LIST, null);
+        final String json = p.getString(SolegramOwnProfile.key(KEY_LIST, userId), null);
         if (json != null) {
             try {
                 final org.json.JSONArray a = new org.json.JSONArray(json);
@@ -339,24 +348,28 @@ public final class SolegramSignature {
             }
         } else {
             // 3.6.1 – 3.6.2-beta2 kept one signature
-            final String t = p.getString(KEY_OWN, "");
+            final String t = p.getString(SolegramOwnProfile.key(KEY_OWN, userId), "");
             final Sig sig = t.isEmpty() ? null : decode(t);
             if (sig != null) {
-                l.add(new Own(t, sig, Author.decodePref(p.getString(KEY_FROM, ""))));
+                l.add(new Own(t, sig, Author.decodePref(p.getString(SolegramOwnProfile.key(KEY_FROM, userId), ""))));
             }
         }
-        ownList = l;
+        ownLists.put(userId, l);
         return l;
     }
 
-    /** Saves the own signatures (≤ MAX_OWN) and shares them. */
-    public static void setOwnAll(java.util.List<Own> list) {
-        setOwnAllLocked(list);
+    /** Saves the account's own signatures (≤ MAX_OWN) and shares them. */
+    public static void setOwnAll(int account, java.util.List<Own> list) {
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0) {
+            return;
+        }
+        setOwnAllLocked(self, list);
         SolegramNameEmojiShare.scheduleSync(); // → the shared style on Solegram's server
     }
 
     // (one lock with ownAll: a sync thread reading the list for the first time can't put back a stale one)
-    private static synchronized void setOwnAllLocked(java.util.List<Own> list) {
+    private static synchronized void setOwnAllLocked(long userId, java.util.List<Own> list) {
         final ArrayList<Own> l = new ArrayList<>();
         for (Own o : list) {
             if (o != null && o.sig != null && !TextUtils.isEmpty(o.text) && l.size() < MAX_OWN) {
@@ -373,59 +386,53 @@ public final class SolegramSignature {
             }
         } catch (Throwable ignore) {
         }
-        ownList = l;
-        // the first one is also kept where older versions (and a settings export) look for it
+        ownLists.put(userId, l);
+        // the first one is also kept under the old names (a settings export carries them for older versions)
         SolegramConfig.prefs().edit()
-            .putString(KEY_LIST, a.toString())
-            .putString(KEY_OWN, l.isEmpty() ? "" : l.get(0).text)
-            .putString(KEY_FROM, l.isEmpty() || l.get(0).author == null ? "" : l.get(0).author.encodePref())
+            .putString(SolegramOwnProfile.key(KEY_LIST, userId), a.toString())
+            .putString(SolegramOwnProfile.key(KEY_OWN, userId), l.isEmpty() ? "" : l.get(0).text)
+            .putString(SolegramOwnProfile.key(KEY_FROM, userId), l.isEmpty() || l.get(0).author == null ? "" : l.get(0).author.encodePref())
             .apply();
     }
 
     /** Adds a signature (drawn here, or received; {@code from} null = the person's own drawing). False: the list is full. */
-    public static boolean addOwn(String text, @Nullable Author from) {
+    public static boolean addOwn(int account, String text, @Nullable Author from) {
         final Sig sig = text == null ? null : decode(text);
-        final ArrayList<Own> l = new ArrayList<>(ownAll());
+        final ArrayList<Own> l = new ArrayList<>(ownAll(account));
         if (sig == null || l.size() >= MAX_OWN) {
             return false;
         }
         l.add(new Own(text, sig, from));
-        setOwnAll(l);
+        setOwnAll(account, l);
         return true;
     }
 
     /** Puts a new text (moved / resized) in place of the signature at {@code index}, keeping who drew it. */
-    public static void replaceOwn(int index, String text) {
+    public static void replaceOwn(int account, int index, String text) {
         final Sig sig = text == null ? null : decode(text);
-        final ArrayList<Own> l = new ArrayList<>(ownAll());
+        final ArrayList<Own> l = new ArrayList<>(ownAll(account));
         if (sig == null || index < 0 || index >= l.size()) {
             return;
         }
         l.set(index, new Own(text, sig, l.get(index).author));
-        setOwnAll(l);
+        setOwnAll(account, l);
     }
 
-    public static void removeOwn(int index) {
-        final ArrayList<Own> l = new ArrayList<>(ownAll());
+    public static void removeOwn(int account, int index) {
+        final ArrayList<Own> l = new ArrayList<>(ownAll(account));
         if (index >= 0 && index < l.size()) {
             l.remove(index);
-            setOwnAll(l);
+            setOwnAll(account, l);
         }
     }
 
-    public static boolean canAddOwn() {
-        return ownAll().size() < MAX_OWN;
+    public static boolean canAddOwn(int account) {
+        return ownAll(account).size() < MAX_OWN;
     }
 
     /** The settings were reloaded (an import, a reset): the own signatures are read again. */
     static synchronized void forgetOwn() {
-        ownList = null;
-    }
-
-    /** The first own signature's text ("" none) — what older versions share and show. */
-    public static String ownText() {
-        final ArrayList<Own> l = ownAll();
-        return l.isEmpty() ? "" : l.get(0).text;
+        ownLists.clear();
     }
 
     /** Who drew a signature: a user (id + the name they had then) or nobody known (anonymous). */
@@ -526,9 +533,9 @@ public final class SolegramSignature {
         return i == 0 ? base : base + i;
     }
 
-    /** The own signatures' part of the shared style, within {@code budget} characters. */
-    static String ownStyleSuffix(int budget) {
-        final ArrayList<Own> l = ownAll();
+    /** An own account's signatures as their part of the shared style, within {@code budget} characters. */
+    static String ownStyleSuffix(long userId, int budget) {
+        final ArrayList<Own> l = ownOf(userId);
         final StringBuilder sb = new StringBuilder();
         int slot = 0;
         for (int i = 0; i < l.size(); i++) {
@@ -737,7 +744,7 @@ public final class SolegramSignature {
                     return NONE;
                 }
                 // made once per own list (this runs on every header frame and touch)
-                final ArrayList<Own> own = ownAll();
+                final ArrayList<Own> own = ownOf(userId);
                 final Object[] cached = ownShown;
                 if (cached != null && cached[0] == own) {
                     //noinspection unchecked

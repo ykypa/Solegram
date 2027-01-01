@@ -111,7 +111,7 @@ public class SolegramSignatureListSheet extends BottomSheet {
         rows.removeAllViews();
         pictures.clear(); // (left to the GC: a removed row may still be drawn in this frame's leftovers)
         final Context context = getContext();
-        final ArrayList<SolegramSignature.Own> list = SolegramSignature.ownAll();
+        final ArrayList<SolegramSignature.Own> list = SolegramSignature.ownAll(account);
         for (int i = 0; i < list.size(); i++) {
             final int index = i;
             final SolegramSignature.Own own = list.get(i);
@@ -156,7 +156,7 @@ public class SolegramSignatureListSheet extends BottomSheet {
             bin.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider), 0.12f), Theme.RIPPLE_MASK_CIRCLE_20DP));
             bin.setContentDescription(getString(R.string.SG_SignatureDelete));
             bin.setOnClickListener(v -> {
-                SolegramSignature.removeOwn(index);
+                SolegramSignature.removeOwn(account, index);
                 changed();
                 fill();
             });
@@ -177,14 +177,14 @@ public class SolegramSignatureListSheet extends BottomSheet {
             rows.addView(empty, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
         }
         // the shared profile style has limited room: say when some signatures show only to the person
-        final int shared = SolegramProfileCard.sharedSignatureCount();
+        final int shared = SolegramProfileCard.sharedSignatureCount(account);
         if (shared < list.size()) {
             note.setText(LocaleController.formatString(R.string.SG_SignaturesNotShared, shared, list.size()));
             note.setVisibility(android.view.View.VISIBLE);
         } else {
             note.setVisibility(android.view.View.GONE);
         }
-        final boolean canAdd = SolegramSignature.canAddOwn();
+        final boolean canAdd = SolegramSignature.canAddOwn(account);
         addButton.setEnabled(canAdd);
         addButton.setAlpha(canAdd ? 1f : 0.5f);
         addButton.setText(canAdd ? getString(R.string.SG_SignatureAdd)

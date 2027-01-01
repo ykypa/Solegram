@@ -90,6 +90,8 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public final static int VIEW_TYPE_INVITE_CONTACT_CELL = 8;
     public final static int VIEW_TYPE_PUBLIC_POST = 9;
     public final static int VIEW_TYPE_EMPTY_RESULT = 10;
+    /** Solegram: "Open profile by ID", on top when the query is nothing but an id; its item is the id (a Long). */
+    public final static int VIEW_TYPE_SG_PROFILE_ID = 11;
 
     public static enum Filter {
         All(0, R.string.SearchMessagesFilterAll, R.string.SearchMessagesFilterAllFrom),
@@ -1109,12 +1111,53 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     int waitingResponseCount;
 
+    // region Solegram: a profile by its numeric id
+    private long sgProfileId;
+    private TLObject sgProfilePeer;
+
+    private void sgUpdateProfileId(String text) {
+        final boolean here = dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && dialogsActivity != null
+            && (dialogsActivity.getArguments() == null || !dialogsActivity.getArguments().getBoolean("onlySelect", false))
+            && (delegate == null || delegate.getSearchForumDialogId() == 0);
+        final long id = here ? com.solegram.messenger.SolegramPeerFinder.parseId(text) : 0;
+        if (id == sgProfileId) {
+            return;
+        }
+        sgProfileId = id;
+        sgProfilePeer = null;
+        if (id != 0) {
+            // who it is, when this phone knows; Telegram is asked only on a tap
+            com.solegram.messenger.SolegramPeerFinder.findLocally(currentAccount, id, peer -> {
+                if (peer != null && id == sgProfileId) {
+                    sgProfilePeer = peer;
+                    notifyDataSetChanged();
+                }
+            });
+        }
+    }
+
+    /** Rows above everything else: 1 with the id row, else 0. */
+    private int sgTopRows() {
+        return sgProfileId != 0 && searchResultHashtags.isEmpty() ? 1 : 0;
+    }
+
+    private void sgBindProfileId(org.telegram.ui.Cells.UserCell cell, boolean divider) {
+        final String action = LocaleController.formatString(R.string.SG_ProfileById, String.valueOf(sgProfileId));
+        if (sgProfilePeer != null) {
+            cell.setData(sgProfilePeer, null, action, 0, divider);
+        } else {
+            cell.setData("contacts", action, "", 0, divider); // one line, with the icon of a person
+        }
+    }
+    // endregion
+
     public void searchDialogs(String text, int folderId, boolean allowPublicPosts) {
         if (text != null && text.equals(lastSearchText) && (folderId == this.folderId || TextUtils.isEmpty(text))) {
             return;
         }
         lastSearchText = text;
         this.folderId = folderId;
+        sgUpdateProfileId(text);
         if (searchRunnable != null) {
             Utilities.searchQueue.cancelRunnable(searchRunnable);
             searchRunnable = null;
@@ -1374,7 +1417,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (waitingResponseCount == 3) {
             return 0;
         }
-        int count = 0;
+        int count = sgTopRows();
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }
@@ -1443,6 +1486,12 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public Object getItem(int i) {
+        if (sgTopRows() > 0) {
+            if (i == 0) {
+                return sgProfileId;
+            }
+            i--;
+        }
         if (!publicPosts.isEmpty()) {
             if (i > 0 && i - 1 < publicPosts.size()) {
                 return publicPosts.get(i - 1);
@@ -1551,6 +1600,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             return false;
         }
         if (!searchResultHashtags.isEmpty()) {
+            return false;
+        }
+        if (sgTopRows() > 0 && --i < 0) {
             return false;
         }
         if (!publicPosts.isEmpty()) {
@@ -1713,6 +1765,11 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             case VIEW_TYPE_INVITE_CONTACT_CELL:
                 view = new ProfileSearchCell(mContext);
                 break;
+            case VIEW_TYPE_SG_PROFILE_ID:
+                final org.telegram.ui.Cells.UserCell sgCell = new org.telegram.ui.Cells.UserCell(mContext, 4, 0, false, resourcesProvider);
+                sgCell.setAvatarPadding(4, 4);
+                view = sgCell;
+                break;
             case VIEW_TYPE_EMPTY_RESULT:
                 view = messagesEmptyLayout = new EmptyLayout(mContext, resourcesProvider, () -> {
                     currentMessagesFilter = Filter.All;
@@ -1748,6 +1805,11 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     @Override
     public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
         switch (holder.getItemViewType()) {
+            case VIEW_TYPE_SG_PROFILE_ID: {
+                ThemeBind.backgroundColor(holder.itemView, Theme.key_windowBackgroundWhite);
+                sgBindProfileId((org.telegram.ui.Cells.UserCell) holder.itemView, getItemCount() > 1);
+                break;
+            }
             case VIEW_TYPE_PROFILE_CELL: {
                 ProfileSearchCell cell = (ProfileSearchCell) holder.itemView;
                 ThemeBind.backgroundColor(cell, Theme.key_windowBackgroundWhite);
@@ -1797,6 +1859,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
                 }
 
+                position -= sgTopRows(); // Solegram: from here on it is counted below the id row
                 if (!publicPosts.isEmpty()) {
                     position -= publicPosts.size() + 1;
                 }
@@ -1832,7 +1895,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 int globalCount = globalSearch.isEmpty() && sponsoredPeers.isEmpty() ? 0 : globalSearchCount + sponsoredPeers.size() + 1;
                 if (!isRecent) {
                     cell.useSeparator = (
-                        position != getItemCount() - getRecentItemsCount() - 1 &&
+                        position != getItemCount() - sgTopRows() - getRecentItemsCount() - 1 &&
                         position != localCount + phoneCount2 + localServerCount - 1 &&
                         position != localCount + globalCount + phoneCount + localServerCount - 1
                     );
@@ -1965,6 +2028,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     });
                 } else {
                     int rawPosition = position;
+                    position -= sgTopRows();
                     if (!publicPosts.isEmpty()) {
                         if (position == 0) {
                             cell.setText(LocaleController.getString(R.string.PublicPostsTabs), AndroidUtilities.replaceArrows(LocaleController.getString(R.string.PublicPostsMore), false, dp(-2), dp(1)), v -> {
@@ -2230,6 +2294,12 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (!searchResultHashtags.isEmpty()) {
             return i == 0 ? VIEW_TYPE_GRAY_SECTION : VIEW_TYPE_HASHTAG_CELL;
         }
+        if (sgTopRows() > 0) {
+            if (i == 0) {
+                return VIEW_TYPE_SG_PROFILE_ID;
+            }
+            i--;
+        }
         if (!publicPosts.isEmpty()) {
             if (i == 0) return VIEW_TYPE_GRAY_SECTION;
             i--;
@@ -2302,7 +2372,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         }
         i -= localServerCount;
         if (i >= 0 && i < phoneCount) {
-            Object object = getItem(i);
+            Object object = getItem(i + sgTopRows());
             if (object instanceof String) {
                 String str = (String) object;
                 if ("section".equals(str)) {
@@ -2489,7 +2559,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (waitingResponseCount == 3) {
             return 0;
         }
-        int count = 0;
+        int count = sgTopRows();
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }

@@ -183,6 +183,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         private CharSequence subText;
     }
 
+    /** Solegram: the look this account chose in Solegram (each account of the app has its own). */
+    private com.solegram.messenger.SolegramOwnProfile.Own sgOwnLook() {
+        return com.solegram.messenger.SolegramOwnProfile.ofAccount(currentAccount);
+    }
+
     private class Page extends FrameLayout {
 
         private ProfilePreview profilePreview;
@@ -423,12 +428,12 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             colorPicker.setSelected(selectedColor, false);
                             if (type == PAGE_PROFILE && !isChannel) {
                                 // Solegram: own colours, as one more circle among the palette's
-                                colorPicker.sgSetCustom(true, com.solegram.messenger.SolegramSelfColors.customColor1(), com.solegram.messenger.SolegramSelfColors.customColor2());
+                                colorPicker.sgSetCustom(true, sgOwnLook().custom1, sgOwnLook().custom2);
                                 if (sgOwnPeerColor() != null) {
                                     colorPicker.setSelected(PeerColorGrid.SG_CUSTOM_ID, false);
                                 }
                             } else if (type == PAGE_NAME && !isChannel) {
-                                final int n1 = com.solegram.messenger.SolegramSelfColors.nameCustom1(), n2 = com.solegram.messenger.SolegramSelfColors.nameCustom2();
+                                final int n1 = sgOwnLook().nameCustom1, n2 = sgOwnLook().nameCustom2;
                                 colorPicker.sgSetCustom(true, n1, n2 != 0 ? n2 : n1);
                                 if (n1 != 0) {
                                     colorPicker.setSelected(PeerColorGrid.SG_CUSTOM_ID, false);
@@ -443,14 +448,14 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                     }
                                     return;
                                 }
-                                if (type == PAGE_PROFILE && !isChannel && com.solegram.messenger.SolegramSelfColors.customColor1() != 0) {
+                                if (type == PAGE_PROFILE && !isChannel && sgOwnLook().custom1 != 0) {
                                     // a palette colour instead of the own ones
-                                    com.solegram.messenger.SolegramSelfColors.saveCustomColors(0, 0);
+                                    com.solegram.messenger.SolegramSelfColors.saveCustomColors(currentAccount, 0, 0);
                                     colorPicker.sgSetCustom(true, 0, 0);
                                     com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount);
                                 }
-                                if (type == PAGE_NAME && !isChannel && com.solegram.messenger.SolegramSelfColors.nameCustom1() != 0) {
-                                    com.solegram.messenger.SolegramSelfColors.saveNameCustomColors(0, 0);
+                                if (type == PAGE_NAME && !isChannel && sgOwnLook().nameCustom1 != 0) {
+                                    com.solegram.messenger.SolegramSelfColors.saveNameCustomColors(currentAccount, 0, 0);
                                     colorPicker.sgSetCustom(true, 0, 0);
                                     sgNameStyleChanged();
                                 }
@@ -574,19 +579,19 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                                 textCell.setTextAndValue(getString(R.string.SG_ProfileLinksMine), "", true);
                             } else if (position == sgMusicEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NowPlayingPatternProfile),
-                                    getString(com.solegram.messenger.SolegramConfig.profileMusicEmoji != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
+                                    getString(sgOwnLook().musicEmoji != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgNameEmojiRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_NameEmoji),
-                                    getString(com.solegram.messenger.SolegramNameEmoji.get() != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
+                                    getString(com.solegram.messenger.SolegramNameEmoji.get(currentAccount) != 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgSignatureRow) {
-                                final int sgSigns = com.solegram.messenger.SolegramSignature.ownAll().size();
+                                final int sgSigns = com.solegram.messenger.SolegramSignature.ownAll(currentAccount).size();
                                 textCell.setTextAndValue(getString(R.string.SG_SignaturesTitle),
                                     sgSigns == 0 ? getString(R.string.SG_TitleEmojiNone) : String.valueOf(sgSigns), false);
                             } else if (position == sgAvatarShapeRow) {
                                 textCell.setTextAndValue(getString(R.string.SG_OwnAvatarShape),
-                                    getString(com.solegram.messenger.SolegramConfig.ownAvatarShape >= 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
+                                    getString(sgOwnLook().avatarShape >= 0 ? R.string.SG_TitleEmojiSet : R.string.SG_TitleEmojiNone), false);
                             } else if (position == sgNameEffectRow) {
-                                final int effect = com.solegram.messenger.SolegramNameEffect.own();
+                                final int effect = com.solegram.messenger.SolegramNameEffect.own(currentAccount);
                                 textCell.setTextAndValue(getString(R.string.SG_NameEffect),
                                     getString(com.solegram.messenger.SolegramNameEffect.nameOf(com.solegram.messenger.SolegramNameEffect.kindOf(effect))), false);
                             }
@@ -787,14 +792,14 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     com.solegram.messenger.ui.SolegramProfileLinksSheet.show(PeerColorActivity.this);
                 } else if (position == sgMusicEmojiRow) {
                     com.solegram.messenger.SolegramTitleEmoji.showPicker(PeerColorActivity.this, view, 0, 0, null, null, null,
-                        com.solegram.messenger.SolegramConfig.profileMusicEmoji, id -> {
-                            com.solegram.messenger.SolegramConfig.putLong("profileMusicEmoji", id == null ? 0 : id);
+                        sgOwnLook().musicEmoji, id -> {
+                            com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putLong(com.solegram.messenger.SolegramOwnProfile.MUSIC_EMOJI, id == null ? 0 : id).apply();
                             // others read it from the profile card
                             com.solegram.messenger.SolegramProfileCard.syncMusicEmoji(currentAccount, null);
                         }, () -> listAdapter.notifyItemChanged(position));
                 } else if (position == sgNameEmojiRow) {
                     com.solegram.messenger.SolegramTitleEmoji.showPicker(PeerColorActivity.this, view, 0, 0, null, null, null,
-                        com.solegram.messenger.SolegramNameEmoji.get(), com.solegram.messenger.SolegramNameEmoji::set, () -> listAdapter.notifyItemChanged(position));
+                        com.solegram.messenger.SolegramNameEmoji.get(currentAccount), id -> com.solegram.messenger.SolegramNameEmoji.set(currentAccount, id == null ? 0 : id), () -> listAdapter.notifyItemChanged(position));
                 } else if (position == sgAvatarShapeRow) {
                     sgShowAvatarShapeSheet(position);
                 } else if (position == sgSignatureRow) {
@@ -807,7 +812,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         }
                     };
                     // no signatures yet: straight to drawing one; otherwise the list (move, resize, remove, add)
-                    if (com.solegram.messenger.SolegramSignature.ownAll().isEmpty()) {
+                    if (com.solegram.messenger.SolegramSignature.ownAll(currentAccount).isEmpty()) {
                         com.solegram.messenger.ui.SolegramSignatureSheet.show(getParentActivity(), currentAccount, getResourceProvider(), sgChanged);
                     } else {
                         com.solegram.messenger.ui.SolegramSignatureListSheet.show(getParentActivity(), currentAccount, getResourceProvider(), sgChanged);
@@ -821,8 +826,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 } else if (position >= sgTilesStartRow && position < sgTilesEndRow && sgSection != null) {
                     sgSection.toggle(sgSection.rows().get(position - sgTilesStartRow));
                 } else if (position == clearRow) {
-                    if (!isChannel && com.solegram.messenger.SolegramSelfColors.customColor1() != 0) {
-                        com.solegram.messenger.SolegramSelfColors.saveCustomColors(0, 0);
+                    if (!isChannel && sgOwnLook().custom1 != 0) {
+                        com.solegram.messenger.SolegramSelfColors.saveCustomColors(currentAccount, 0, 0);
                         com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount);
                         if (peerColorPicker != null) {
                             peerColorPicker.sgSetCustom(true, 0, 0);
@@ -1172,11 +1177,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 // Solegram: own colours (the profile's gradient, the name's colour) and Solegram's colour ids: the icons
                 // take that colour too, not Telegram's first palette colour
                 if (!isChannel && selectedEmojiCollectible == null) {
-                    if (type == PAGE_PROFILE && com.solegram.messenger.SolegramSelfColors.customColor1() != 0) {
-                        return com.solegram.messenger.SolegramSelfColors.customColor1() | 0xFF000000;
+                    if (type == PAGE_PROFILE && sgOwnLook().custom1 != 0) {
+                        return sgOwnLook().custom1 | 0xFF000000;
                     }
-                    if (type == PAGE_NAME && com.solegram.messenger.SolegramSelfColors.nameCustom1() != 0) {
-                        return com.solegram.messenger.SolegramSelfColors.nameCustom1() | 0xFF000000;
+                    if (type == PAGE_NAME && sgOwnLook().nameCustom1 != 0) {
+                        return sgOwnLook().nameCustom1 | 0xFF000000;
                     }
                 }
                 if (com.solegram.messenger.SolegramCustomColors.isCustom(selectedColor)) {
@@ -1376,7 +1381,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             iconRow = rowCount++;
             infoRow = rowCount++;
             if ((type == PAGE_PROFILE) && (selectedColor >= 0 || selectedEmojiCollectible != null || selectedPeerCollectible != null
-                    || !isChannel && com.solegram.messenger.SolegramSelfColors.customColor1() != 0)) {
+                    || !isChannel && sgOwnLook().custom1 != 0)) {
                 clearRow = rowCount++;
                 shadowRow = rowCount++;
             }
@@ -1501,7 +1506,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             if (isChannel || type != PAGE_PROFILE || selectedEmojiCollectible != null) {
                 return null;
             }
-            return MessagesController.PeerColor.fromCustom(com.solegram.messenger.SolegramSelfColors.customColor1(), com.solegram.messenger.SolegramSelfColors.customColor2());
+            return MessagesController.PeerColor.fromCustom(sgOwnLook().custom1, sgOwnLook().custom2);
         }
 
         /** Own colours of the profile: a sheet with the gradient's two ends, live on the preview. */
@@ -1523,7 +1528,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             title.setPadding(AndroidUtilities.dp(22), 0, AndroidUtilities.dp(22), AndroidUtilities.dp(8));
             box.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             final com.solegram.messenger.ui.SolegramAvatarShapePicker picker = new com.solegram.messenger.ui.SolegramAvatarShapePicker(ctx, currentAccount, true, shape -> {
-                com.solegram.messenger.SolegramConfig.putInt("ownAvatarShape", shape);
+                com.solegram.messenger.SolegramOwnProfile.edit(currentAccount).putInt(com.solegram.messenger.SolegramOwnProfile.AVATAR_SHAPE, shape).apply();
                 com.solegram.messenger.SolegramNameEmojiShare.scheduleSync(); // → Solegram's cloud: others see it
                 com.solegram.messenger.ui.SolegramSettingsActivity.redrawEverything();
                 if (listAdapter != null && position >= 0) {
@@ -1551,14 +1556,14 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             final boolean dark = Theme.isCurrentThemeDark();
             final MessagesController.PeerColors pcs = MessagesController.getInstance(currentAccount).profilePeerColors;
             final MessagesController.PeerColor palette = pcs != null && selectedColor >= 0 ? pcs.getColor(selectedColor) : null;
-            int c1 = com.solegram.messenger.SolegramSelfColors.customColor1(), c2 = com.solegram.messenger.SolegramSelfColors.customColor2();
+            int c1 = sgOwnLook().custom1, c2 = sgOwnLook().custom2;
             if (c1 == 0 || c2 == 0) {
                 // start from what the profile shows now
                 c1 = palette != null ? palette.getBgColor1(dark) : 0xFF3B82C4;
                 c2 = palette != null ? palette.getBgColor2(dark) : 0xFF2A5F96;
             }
             final com.solegram.messenger.ui.SolegramGradientPickerSheet sheet = new com.solegram.messenger.ui.SolegramGradientPickerSheet(getParentActivity(), getResourceProvider(), c1, c2, (top, bottom) -> {
-                com.solegram.messenger.SolegramSelfColors.saveCustomColors(top, bottom);
+                com.solegram.messenger.SolegramSelfColors.saveCustomColors(currentAccount, top, bottom);
                 if (peerColorPicker != null) {
                     peerColorPicker.sgSetCustom(true, top, bottom);
                 }
@@ -1585,7 +1590,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             final int base = selectedColor >= 0 && selectedColor < 7
                 ? Theme.getColor(Theme.keys_avatar_nameInMessage[selectedColor], getResourceProvider())
                 : (pcs != null && pcs.getColor(selectedColor) != null ? pcs.getColor(selectedColor).getColor(0, getResourceProvider()) : 0xFF3B82C4);
-            int c1 = com.solegram.messenger.SolegramSelfColors.nameCustom1(), c2 = com.solegram.messenger.SolegramSelfColors.nameCustom2();
+            int c1 = sgOwnLook().nameCustom1, c2 = sgOwnLook().nameCustom2;
             if (c1 == 0) {
                 c1 = base;
                 c2 = base;
@@ -1593,7 +1598,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 c2 = c1;
             }
             final com.solegram.messenger.ui.SolegramGradientPickerSheet sheet = new com.solegram.messenger.ui.SolegramGradientPickerSheet(getParentActivity(), getResourceProvider(), c1, c2, (first, second) -> {
-                com.solegram.messenger.SolegramSelfColors.saveNameCustomColors(first, second);
+                com.solegram.messenger.SolegramSelfColors.saveNameCustomColors(currentAccount, first, second);
                 if (peerColorPicker != null) {
                     peerColorPicker.sgSetCustom(true, first, second);
                     peerColorPicker.setSelected(PeerColorGrid.SG_CUSTOM_ID, true);
@@ -1746,7 +1751,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         public void updateProfilePreview(boolean animated) {
             if (peerColorPicker != null) {
                 final boolean sgCustomOn = type == PAGE_NAME
-                    ? !isChannel && com.solegram.messenger.SolegramSelfColors.nameCustom1() != 0
+                    ? !isChannel && sgOwnLook().nameCustom1 != 0
                     : sgOwnPeerColor() != null;
                 peerColorPicker.setSelected(sgCustomOn ? PeerColorGrid.SG_CUSTOM_ID : selectedColor, animated);
             }
@@ -1796,7 +1801,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             msg.notime = true;
                             if (peerColorPicker != null) {
                                 msg.overrideLinkColor = peerColorPicker.getColorId() == PeerColorGrid.SG_CUSTOM_ID
-                                    ? com.solegram.messenger.SolegramSelfColors.ownNameCustomId() : peerColorPicker.getColorId();
+                                    ? sgOwnLook().nameCustomId() : peerColorPicker.getColorId();
                             }
                             msg.overrideLinkEmoji = selectedEmoji;
                             msg.overrideLinkPeerColor = selectedPeerCollectible;
@@ -2388,7 +2393,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     return;
                 }
                 // Solegram: the colours and patterns are kept on this device, only the user sees them
-                com.solegram.messenger.SolegramSelfColors.save(namePage.selectedColor, namePage.selectedEmoji, profilePage.selectedColor, profilePage.selectedEmoji);
+                com.solegram.messenger.SolegramSelfColors.save(currentAccount, namePage.selectedColor, namePage.selectedEmoji, profilePage.selectedColor, profilePage.selectedEmoji);
                 // Solegram: onto the profile card too, so others with Solegram see the profile's colour and emoji
                 com.solegram.messenger.SolegramProfileCard.syncProfileStyle(currentAccount);
                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
@@ -4286,7 +4291,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
             // Solegram: the own profile signature, as others see it (under the avatar and the name)
             if (!isChannel) {
-                final java.util.ArrayList<com.solegram.messenger.SolegramSignature.Own> sgSigs = com.solegram.messenger.SolegramSignature.ownAll();
+                final java.util.ArrayList<com.solegram.messenger.SolegramSignature.Own> sgSigs = com.solegram.messenger.SolegramSignature.ownAll(currentAccount);
                 if (!sgSigs.isEmpty()) {
                     canvas.save();
                     canvas.clipRect(0, 0, getWidth(), getHeight());
