@@ -10686,6 +10686,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     public void onRenderedFirstFrame() {
                         super.onRenderedFirstFrame();
                         firstFrameRendered = true;
+                        sgGlassFrameChanged(); // Solegram: also comes after a seek: a paused video shows another frame under its glass
                         if (usedSurfaceView) {
                             containerView.invalidate();
                         }
@@ -23959,9 +23960,44 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private float sgGlassFrameAlpha;
     private final Paint sgGlassFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
+    private final Runnable sgGlassFrameAgain = () -> {
+        if (containerView != null && videoPlayer != null && !videoPlayer.isPlaying()) {
+            sgGlassFrameAt = 0;
+            containerView.invalidate();
+        }
+    };
+
+    /** Another frame of the video (a seek): the glass takes a new copy of it even while the video is paused. */
+    private void sgGlassFrameChanged() {
+        sgGlassFrameAt = 0;
+        if (containerView == null || !sgNeedsGlassFrame()) {
+            return;
+        }
+        containerView.invalidate();
+        // told when the decoder lets the frame go, which may be before it is on the surface: once more a little later
+        // (a playing video is copied all the time anyway)
+        AndroidUtilities.cancelRunOnUIThread(sgGlassFrameAgain);
+        AndroidUtilities.runOnUIThread(sgGlassFrameAgain, 120);
+    }
+
     private boolean sgNeedsGlassFrame() {
-        // only while the controls (and so the glass over the video) are shown
-        return sgLiquidGlass() && videoPlayer != null && isActionBarVisible && (usedSurfaceView || !BLUR_RENDERNODE());
+        return sgLiquidGlass() && videoPlayer != null && (usedSurfaceView || !BLUR_RENDERNODE()) && sgGlassOverVideo();
+    }
+
+    /**
+     * Some glass is on the screen over the video. isActionBarVisible alone is not enough: it turns false the moment the
+     * controls START to fade out, and the centre buttons stay while the video is paused; without the copy of the frame
+     * the glass had only the hole of the SurfaceView to show (flat grey).
+     */
+    private boolean sgGlassOverVideo() {
+        if (isActionBarVisible || actionBar != null && actionBar.getVisibility() == View.VISIBLE && actionBar.getAlpha() > 0.01f) {
+            return true;
+        }
+        final PhotoProgressView centre = photoProgressViews[0];
+        // (the same live photos as in drawProgress have no centre buttons)
+        return centre != null && sgTrioActive() && !(centerImageIsLivePhoto && (isUnalivePhoto() || currentMessageObject != null))
+            && (centre.backgroundState == PROGRESS_PLAY || centre.backgroundState == PROGRESS_PAUSE)
+            && centre.calculateAlpha() > 0.004f;
     }
 
     private void sgGrabGlassFrame(float alpha) {
