@@ -205,7 +205,7 @@ public final class SolegramMessageMenu {
             if (!SolegramInlineTranslate.isShownNow(target) && com.solegram.messenger.ui.SolegramLanguagePicker.enabled()) {
                 // the language to translate into is picked first
                 com.solegram.messenger.ui.SolegramLanguagePicker.show(chat, org.telegram.ui.Components.TranslateAlert2.getToLanguage(),
-                    lang -> SolegramInlineTranslate.toggle(chat, target, lang));
+                    lang -> SolegramInlineTranslate.toggle(chat, target, lang), null);
             } else {
                 SolegramInlineTranslate.toggle(chat, target);
             }

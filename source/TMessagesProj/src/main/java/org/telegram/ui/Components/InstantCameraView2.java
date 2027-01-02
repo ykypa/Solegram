@@ -104,6 +104,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final boolean secretChat;
     /** Only the circle and one camera, no display metadata: a secret chat, or the server hasn't enabled them. Read once per recording. */
     private boolean plainRound;
+    private boolean sgTwoCameras;
     private final View parentView;
     private final CameraContainer cameraContainer;
     private final RoundVideoProgressView progressView;
@@ -665,6 +666,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
                 .setDisplayMetadataEnabled(!plainRound)
+                .sgSetTwoCameras(sgTwoCameras)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
@@ -1234,7 +1236,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void setDualEnabled(boolean enabled, boolean animated) {
-        dualButton.setVisibility(plainRound || isDualRuledOut() ? GONE : VISIBLE);
+        dualButton.setVisibility(!sgTwoCameras || isDualRuledOut() ? GONE : VISIBLE);
         dualButton.setEnabled(enabled);
         dualButton.setClickable(enabled);
         dualButton.animate().cancel();
@@ -1250,7 +1252,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updatePlainRound() {
-        plainRound = secretChat || !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
+        plainRound = secretChat; // Solegram: shapes for every account, see SolegramRoundShapes
+        sgTwoCameras = !plainRound && com.solegram.messenger.SolegramRoundShapes.twoCameras(currentAccount);
     }
 
     /** A dimmed island says "not now"; where both cameras cannot be had at all there is no island. */
@@ -1260,7 +1263,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void updateDualAvailability() {
         if (dualButton == null || session == null) return;
-        final boolean available = !plainRound && session.isDualPipAvailable();
+        final boolean available = sgTwoCameras && session.isDualPipAvailable();
         if (available == dualButton.isEnabled()) {
             if (!available && dualButton.getVisibility() == VISIBLE && isDualRuledOut()) setDualEnabled(false, false);
             return;
@@ -2476,6 +2479,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         );
         entry.ttl = options.ttl;
         entry.effectId = options.effectId;
+        final TelegramRoundVideoUpload sgUpload = upload;
         sgSend(entry, info, () -> {
             delegate.sendMedia(
                     entry,
@@ -2486,8 +2490,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     false,
                     options.stars
             );
-            if (upload != null) upload.release(false);
-            upload = null;
+            if (sgUpload != null) sgUpload.release(false);
+            if (upload == sgUpload) upload = null; // Solegram: still this recording's (effects may have taken a while)
             MediaController.getInstance().requestRecordAudioFocus(false);
             if (sendDetached) {
                 // Released by the session itself right after this completion callback.
@@ -3057,15 +3061,21 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void sgSend(MediaController.PhotoEntry entry, VideoEditedInfo info, Runnable send) {
         final com.solegram.messenger.ui.SolegramRoundEditorHost editor = sgEditor;
         sgStopVoice();
-        if (editor == null || !editor.isActive()) {
-            send.run();
-            return;
+        final boolean edited = editor != null && editor.isActive();
+        final int filter = edited ? editor.getFilter() : com.solegram.messenger.SolegramRoundFx.F_NONE;
+        final int voice = !edited || info.muted ? com.solegram.messenger.SolegramVoiceEffects.NONE : editor.getSelectedVoice();
+        if (edited) {
+            // the circle keeps the effect's look while it is made and while it flies into the chat
+            editor.close(true, true);
         }
-        final int filter = editor.getFilter();
-        final int voice = info.muted ? com.solegram.messenger.SolegramVoiceEffects.NONE : editor.getSelectedVoice();
-        // the circle keeps the effect's look while it is made and while it flies into the chat
-        editor.close(true, true);
-        if (filter == com.solegram.messenger.SolegramRoundFx.F_NONE && voice == com.solegram.messenger.SolegramVoiceEffects.NONE) {
+        // the server does not take shapes from this account: the shape goes in the picture
+        final org.telegram.tlgen.TLGen_VideoMessageDisplayMetadata shape =
+            info.displayMetadata != null && com.solegram.messenger.SolegramRoundShapes.inPicture(currentAccount) ? info.displayMetadata : null;
+        if (shape != null) {
+            info.displayMetadata = null;
+        }
+        final boolean effects = filter != com.solegram.messenger.SolegramRoundFx.F_NONE || voice != com.solegram.messenger.SolegramVoiceEffects.NONE;
+        if (!effects && shape == null) {
             send.run();
             return;
         }
@@ -3076,14 +3086,31 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         final File src = new File(entry.path);
         // not next to the recorder's own files: it clears its folder when it closes, before the upload is done
         final File dst = new File(org.telegram.messenger.FileLoader.getDirectory(org.telegram.messenger.FileLoader.MEDIA_DIR_CACHE), "sg_round_" + System.currentTimeMillis() + ".mp4");
+        final int frameWidth = info.resultWidth, frameHeight = info.resultHeight;
+        final TelegramRoundVideoUpload sgUpload = upload;
         new Thread(() -> {
-            final boolean ok = com.solegram.messenger.SolegramRoundRender.render(src.getAbsolutePath(), dst.getAbsolutePath(), filter, voice, null);
+            boolean allDone = !effects || com.solegram.messenger.SolegramRoundRender.render(src.getAbsolutePath(), dst.getAbsolutePath(), filter, voice, null) && dst.length() > 0;
+            boolean changed = effects && allDone;
+            if (shape != null) {
+                final File shaped = new File(dst.getParentFile(), "sg_round_s" + System.currentTimeMillis() + ".mp4");
+                if (org.telegram.utils.roundvideo.RoundVideoExport.bake(changed ? dst : src, shaped, shape, frameWidth, frameHeight, RoundVideoSession.VIDEO_TIMESCALE)
+                    && shaped.length() > 0 && (!dst.exists() || dst.delete()) && shaped.renameTo(dst)) {
+                    changed = true;
+                } else {
+                    shaped.delete();
+                    allDone = false;
+                }
+            }
+            final boolean ok = changed && dst.length() > 0, whole = allDone, square = shape != null && allDone;
             AndroidUtilities.runOnUIThread(() -> {
                 try {
                     progress.dismiss();
                 } catch (Throwable ignore) {
                 }
-                if (ok && dst.length() > 0) {
+                if (ok) {
+                    if (square) { // (the baked picture is the round's square, whatever frame it came from)
+                        info.resultWidth = info.originalWidth = info.resultHeight = info.originalHeight = Math.min(frameWidth, frameHeight);
+                    }
                     entry.path = dst.getAbsolutePath();
                     info.originalPath = dst.getAbsolutePath();
                     info.file = null;
@@ -3093,12 +3120,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     info.estimatedSize = dst.length();
                     info.filterState = null;
                     info.sgForceConvert = false;
-                    if (upload != null) {
-                        upload.release(true);
-                        upload = null;
+                    if (sgUpload != null) { // (a new recording may have its own by now)
+                        sgUpload.release(true);
+                        if (upload == sgUpload) {
+                            upload = null;
+                        }
                     }
+                    src.delete(); // sent as the new file
                 } else {
                     dst.delete();
+                }
+                if (!whole) {
                     BulletinFactory.of(this, resourcesProvider).createErrorBulletin(LocaleController.getString(R.string.SG_RoundFxFailed)).show();
                 }
                 send.run();

@@ -8174,7 +8174,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
 
+        final boolean sgShaped = com.solegram.messenger.SolegramRoundShapes.isShaped(req); // Solegram: a round with a shape
         newMsgObj.reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (sgShaped && com.solegram.messenger.SolegramRoundShapes.canGoPlain(req, error) && !FileRefController.isFileRefError(error.text)) {
+                AndroidUtilities.runOnUIThread(() -> { // the server may not take shapes: the same round as a plain circle
+                    com.solegram.messenger.SolegramRoundShapes.takeOff(req, newMsgObj);
+                    performSendMessageRequest(req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled);
+                });
+                return;
+            }
             if (error != null && (req instanceof TLRPC.TL_messages_sendMedia || req instanceof TLMethod_ephemeral_sendMessage || req instanceof TLMethod_messages_editMessage || req instanceof TLMethod_messages_addPollAnswer) && FileRefController.isFileRefError(error.text)) {
                 if (FileRefController.isFileRefErrorCover(error.text)) {
                     if (removeCoverFromRequest(req)) {
@@ -8510,6 +8518,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     }
                                     message.unread = value < message.id;
                                 }
+                                com.solegram.messenger.SolegramRoundShapes.onSent(currentAccount, sgShaped, newMsgObj.random_id, message);
                                 msgObj.messageOwner.post_author = message.post_author;
                                 if ((message.flags & 33554432) != 0) {
                                     msgObj.messageOwner.ttl_period = message.ttl_period;
@@ -8604,6 +8613,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         isSentError = true;
                     }
                     if (isSentError) {
+                        com.solegram.messenger.SolegramRoundShapes.onFailed(newMsgObj.random_id);
                         getMessagesStorage().markMessageAsSendError(newMsgObj, scheduled ? 1 : 0);
                         newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
                         if (error != null && error.text != null && error.text.startsWith("ALLOW_PAYMENT_REQUIRED_")) {

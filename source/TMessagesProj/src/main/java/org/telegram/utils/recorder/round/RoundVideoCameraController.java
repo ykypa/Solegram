@@ -416,6 +416,13 @@ final class RoundVideoCameraController {
     /** Height of the recorded frames (their width is the round's), fixed by the first segment: later ones append to the same track. */
     private volatile int frameHeight;
 
+    /** Solegram: false records the round's square whatever the device can (shapes without two cameras). */
+    private boolean sgPackable = true;
+
+    void sgSetPackable(boolean packable) {
+        sgPackable = packable;
+    }
+
     /** Where every segment writes how it is shown. Before the first segment. */
     void setDisplay(@NonNull RoundVideoDisplayState state, @NonNull RoundVideoDisplayLog log) {
         displayState = state;
@@ -463,7 +470,7 @@ final class RoundVideoCameraController {
 
     /** Taller frames on devices that can show both cameras, so both fit in them; the round's square elsewhere. */
     private int chooseFrameHeight(int frameRate) {
-        if (dualActiveMode && displayState != null) {
+        if (dualActiveMode && displayState != null && sgPackable) {
             final int packed = RoundVideoFramePacking.frameHeight(outputSize);
             if (RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
                 return packed;

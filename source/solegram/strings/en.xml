@@ -2756,4 +2756,8 @@
     <string name="SG_ProfileByIdNoneChat">Telegram doesn’t give a group or channel by this ID: this account has never seen it</string>
     <string name="SG_ForwardAsLink">Forward as a link</string>
     <string name="SG_LinkSent">Link sent</string>
+    <string name="SG_TranslateAsk">Ask for the language every time</string>
+    <string name="SG_TranslateAskInfo">Off: messages are translated into the language below at once</string>
+    <string name="SG_TranslateAlways">Always use this language, don\'t ask again</string>
+    <string name="SG_RoundShapeRefused">Telegram didn\'t accept the shape: this video message went as a circle, the next ones will have the shape in the video itself</string>
 </resources>

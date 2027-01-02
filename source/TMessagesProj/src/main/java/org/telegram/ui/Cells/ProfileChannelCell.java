@@ -387,6 +387,50 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
             });
         }
 
+        /**
+         * Solegram: the newest post of a channel with no known message (the one linked to a discussion group). Asked from
+         * the server at once: the stored posts of a channel one is not in may be old ones.
+         */
+        public void solegramFetchLast(TLGen_Chat channel) {
+            if (loaded || loading || channel == null) {
+                return;
+            }
+            final int thisSearchId = ++this.searchId;
+            loading = true;
+            this.channel_id = channel.id;
+            this.message_id = 0;
+            final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
+            req.peer = MessagesController.getInputPeer(channel);
+            req.limit = 10; // (an album is up to ten messages)
+            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (thisSearchId != searchId) {
+                    return;
+                }
+                if (!(response instanceof TLGen_messages_Messages)) {
+                    done(true);
+                    return;
+                }
+                final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
+                MessagesController.getInstance(currentAccount).putUsers(res.users, false);
+                MessagesController.getInstance(currentAccount).putChats(res.chats, false);
+                messageObjects.clear();
+                TLRPC.Message last = null;
+                for (TLRPC.Message message : res.messages) { // newest first
+                    if (message instanceof TLRPC.TL_messageEmpty || message.action != null) {
+                        continue;
+                    }
+                    if (last == null) {
+                        last = message;
+                    } else if (last.grouped_id == 0 || message.grouped_id != last.grouped_id) {
+                        break;
+                    }
+                    message.dialog_id = -channel_id;
+                    messageObjects.add(0, new MessageObject(currentAccount, message, false, true));
+                }
+                done(false);
+            }));
+        }
+
         private ArrayList<Runnable> callbacks = new ArrayList<>();
 
         public void subscribe(Runnable callback) {

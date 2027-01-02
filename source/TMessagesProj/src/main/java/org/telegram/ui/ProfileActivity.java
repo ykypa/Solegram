@@ -628,6 +628,31 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int setAvatarRow;
     private int setAvatarSectionRow;
+    /** Solegram: the channel shown in the profile: a person's own one or the one a group is the discussion of. */
+    private long sgProfileChannelId() {
+        if (userId != 0) {
+            return userInfo != null ? userInfo.personal_channel_id : 0;
+        }
+        return chatInfo != null ? chatInfo.linked_chat_id : 0;
+    }
+
+    /** Solegram: the channel of this discussion group if it can be opened and has posts; its newest post loads once. */
+    private TLGen_Chat sgLinkedChannel() {
+        if (chatId == 0 || isTopic || currentChat == null || !currentChat.megagroup || chatInfo == null || chatInfo.linked_chat_id == 0) {
+            return null;
+        }
+        final TLGen_Chat channel = getMessagesController().getChat(chatInfo.linked_chat_id);
+        if (channel == null || ChatObject.isNotInChat(channel) && !ChatObject.isPublic(channel)) {
+            return null;
+        }
+        if (profileChannelMessageFetcher == null || profileChannelMessageFetcher.channel_id != channel.id) {
+            profileChannelMessageFetcher = new ProfileChannelCell.ChannelMessageFetcher(currentAccount);
+            profileChannelMessageFetcher.subscribe(() -> updateListAnimated(false));
+            profileChannelMessageFetcher.solegramFetchLast(channel);
+        }
+        return !profileChannelMessageFetcher.loaded || !profileChannelMessageFetcher.messageObjects.isEmpty() ? channel : null;
+    }
+
     private int channelRow;
     private int channelDividerRow;
     private int numberSectionRow;
@@ -5561,9 +5586,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == bizLocationRow) {
                 openLocation(false);
             } else if (position == channelRow) {
-                if (userInfo == null) return;
+                final long sgChannel = sgProfileChannelId();
+                if (sgChannel == 0) return;
                 Bundle args = new Bundle();
-                args.putLong("chat_id", userInfo.personal_channel_id);
+                args.putLong("chat_id", sgChannel);
+                if (chatId != 0 && !getMessagesController().checkCanOpenChat(args, this)) return;
                 presentFragment(new ChatActivity(args));
             } else if (position == solegramIdRow) {
                 com.solegram.messenger.SolegramUi.copyId(ProfileActivity.this, solegramPeerId());
@@ -13359,6 +13386,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 sharedMediaRow = rowCount++;
             }
         } else if (chatId != 0) {
+            if (sgLinkedChannel() != null) { // Solegram: the channel this group is the discussion of, above the description
+                if (emptyRow < 0 && emptyRow2 < 0) {
+                    if (hasMusic || hasBalance || peerColor != null || actionsView == null) {
+                        emptyRow2 = rowCount++;
+                    } else {
+                        emptyRow = rowCount++;
+                    }
+                }
+                channelRow = rowCount++;
+                channelDividerRow = rowCount++;
+            }
             if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) || ChatObject.isPublic(currentChat) || com.solegram.messenger.SolegramConfig.showUserId) {
                 if (emptyRow < 0 && emptyRow2 < 0) {
                     if (hasMusic || hasBalance || peerColor != null || actionsView == null) {
@@ -13399,7 +13437,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 notificationsRow = rowCount++;
             }
-            if (rowCount > 0) {
+            if (rowCount > 0 && (channelDividerRow < 0 || channelDividerRow != rowCount - 1)) { // Solegram: one gap after the channel card alone
                 infoSectionRow = rowCount++;
             }
 
@@ -16867,7 +16905,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_CHANNEL:
                     ((ProfileChannelCell) holder.itemView).set(
-                        getMessagesController().getChat(userInfo.personal_channel_id),
+                        getMessagesController().getChat(sgProfileChannelId()),
                         profileChannelMessageFetcher != null ? profileChannelMessageFetcher.messageObjects : null
                     );
                     break;

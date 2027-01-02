@@ -32,10 +32,13 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.TranslateAlert2;
+
+import com.solegram.messenger.SolegramConfig;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -57,12 +60,28 @@ public class SolegramLanguagePicker extends BottomSheet {
     private final String current;
     private String query = "";
 
-    /** Shows the picker; {@code onPicked} gets the language code. */
-    public static void show(BaseFragment fragment, String suggested, Utilities.Callback<String> onPicked) {
-        if (fragment == null || fragment.getParentActivity() == null) {
-            return;
+    /** Shows the picker; {@code onPicked} gets the language code, {@code onCancel} runs when no language was picked. */
+    public static void show(BaseFragment fragment, String suggested, Utilities.Callback<String> onPicked, Runnable onCancel) {
+        if (fragment == null || fragment.getParentActivity() == null
+            || fragment.showDialog(new SolegramLanguagePicker(fragment, suggested, onPicked, onCancel)) == null) {
+            if (onCancel != null) {
+                onCancel.run();
+            }
         }
-        fragment.showDialog(new SolegramLanguagePicker(fragment, suggested, onPicked));
+    }
+
+    /** Null once a language is picked or the picker is closed. */
+    private Runnable onCancel;
+    private final CheckBoxCell always;
+
+    @Override
+    public void dismiss() {
+        final Runnable cancel = onCancel;
+        onCancel = null;
+        super.dismiss();
+        if (cancel != null) {
+            cancel.run();
+        }
     }
 
     private static SharedPreferences prefs() {
@@ -92,8 +111,9 @@ public class SolegramLanguagePicker extends BottomSheet {
         prefs().edit().putString("recent", TextUtils.join(",", r)).apply();
     }
 
-    private SolegramLanguagePicker(BaseFragment fragment, String suggested, Utilities.Callback<String> onPicked) {
+    private SolegramLanguagePicker(BaseFragment fragment, String suggested, Utilities.Callback<String> onPicked, Runnable onCancel) {
         super(fragment.getParentActivity(), true, fragment.getResourceProvider());
+        this.onCancel = onCancel;
         this.onPicked = onPicked;
         this.current = suggested;
         this.all = TranslateController.getLanguages();
@@ -125,6 +145,12 @@ public class SolegramLanguagePicker extends BottomSheet {
         searchBox.addView(search, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         column.addView(searchBox, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42, 16, 4, 16, 8));
 
+        always = new CheckBoxCell(context, CheckBoxCell.TYPE_CHECK_BOX_ROUND, resourcesProvider);
+        always.setBackground(Theme.getSelectorDrawable(false));
+        always.setText(getString(R.string.SG_TranslateAlways), "", false, false);
+        always.setOnClickListener(v -> always.setChecked(!always.isChecked(), true));
+        column.addView(always, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 2, 0, 2, 0));
+
         list = new RecyclerListView(context);
         list.setLayoutManager(new LinearLayoutManager(context));
         list.setAdapter(new Adapter());
@@ -135,6 +161,10 @@ public class SolegramLanguagePicker extends BottomSheet {
             final String code = ((TranslateController.Language) rows.get(position)).code;
             remember(code);
             TranslateAlert2.setToLanguage(code);
+            if (always.isChecked()) {
+                SolegramConfig.putBoolean("translatePickLanguage", false); // (back on: Solegram AI settings, "Ask for the language")
+            }
+            this.onCancel = null;
             dismiss();
             onPicked.run(code);
         });
@@ -253,6 +283,6 @@ public class SolegramLanguagePicker extends BottomSheet {
 
     /** The option, on by default: ask which language before translating. */
     public static boolean enabled() {
-        return com.solegram.messenger.SolegramConfig.prefs().getBoolean("translatePickLanguage", true);
+        return SolegramConfig.getBoolean("translatePickLanguage");
     }
 }

@@ -45,8 +45,9 @@ public final class SolegramInlineTranslate {
     private SolegramInlineTranslate() {
     }
 
+    /** (without the language: picking another one for one message must not drop the translations on the screen) */
     private static String key(MessageObject message) {
-        return message.currentAccount + "_" + message.getDialogId() + "_" + message.getId() + "_" + TranslateAlert2.getToLanguage();
+        return message.currentAccount + "_" + message.getDialogId() + "_" + message.getId();
     }
 
     /** In an album the text lives in one of the items (the caption); the menu may be opened on any of them. */

@@ -2756,4 +2756,8 @@
     <string name="SG_ProfileByIdNoneChat">Telegram не отдаёт группу или канал по этому ID: этот аккаунт их не встречал</string>
     <string name="SG_ForwardAsLink">Переслать ссылкой</string>
     <string name="SG_LinkSent">Ссылка отправлена</string>
+    <string name="SG_TranslateAsk">Спрашивать язык каждый раз</string>
+    <string name="SG_TranslateAskInfo">Выключено — сообщения сразу переводятся на язык ниже</string>
+    <string name="SG_TranslateAlways">Всегда на этот язык, больше не спрашивать</string>
+    <string name="SG_RoundShapeRefused">Telegram не принял форму: кружок ушёл обычным, у следующих форма будет прямо в видео</string>
 </resources>

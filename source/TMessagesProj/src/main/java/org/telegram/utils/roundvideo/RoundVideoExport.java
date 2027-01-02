@@ -21,6 +21,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.tlgen.TLGen_VideoMessageDisplayMetadata;
 
 import java.io.File;
 import java.util.Collections;
@@ -61,7 +62,22 @@ public final class RoundVideoExport {
             return null;
         }
         final File output = new File(AndroidUtilities.getCacheDir(), "round_export_" + message.getDocument().id + "_" + System.nanoTime() + ".mp4");
+        return compose(source, output, timeline, cancelled, onProgress);
+    }
 
+    /**
+     * Solegram: the round {@code source} as {@code metadata} shows it, written to {@code output}; false on failure.
+     * {@code timebase} is the unit of the metadata's pts.
+     */
+    @WorkerThread
+    public static boolean bake(File source, File output, TLGen_VideoMessageDisplayMetadata metadata, int width, int height, int timebase) {
+        final RoundVideoTimeline timeline = RoundVideoTimeline.compile(metadata, width, height, timebase);
+        return timeline != null && compose(source, output, timeline, new AtomicBoolean(), null) != null;
+    }
+
+    @WorkerThread
+    @Nullable
+    private static File compose(File source, File output, RoundVideoTimeline timeline, AtomicBoolean cancelled, @Nullable Utilities.Callback<Float> onProgress) {
         final HandlerThread thread = new HandlerThread("RoundVideoExport");
         thread.start();
         final Handler handler = new Handler(thread.getLooper());

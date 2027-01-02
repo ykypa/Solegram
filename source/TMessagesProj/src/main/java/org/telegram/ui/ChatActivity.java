@@ -19562,6 +19562,7 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 expandY = chatActivityEnterView.getY();
             }
+            sgCheckKeptDim(ev); // Solegram
             if ((scrimView != null && scrimView != actionBar.getBackButton()) || chatActivityEnterView != null && chatActivityEnterView.isStickersExpanded() && ev.getY() < expandY) {
                 return false;
             }
@@ -21646,12 +21647,47 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    /** Solegram: asks which language to translate into (unless turned off), then translates. */
-    private void sgTranslateWith(String suggested, Utilities.Callback<String> open) {
+    /**
+     * Solegram: asks which language to translate into (unless turned off), then opens the translation. The menu is closed
+     * already and its dim is kept for the sheets; when there is no sheet (closed without a choice, or not shown) the dim
+     * goes: the chat takes no touches while it is there.
+     */
+    private void sgTranslateWith(String suggested, Utilities.CallbackReturn<String, TranslateAlert2> open) {
+        final Utilities.Callback<String> translate = lang -> {
+            TranslateAlert2 alert = null;
+            try {
+                alert = open.run(lang);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            if (alert != null && alert.isShowing()) {
+                alert.setDimBehind(false);
+            } else {
+                sgDropKeptDim();
+            }
+        };
         if (com.solegram.messenger.ui.SolegramLanguagePicker.enabled()) {
-            com.solegram.messenger.ui.SolegramLanguagePicker.show(this, suggested, open);
+            com.solegram.messenger.ui.SolegramLanguagePicker.show(this, suggested, translate, this::sgDropKeptDim);
         } else {
-            open.run(suggested);
+            translate.run(suggested);
+        }
+    }
+
+    /** Solegram: the menu closed and left its dim for a sheet that follows ({@code closeMenu(false)}). */
+    private boolean sgDimKept;
+
+    private void sgDropKeptDim() {
+        sgDimKept = false;
+        if (scrimView != null || scrimPaintAlpha > 0) {
+            dimBehindView(false);
+        }
+    }
+
+    /** Solegram: a touch got here, so no sheet is over the chat: a dim left by a closed menu must not hold the screen. */
+    private void sgCheckKeptDim(MotionEvent ev) {
+        if (sgDimKept && ev.getActionMasked() == MotionEvent.ACTION_DOWN && scrimPopupWindow == null
+            && (visibleDialog == null || !visibleDialog.isShowing())) {
+            sgDropKeptDim();
         }
     }
 
@@ -34661,8 +34697,7 @@ public class ChatActivity extends BaseFragment implements
                                 closeMenu(false);
                                 // Solegram: the language to translate into is picked first
                                 sgTranslateWith(toLangValue, sgTo -> {
-                                    TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], fromLang, sgTo, richMessageToTranslate, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                    alert.setDimBehind(false);
+                                    return TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], fromLang, sgTo, richMessageToTranslate, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
                                 });
 
                                 int hintCount = MessagesController.getNotificationsSettings(currentAccount).getInt("dialog_show_translate_count" + getDialogId(), 5);
@@ -34690,9 +34725,9 @@ public class ChatActivity extends BaseFragment implements
                                 ArrayList<TLRPC.MessageEntity> entities = selectedObject != null && selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
                                 closeMenu(false);
                                 // Solegram: the language to translate into is picked first
+                                final boolean sgSummarized = selectedObject != null && selectedObject.summarized;
                                 sgTranslateWith(toLangValue, sgTo -> {
-                                    TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, fromLang, sgTo, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                    alert.setDimBehind(false);
+                                    return TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], sgSummarized, fromLang, sgTo, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
                                 });
                                 
 //                                final TranslateAlert3 alert =
@@ -34751,9 +34786,9 @@ public class ChatActivity extends BaseFragment implements
                                 ArrayList<TLRPC.MessageEntity> entities = selectedObject != null && selectedObject.messageOwner != null ? selectedObject.messageOwner.entities : null;
                                 closeMenu(false);
                                 // Solegram: the language to translate into is picked first
+                                final boolean sgSummarized = selectedObject != null && selectedObject.summarized;
                                 sgTranslateWith(toLangValue, sgTo -> {
-                                    TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, fromLang[0], sgTo, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                    alert.setDimBehind(false);
+                                    return TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], sgSummarized, fromLang[0], sgTo, finalMessageText, entities, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
                                 });
 
 //                                final TranslateAlert3 alert =
@@ -34788,9 +34823,9 @@ public class ChatActivity extends BaseFragment implements
 
                                 closeMenu(false);
                                 // Solegram: the language to translate into is picked first
+                                final boolean sgSummarized = selectedObject != null && selectedObject.summarized;
                                 sgTranslateWith(toLang, sgTo -> {
-                                    TranslateAlert2 alert = TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], selectedObject.summarized, "und", sgTo, finalMessageText, null, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
-                                    alert.setDimBehind(false);
+                                    return TranslateAlert2.showAlert(getParentActivity(), this, currentAccount, inputPeer, messageIdToTranslate[0], sgSummarized, "und", sgTo, finalMessageText, null, noforwardsOrPaidMedia, onLinkPress, () -> dimBehindView(false));
                                 });
 
 //                                final TranslateAlert3 alert = new TranslateAlert3(getContext(), getResourceProvider())
@@ -36245,6 +36280,7 @@ public class ChatActivity extends BaseFragment implements
     private ValueAnimator scrimViewAlphaAnimator;
 
     private void closeMenu(boolean hideDim) {
+        sgDimKept = !hideDim;
         scrimPopupWindowHideDimOnDismiss = hideDim;
         if (scrimPopupWindow != null) {
             scrimPopupWindow.dismiss();

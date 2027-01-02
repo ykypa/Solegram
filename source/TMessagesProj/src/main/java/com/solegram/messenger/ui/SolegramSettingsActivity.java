@@ -328,6 +328,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
     private static final int ID_MENTION_CARDS = 4246;
     private static final int ID_MENTION_CARDS_SHORT = 4560;
     private static final int ID_MENTION_CARDS_OFF = 4561;
+    private static final int ID_TRANSLATE_ASK = 4562;
     private static final int ID_FREE_TRANSCRIBE = 4256;
     private static final int ID_NAME_EFFECT = 4247;
     private static final int ID_VOICE_PREVIEW = 4248;
@@ -1306,10 +1307,11 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         // translation
         items.add(UItem.asHeader(getString(R.string.SG_Translation)));
         items.add(UItem.asButtonCheck(ID_TRANSLATE_HERE, getString(R.string.SG_TranslateHereItem), getString(R.string.SG_TranslateHereItemInfo)).setChecked(SolegramConfig.translateHere));
+        items.add(UItem.asButtonCheck(ID_TRANSLATE_ASK, getString(R.string.SG_TranslateAsk), getString(R.string.SG_TranslateAskInfo)).setChecked(SolegramLanguagePicker.enabled()));
+        items.add(tile(UItem.asButton(ID_TRANSLATE_TO, R.drawable.msg_translate, getString(R.string.SG_TranslateTo), translateTargetName()), TILE_BLUE));
         items.add(UItem.asButtonCheck(ID_FREE_TRANSLATE, getString(R.string.SG_FreeTranslate), getString(R.string.SG_FreeTranslateInfo)).setChecked(SolegramConfig.freeTranslate));
         if (SolegramConfig.freeTranslate) {
             items.add(UItem.asButtonCheck(ID_AUTO_TRANSLATE, getString(R.string.SG_AutoTranslate), getString(R.string.SG_AutoTranslateInfo)).setChecked(SolegramConfig.autoTranslate));
-            items.add(tile(UItem.asButton(ID_TRANSLATE_TO, R.drawable.msg_translate, getString(R.string.SG_TranslateTo), translateTargetName()), TILE_BLUE));
             items.add(tile(UItem.asButton(ID_DONT_TRANSLATE, R.drawable.msg_block2, getString(R.string.DoNotTranslate)), TILE_RED));
         }
         items.add(UItem.asShadow(getString(R.string.SG_TranslationInfo)));
@@ -1498,6 +1500,8 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         {PAGE_PREMIUM, ID_PROFILE_LINKS_EDIT, R.string.SG_ProfileLinksMine, 17},
         {PAGE_AI, 0, R.string.SG_AiPage, 2},
         {PAGE_AI, ID_TRANSLATE_HERE, R.string.SG_TranslateHereItem, 3},
+        {PAGE_AI, ID_TRANSLATE_ASK, R.string.SG_TranslateAsk, 3},
+        {PAGE_AI, ID_TRANSLATE_TO, R.string.SG_TranslateTo, 3},
         {PAGE_AI, ID_FREE_TRANSLATE, R.string.SG_FreeTranslate, 3},
         {PAGE_AI, ID_AI_SUMMARY, R.string.SG_AiSummary, 2},
         {PAGE_AI, ID_AI_SUMMARY_BUTTON, R.string.SG_AiSummaryButton, 2},
@@ -3517,6 +3521,9 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 // headers are built once per screen
                 toggleCheck(view, item.id == ID_FLOATING_HEADER ? "floatingHeader" : "glassHeaderButtons");
                 restartBulletin();
+                return;
+            case ID_TRANSLATE_ASK:
+                toggleCheck(view, "translatePickLanguage");
                 return;
             case ID_TRANSLATE_HERE:
                 toggleCheck(view, "translateHere");

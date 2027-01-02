@@ -232,6 +232,7 @@ public final class RoundVideoSession {
         private boolean compositionEnabled = true;
         private boolean appendOnlyOutput;
         private boolean displayMetadata;
+        private boolean sgTwoCameras = true;
         private Listener listener;
         private OutputListener outputListener;
         private ScreenFlashController screenFlashController;
@@ -301,6 +302,12 @@ public final class RoundVideoSession {
          */
         public @NonNull Builder setDisplayMetadataEnabled(boolean enabled) {
             displayMetadata = enabled;
+            return this;
+        }
+
+        /** Solegram: whether the frame may be packed with both cameras; shapes work without it. */
+        public @NonNull Builder sgSetTwoCameras(boolean enabled) {
+            sgTwoCameras = enabled;
             return this;
         }
 
@@ -542,7 +549,7 @@ public final class RoundVideoSession {
 
     private static final long DEFAULT_MAXIMUM_DURATION_MS = 60_000L;
     /** Timescale of the video track MP4Builder writes, the unit of the display events' pts. */
-    private static final int VIDEO_TIMESCALE = 90_000;
+    public static final int VIDEO_TIMESCALE = 90_000;
     private static final long MINIMUM_TRIM_DURATION_MS = 800L;
     private static final long PREVIEW_PROGRESS_DELAY_MS = 33L;
 
@@ -680,6 +687,7 @@ public final class RoundVideoSession {
         displayLog = builder.displayMetadata ? new RoundVideoDisplayLog() : null;
         if (displayLog != null) {
             cameraController.setDisplay(displayState, displayLog);
+            cameraController.sgSetPackable(builder.sgTwoCameras);
         }
     }
 

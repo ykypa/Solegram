@@ -1043,6 +1043,7 @@ public class SolegramConfig {
     private static boolean defaultBoolean(String key) {
         switch (key) {
             case "bubbleShadow":
+            case "translatePickLanguage":
             case "sendRing":
             case "chatHeaderAvatar":
             case "hapticTaps":
