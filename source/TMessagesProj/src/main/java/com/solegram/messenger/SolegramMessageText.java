@@ -12,6 +12,7 @@ import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -60,7 +61,7 @@ final class SolegramMessageText {
         }
         final TLRPC.MessageMedia media = MessageObject.getMedia(msg);
         if (media instanceof TLRPC.TL_messageMediaPoll) {
-            final TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) media).poll;
+            final TLGen_Poll poll = ((TLRPC.TL_messageMediaPoll) media).poll;
             if (poll != null) {
                 line(sb, poll.question);
                 for (TLRPC.PollAnswer answer : poll.answers) {
@@ -68,10 +69,10 @@ final class SolegramMessageText {
                 }
             }
         } else if (media instanceof TLRPC.TL_messageMediaToDo) {
-            final TLRPC.TodoList todo = ((TLRPC.TL_messageMediaToDo) media).todo;
+            final TLGen_TodoList todo = ((TLRPC.TL_messageMediaToDo) media).todo;
             if (todo != null) {
                 line(sb, todo.title);
-                for (TLRPC.TodoItem item : todo.list) {
+                for (TLGen_TodoItem item : todo.list) {
                     line(sb, item.title);
                 }
             }
@@ -237,22 +238,22 @@ final class SolegramMessageText {
             } else if (block instanceof TL_iv.pageBlockList) {
                 final TL_iv.pageBlockList list = (TL_iv.pageBlockList) block;
                 if (list.items != null) {
-                    for (TL_iv.PageListItem item : list.items) {
-                        if (item instanceof TL_iv.TL_pageListItemText) {
-                            paragraph(((TL_iv.TL_pageListItemText) item).text);
-                        } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                            blocks(((TL_iv.TL_pageListItemBlocks) item).blocks, depth);
+                    for (TLGen_PageListItem item : list.items) {
+                        if (item instanceof TLGen_PageListItem_pageListItemText) {
+                            paragraph(((TLGen_PageListItem_pageListItemText) item).text);
+                        } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                            blocks(((TLGen_PageListItem_pageListItemBlocks) item).blocks, depth);
                         }
                     }
                 }
             } else if (block instanceof TL_iv.pageBlockOrderedList) {
                 final TL_iv.pageBlockOrderedList list = (TL_iv.pageBlockOrderedList) block;
                 if (list.items != null) {
-                    for (TL_iv.PageListOrderedItem item : list.items) {
-                        if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                            paragraph(((TL_iv.TL_pageListOrderedItemText) item).text);
-                        } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                            blocks(((TL_iv.TL_pageListOrderedItemBlocks) item).blocks, depth);
+                    for (TLGen_PageListOrderedItem item : list.items) {
+                        if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                            paragraph(((TLGen_PageListOrderedItem_pageListOrderedItemText) item).text);
+                        } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                            blocks(((TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item).blocks, depth);
                         }
                     }
                 }
@@ -260,13 +261,13 @@ final class SolegramMessageText {
                 final TL_iv.pageBlockTable table = (TL_iv.pageBlockTable) block;
                 paragraph(table.title);
                 if (table.rows != null) {
-                    for (TL_iv.pageTableRow row : table.rows) {
+                    for (TLGen_PageTableRow row : table.rows) {
                         if (row == null || row.cells == null) {
                             continue;
                         }
                         // a row is one line (a line per cell looked like a spam message of near-empty lines)
                         boolean first = true;
-                        for (TL_iv.pageTableCell cell : row.cells) {
+                        for (TLGen_PageTableCell cell : row.cells) {
                             if (cell == null || cell.text == null) {
                                 continue;
                             }

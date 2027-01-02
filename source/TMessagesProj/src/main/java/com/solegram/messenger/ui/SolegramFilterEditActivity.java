@@ -34,7 +34,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -139,7 +139,7 @@ public class SolegramFilterEditActivity extends UniversalFragment {
             }
         }
         final String text = SolegramMessageFilters.textOf(textMessage);
-        final TLRPC.Chat currentChat = chat.getCurrentChat();
+        final TLGen_Chat currentChat = chat.getCurrentChat();
         a.suggestChat = chat.getDialogId();
         a.suggestChatTitle = currentChat != null ? currentChat.title : SolegramMessageFilters.peerName(account, chat.getDialogId());
         if (a.suggestChatTitle == null) {

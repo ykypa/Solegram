@@ -24,8 +24,8 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ProfileActivity;
@@ -163,7 +163,7 @@ public final class SolegramPeerFinder {
 
     /** The id of a user, or minus the id of a chat; 0 for anything else. */
     public static long idOf(Object peer) {
-        return peer instanceof TLRPC.User ? ((TLRPC.User) peer).id : peer instanceof TLRPC.Chat ? -((TLRPC.Chat) peer).id : 0;
+        return peer instanceof TLGen_User ? ((TLGen_User) peer).id : peer instanceof TLGen_Chat ? -((TLGen_Chat) peer).id : 0;
     }
 
     /**
@@ -179,22 +179,22 @@ public final class SolegramPeerFinder {
         }
         final MessagesStorage storage = MessagesStorage.getInstance(account);
         storage.getStorageQueue().postRunnable(() -> {
-            TLRPC.User found = id > 0 ? storage.getUser(id) : null;
-            final TLRPC.User user = found instanceof TLRPC.TL_userEmpty ? null : found;
-            final TLRPC.Chat chat = user == null ? storage.getChat(Math.abs(id)) : null;
+            TLGen_User found = id > 0 ? storage.getUser(id) : null;
+            final TLGen_User user = found instanceof TLGen_User_userEmpty ? null : found;
+            final TLGen_Chat chat = user == null ? storage.getChat(Math.abs(id)) : null;
             AndroidUtilities.runOnUIThread(() -> {
                 final MessagesController mc = MessagesController.getInstance(account);
                 if (user != null) {
                     mc.putUser(user, true);
-                    final TLRPC.User now = mc.getUser(id);
+                    final TLGen_User now = mc.getUser(id);
                     done.run(visible(account, now != null ? now : user));
                     return;
                 }
                 if (chat != null) {
                     mc.putChat(chat, true);
                 }
-                final TLRPC.Chat now = mc.getChat(Math.abs(id));
-                done.run(visible(account, now != null ? now : chat instanceof TLRPC.TL_chatEmpty ? null : chat));
+                final TLGen_Chat now = mc.getChat(Math.abs(id));
+                done.run(visible(account, now != null ? now : chat instanceof TLGen_Chat_chatEmpty ? null : chat));
             });
         });
     }
@@ -202,7 +202,7 @@ public final class SolegramPeerFinder {
     private static TLObject inMemory(int account, long id) {
         final MessagesController mc = MessagesController.getInstance(account);
         final TLObject peer = id > 0 ? mc.getUser(id) : mc.getChat(-id);
-        return peer instanceof TLRPC.TL_userEmpty || peer instanceof TLRPC.TL_chatEmpty ? null : peer;
+        return peer instanceof TLGen_User_userEmpty || peer instanceof TLGen_Chat_chatEmpty ? null : peer;
     }
 
     /** What is loaded in the app right now, asking neither the database nor Telegram; null = nothing. */
@@ -258,24 +258,24 @@ public final class SolegramPeerFinder {
 
     /** access is 0 when it isn't known: then only Telegram knows whether this account has met them. */
     private static void askUser(int account, long id, long access, Utilities.Callback<TLObject> done) {
-        final TLRPC.TL_inputUser input = new TLRPC.TL_inputUser();
+        final TLGen_InputUser_inputUser input = new TLGen_InputUser_inputUser();
         input.user_id = id;
         input.access_hash = access;
         askUser(account, id, input, done);
     }
 
-    private static void askUser(int account, long id, TLRPC.InputUser input, Utilities.Callback<TLObject> done) {
-        final TLRPC.TL_users_getUsers req = new TLRPC.TL_users_getUsers();
+    private static void askUser(int account, long id, TLGen_InputUser input, Utilities.Callback<TLObject> done) {
+        final TLMethod_users_getUsers req = new TLMethod_users_getUsers();
         req.id.add(input);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response instanceof Vector) {
                 for (Object o : ((Vector<?>) response).objects) {
-                    if (o instanceof TLRPC.User && !(o instanceof TLRPC.TL_userEmpty) && ((TLRPC.User) o).id == id) {
-                        final TLRPC.User user = (TLRPC.User) o;
-                        final ArrayList<TLRPC.User> users = new ArrayList<>(Collections.singletonList(user));
+                    if (o instanceof TLGen_User && !(o instanceof TLGen_User_userEmpty) && ((TLGen_User) o).id == id) {
+                        final TLGen_User user = (TLGen_User) o;
+                        final ArrayList<TLGen_User> users = new ArrayList<>(Collections.singletonList(user));
                         MessagesController.getInstance(account).putUsers(users, false);
                         MessagesStorage.getInstance(account).putUsersAndChats(users, null, true, true);
-                        final TLRPC.User now = MessagesController.getInstance(account).getUser(id);
+                        final TLGen_User now = MessagesController.getInstance(account).getUser(id);
                         done.run(visible(account, now != null ? now : user));
                         return;
                     }
@@ -286,7 +286,7 @@ public final class SolegramPeerFinder {
     }
 
     private static void askChannel(int account, long id, long access, Utilities.Callback<TLObject> done) {
-        final TLRPC.TL_inputChannel input = new TLRPC.TL_inputChannel();
+        final TLGen_InputChannel_inputChannel input = new TLGen_InputChannel_inputChannel();
         input.channel_id = id;
         input.access_hash = access;
         askChannel(account, id, input, channel -> {
@@ -294,30 +294,30 @@ public final class SolegramPeerFinder {
                 done.run(channel);
                 return;
             }
-            final TLRPC.TL_messages_getChats basic = new TLRPC.TL_messages_getChats();
+            final TLMethod_messages_getChats basic = new TLMethod_messages_getChats();
             basic.id.add(id);
             ConnectionsManager.getInstance(account).sendRequest(basic, (response, error) -> AndroidUtilities.runOnUIThread(() ->
                 done.run(visible(account, takeChat(account, response, id)))), ConnectionsManager.RequestFlagFailOnServerErrors);
         });
     }
 
-    private static void askChannel(int account, long id, TLRPC.InputChannel input, Utilities.Callback<TLObject> done) {
-        final TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
+    private static void askChannel(int account, long id, TLGen_InputChannel input, Utilities.Callback<TLObject> done) {
+        final TLMethod_channels_getChannels req = new TLMethod_channels_getChannels();
         req.id.add(input);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() ->
             done.run(visible(account, takeChat(account, response, id)))), ConnectionsManager.RequestFlagFailOnServerErrors);
     }
 
-    private static TLRPC.Chat takeChat(int account, TLObject response, long id) {
-        if (!(response instanceof TLRPC.messages_Chats)) {
+    private static TLGen_Chat takeChat(int account, TLObject response, long id) {
+        if (!(response instanceof TLGen_messages_Chats)) {
             return null;
         }
-        for (TLRPC.Chat chat : ((TLRPC.messages_Chats) response).chats) {
-            if (chat != null && chat.id == id && !(chat instanceof TLRPC.TL_chatEmpty)) {
-                final ArrayList<TLRPC.Chat> chats = new ArrayList<>(Collections.singletonList(chat));
+        for (TLGen_Chat chat : ((TLGen_messages_Chats) response).chats) {
+            if (chat != null && chat.id == id && !(chat instanceof TLGen_Chat_chatEmpty)) {
+                final ArrayList<TLGen_Chat> chats = new ArrayList<>(Collections.singletonList(chat));
                 MessagesController.getInstance(account).putChats(chats, false);
                 MessagesStorage.getInstance(account).putUsersAndChats(null, chats, true, true);
-                final TLRPC.Chat now = MessagesController.getInstance(account).getChat(id);
+                final TLGen_Chat now = MessagesController.getInstance(account).getChat(id);
                 return now != null ? now : chat;
             }
         }
@@ -331,15 +331,15 @@ public final class SolegramPeerFinder {
      * ask for the profile. Such a profile opens empty.
      */
     private static boolean partial(int account, TLObject peer) {
-        if (peer instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) peer;
+        if (peer instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) peer;
             if (user.deleted || user.id == UserConfig.getInstance(account).getClientUserId()) {
                 return false;
             }
             return user.access_hash == 0 ? user.fromMessageDialogId == 0 || user.fromMessageId == 0 : user.min;
         }
-        if (peer instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) peer;
+        if (peer instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) peer;
             if (!ChatObject.isChannel(chat)) {
                 return false;
             }
@@ -374,8 +374,8 @@ public final class SolegramPeerFinder {
             if (known != null) {
                 AndroidUtilities.runOnUIThread(() -> end.run(known), 10_000);
             }
-            final boolean person = known instanceof TLRPC.User || known == null && id > 0;
-            final boolean channel = !(known instanceof TLRPC.User);
+            final boolean person = known instanceof TLGen_User || known == null && id > 0;
+            final boolean channel = !(known instanceof TLGen_User);
             final Utilities.Callback<TLObject> bySight = best -> {
                 if (cancelled.get() || best != null && !partial(account, best)) {
                     end.run(best);
@@ -391,7 +391,7 @@ public final class SolegramPeerFinder {
                     askByName(account, best, named -> bySight.run(named != null ? named : best));
                 }
             };
-            final long access = known instanceof TLRPC.User ? ((TLRPC.User) known).access_hash : known instanceof TLRPC.Chat ? ((TLRPC.Chat) known).access_hash : 0;
+            final long access = known instanceof TLGen_User ? ((TLGen_User) known).access_hash : known instanceof TLGen_Chat ? ((TLGen_Chat) known).access_hash : 0;
             if (!person) {
                 askChannel(account, Math.abs(id), access, byName);
                 return;
@@ -407,7 +407,7 @@ public final class SolegramPeerFinder {
     }
 
     private static void askByName(int account, TLObject peer, Utilities.Callback<TLObject> done) {
-        final String name = peer instanceof TLRPC.User ? UserObject.getPublicUsername((TLRPC.User) peer) : ChatObject.getPublicUsername((TLRPC.Chat) peer);
+        final String name = peer instanceof TLGen_User ? UserObject.getPublicUsername((TLGen_User) peer) : ChatObject.getPublicUsername((TLGen_Chat) peer);
         if (TextUtils.isEmpty(name)) {
             done.run(null);
             return;
@@ -500,10 +500,10 @@ public final class SolegramPeerFinder {
             AndroidUtilities.runOnUIThread(() -> {
                 final MessagesController mc = MessagesController.getInstance(account);
                 for (TLObject peer : where) {
-                    if (peer instanceof TLRPC.User) {
-                        mc.putUser((TLRPC.User) peer, true);
-                    } else if (peer instanceof TLRPC.Chat) {
-                        mc.putChat((TLRPC.Chat) peer, true);
+                    if (peer instanceof TLGen_User) {
+                        mc.putUser((TLGen_User) peer, true);
+                    } else if (peer instanceof TLGen_Chat) {
+                        mc.putChat((TLGen_Chat) peer, true);
                     }
                 }
                 ask(0, person);
@@ -541,27 +541,27 @@ public final class SolegramPeerFinder {
                 // still given in part, but now it is known where they can be seen: requests name that message. Only once
                 // the database has saved the peer as it came (it writes this very object on its own thread)
                 storage.getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
-                    if (peer instanceof TLRPC.User) {
-                        ((TLRPC.User) peer).access_hash = 0;
-                        ((TLRPC.User) peer).fromMessageDialogId = did;
-                        ((TLRPC.User) peer).fromMessageId = mid;
-                    } else if (peer instanceof TLRPC.Chat) {
-                        ((TLRPC.Chat) peer).access_hash = 0;
-                        ((TLRPC.Chat) peer).fromMessageDialogId = did;
-                        ((TLRPC.Chat) peer).fromMessageId = mid;
+                    if (peer instanceof TLGen_User) {
+                        ((TLGen_User) peer).access_hash = 0;
+                        ((TLGen_User) peer).fromMessageDialogId = did;
+                        ((TLGen_User) peer).fromMessageId = mid;
+                    } else if (peer instanceof TLGen_Chat) {
+                        ((TLGen_Chat) peer).access_hash = 0;
+                        ((TLGen_Chat) peer).fromMessageDialogId = did;
+                        ((TLGen_Chat) peer).fromMessageId = mid;
                     }
                     done.run(peer);
                 }));
             };
-            final TLRPC.InputPeer where = MessagesController.getInstance(account).getInputPeer(did);
+            final TLGen_InputPeer where = MessagesController.getInstance(account).getInputPeer(did);
             if (asPerson) {
-                final TLRPC.TL_inputUserFromMessage input = new TLRPC.TL_inputUserFromMessage();
+                final TLGen_InputUser_inputUserFromMessage input = new TLGen_InputUser_inputUserFromMessage();
                 input.peer = where;
                 input.msg_id = mid;
                 input.user_id = id;
                 askUser(account, id, input, next);
             } else {
-                final TLRPC.TL_inputChannelFromMessage input = new TLRPC.TL_inputChannelFromMessage();
+                final TLGen_InputChannel_inputChannelFromMessage input = new TLGen_InputChannel_inputChannelFromMessage();
                 input.peer = where;
                 input.msg_id = mid;
                 input.channel_id = id;

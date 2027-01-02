@@ -35,7 +35,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -653,7 +653,7 @@ public class SolegramSignatureSheet extends BottomSheet {
             namePaint.setTypeface(AndroidUtilities.bold());
             namePaint.setColor(Color.WHITE);
             namePaint.setTextAlign(Paint.Align.CENTER);
-            final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
             if (user != null) {
                 avatarDrawable.setInfo(account, user);
                 avatar.setForUserOrChat(user, avatarDrawable);

@@ -36,7 +36,7 @@ import java.util.zip.Inflater;
 public final class PluginSecurity {
 
     /** Bump when the rules change: cached reports of an older analyzer are computed again. */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
 
     public static final int VERDICT_SAFE = 0;
     public static final int VERDICT_WARNING = 1;
@@ -1465,7 +1465,7 @@ public final class PluginSecurity {
                 if (k.type != T_NAME) {
                     continue;
                 }
-                if (k.text.startsWith("TL_")) {
+                if (isTlName(k.text)) {
                     useTl(i);
                 }
                 Token prev = at(i - 1);
@@ -1580,7 +1580,7 @@ public final class PluginSecurity {
                     }
                 }
                 // from org.telegram.tgnet.TLRPC import TL_auth_acceptLoginToken
-                if (fromImport && last.startsWith("TL_")) {
+                if (fromImport && isTlName(last)) {
                     useTlName(last, line);
                 }
             }
@@ -1599,7 +1599,7 @@ public final class PluginSecurity {
         void useTl(int i) {
             Token k = t.get(i);
             String name = k.text;
-            // TL_account.updatePasswordSettings (nested request classes of newer layers)
+            // TLMethod_account_updatePasswordSettings (nested request classes of newer layers)
             if (opAt(i + 1, ".") && at(i + 2) != null && at(i + 2).type == T_NAME && !at(i + 2).text.isEmpty()
                 && Character.isLowerCase(at(i + 2).text.charAt(0))) {
                 name = name + "_" + at(i + 2).text;
@@ -1607,10 +1607,17 @@ public final class PluginSecurity {
             useTlName(name, k.line);
         }
 
+        /** TL_messages_sendMessage, and the generated classes' names since Telegram 13.5. */
+        boolean isTlName(String name) {
+            return name.startsWith("TL_") || name.startsWith("TLMethod_") || name.startsWith("TLGen_");
+        }
+
         void useTlName(String name, int line) {
+            name = TlNames.canonical(name);
             String rule = TL_MAP.get(name);
-            if (rule == null && name.startsWith("TL_payments_")) {
-                String m = name.substring("TL_payments_".length());
+            final String now = TlNames.current(name); // (gifts: TL_stars_… became TL_payments_…)
+            if (rule == null && now.startsWith("TL_payments_")) {
+                String m = now.substring("TL_payments_".length());
                 if (m.startsWith("send") || m.startsWith("transfer") || m.startsWith("convert") || m.startsWith("upgrade")
                     || m.startsWith("buy") || m.startsWith("assign") || m.startsWith("launch")) {
                     rule = "act_payments";
@@ -1804,6 +1811,7 @@ public final class PluginSecurity {
                 add("msg_requests", line, null);
                 return;
             }
+            name = TlNames.canonical(name);
             if (name.startsWith("TL_update") || name.startsWith("update")) {
                 add("msg_updates", line, name.startsWith("TL_") ? name.substring(3) : name);
             } else {

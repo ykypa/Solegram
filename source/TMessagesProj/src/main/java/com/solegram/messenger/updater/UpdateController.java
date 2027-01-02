@@ -21,6 +21,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
@@ -160,16 +161,16 @@ public class UpdateController implements NotificationCenter.NotificationCenterDe
         }
         checking = true;
         postChanged();
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = channel;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (!(response instanceof TLRPC.TL_contacts_resolvedPeer)) {
+            if (!(response instanceof TLGen_contacts_ResolvedPeer)) {
                 finishCheck(fragment, manual, null, LocaleController.formatString(R.string.SG_UpdateChannelNotFound, channel));
                 return;
             }
-            TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) response;
-            TLRPC.Chat chat = null;
-            for (TLRPC.Chat c : resolved.chats) {
+            TLGen_contacts_ResolvedPeer resolved = (TLGen_contacts_ResolvedPeer) response;
+            TLGen_Chat chat = null;
+            for (TLGen_Chat c : resolved.chats) {
                 if (resolved.peer != null && c.id == resolved.peer.channel_id) {
                     chat = c;
                     break;
@@ -179,23 +180,23 @@ public class UpdateController implements NotificationCenter.NotificationCenterDe
                 finishCheck(fragment, manual, null, LocaleController.formatString(R.string.SG_UpdateChannelNotFound, channel));
                 return;
             }
-            final TLRPC.Chat channelChat = chat;
+            final TLGen_Chat channelChat = chat;
             AndroidUtilities.runOnUIThread(() -> {
                 MessagesController.getInstance(account).putUsers(resolved.users, false);
                 MessagesController.getInstance(account).putChats(resolved.chats, false);
             });
-            TLRPC.TL_messages_getHistory history = new TLRPC.TL_messages_getHistory();
-            TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+            TLMethod_messages_getHistory history = new TLMethod_messages_getHistory();
+            TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
             peer.channel_id = channelChat.id;
             peer.access_hash = channelChat.access_hash;
             history.peer = peer;
             history.limit = 30;
             ConnectionsManager.getInstance(account).sendRequest(history, (response2, error2) -> {
-                if (!(response2 instanceof TLRPC.messages_Messages)) {
+                if (!(response2 instanceof TLGen_messages_Messages)) {
                     finishCheck(fragment, manual, null, error2 != null ? error2.text : "error");
                     return;
                 }
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response2;
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response2;
                 AndroidUtilities.runOnUIThread(() -> {
                     MessagesController.getInstance(account).putUsers(res.users, false);
                     MessagesController.getInstance(account).putChats(res.chats, false);

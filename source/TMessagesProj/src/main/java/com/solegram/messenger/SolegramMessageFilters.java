@@ -28,6 +28,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -322,7 +323,7 @@ public final class SolegramMessageFilters {
     }
 
     /** Where a chat is, for the rule scopes. */
-    public static int whereOf(TLRPC.Chat chat) {
+    public static int whereOf(TLGen_Chat chat) {
         if (chat == null) {
             return SolegramFilterEngine.WHERE_PRIVATE;
         }
@@ -436,7 +437,7 @@ public final class SolegramMessageFilters {
         s.senderId = MessageObject.getFromChatId(msg);
         if (msg.fwd_from != null && msg.fwd_from.from_id != null) {
             s.forwardId = MessageObject.getPeerId(msg.fwd_from.from_id);
-            s.forwardFromChannel = msg.fwd_from.from_id instanceof TLRPC.TL_peerChannel && isBroadcast(account, msg.fwd_from.from_id.channel_id);
+            s.forwardFromChannel = msg.fwd_from.from_id instanceof TLGen_Peer_peerChannel && isBroadcast(account, msg.fwd_from.from_id.channel_id);
         }
         if (urls) {
             s.urls = SolegramMessageText.urls(msg);
@@ -455,7 +456,7 @@ public final class SolegramMessageFilters {
 
     /** A channel, not a supergroup (a chat not loaded yet counts as a channel: a forward from a group is rarer). */
     private static boolean isBroadcast(int account, long channelId) {
-        final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(channelId);
+        final TLGen_Chat chat = MessagesController.getInstance(account).getChat(channelId);
         return chat == null || !chat.megagroup;
     }
 
@@ -496,10 +497,10 @@ public final class SolegramMessageFilters {
         }
         final MessagesController mc = MessagesController.getInstance(account);
         if (peerId > 0) {
-            final TLRPC.User user = mc.getUser(peerId);
+            final TLGen_User user = mc.getUser(peerId);
             return user == null ? null : UserObject.getUserName(user);
         }
-        final TLRPC.Chat chat = mc.getChat(-peerId);
+        final TLGen_Chat chat = mc.getChat(-peerId);
         return chat == null ? null : chat.title;
     }
 
@@ -536,11 +537,11 @@ public final class SolegramMessageFilters {
         }
         final long self = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         final MessagesController mc = MessagesController.getInstance(account);
-        for (TLRPC.Dialog d : new ArrayList<>(mc.getAllDialogs())) {
+        for (TLGen_Dialog d : new ArrayList<>(mc.getAllDialogs())) {
             if (dialogs.size() >= SAMPLE_CHATS) {
                 break;
             }
-            if (d == null || d instanceof TLRPC.TL_dialogFolder || d.id == self || d.id == 777000L || dialogs.contains(d.id)
+            if (d == null || d instanceof TLGen_Dialog_dialogFolder || d.id == self || d.id == 777000L || dialogs.contains(d.id)
                 || DialogObject.isEncryptedDialog(d.id) || isChatExcluded(d.id) || SolegramHiddenChats.isHidden(account, d.id)) {
                 continue;
             }
@@ -563,7 +564,7 @@ public final class SolegramMessageFilters {
     }
 
     private static void loadSamples(MessagesStorage storage, int account, long dialogId, int limit, ArrayList<Sample> out) throws Exception {
-        final TLRPC.Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
+        final TLGen_Chat chat = dialogId < 0 ? MessagesController.getInstance(account).getChat(-dialogId) : null;
         final int where = whereOf(chat);
         final SQLiteCursor cursor = storage.getDatabase().queryFinalized(String.format(Locale.US,
             "SELECT data FROM messages_v2 WHERE uid = %d AND mid > 0 ORDER BY mid DESC LIMIT %d", dialogId, limit));

@@ -5,16 +5,21 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
+import com.solegram.messenger.SolegramAvatarShape;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -32,7 +37,9 @@ public final class SolegramAvatarPeek extends View {
 
     private final ImageReceiver image = new ImageReceiver(this);
     private final AvatarDrawable placeholder = new AvatarDrawable();
-    private final RectF from = new RectF(), to = new RectF();
+    private final RectF from = new RectF(), to = new RectF(), clipRect = new RectF();
+    private final Path clip = new Path();
+    private final Matrix clipMatrix = new Matrix();
     private ImageReceiver source;
     private View sourceView;
     private float sourceAlpha = 1f;
@@ -43,6 +50,12 @@ public final class SolegramAvatarPeek extends View {
 
     private SolegramAvatarPeek(Activity activity) {
         super(activity);
+        // lifted over everything, but never with a shadow or a focus frame of its own (a tablet with a keyboard or a pen)
+        setOutlineProvider(null);
+        setFocusable(false);
+        if (Build.VERSION.SDK_INT >= 26) {
+            setDefaultFocusHighlightEnabled(false);
+        }
     }
 
     /** True while the avatar is up and follows the finger that opened it. */
@@ -72,7 +85,7 @@ public final class SolegramAvatarPeek extends View {
         if (p != null) p.finish();
     }
 
-    public static boolean show(ChatMessageCell cell, TLRPC.User user) {
+    public static boolean show(ChatMessageCell cell, TLGen_User user) {
         try {
             if (cell == null || user == null || current != null) return false;
             final ImageReceiver src = cell.getAvatarImage();
@@ -117,7 +130,7 @@ public final class SolegramAvatarPeek extends View {
     public static boolean showFrom(View avatarView, org.telegram.tgnet.TLObject peer, int account) {
         try {
             if (avatarView == null || peer == null || current != null || !avatarView.isAttachedToWindow()
-                || avatarView.getWidth() <= 0 || !(peer instanceof TLRPC.User || peer instanceof TLRPC.Chat)) {
+                || avatarView.getWidth() <= 0 || !(peer instanceof TLGen_User || peer instanceof TLGen_Chat)) {
                 return false;
             }
             final Activity activity = AndroidUtilities.findActivity(avatarView.getContext());
@@ -142,10 +155,10 @@ public final class SolegramAvatarPeek extends View {
             final float size = Math.min(AndroidUtilities.dp(340), Math.min(decor.getWidth(), decor.getHeight()) * 0.74f);
             final float cx = decor.getWidth() / 2f, cy = decor.getHeight() / 2f;
             p.to.set(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
-            if (peer instanceof TLRPC.User) {
-                p.placeholder.setInfo(account, (TLRPC.User) peer);
+            if (peer instanceof TLGen_User) {
+                p.placeholder.setInfo(account, (TLGen_User) peer);
             } else {
-                p.placeholder.setInfo(account, (TLRPC.Chat) peer);
+                p.placeholder.setInfo(account, (TLGen_Chat) peer);
             }
             p.image.setForUserOrChat(peer, p.placeholder, null, true, VectorAvatarThumbDrawable.TYPE_STATIC, true);
             p.sourceView = avatarView;
@@ -261,7 +274,23 @@ public final class SolegramAvatarPeek extends View {
         final float w = from.width() + (to.width() - from.width()) * e, h = from.height() + (to.height() - from.height()) * e;
         if (w <= 1 || h <= 1) return;
         image.setImageCoords(l, t, w, h);
-        image.setRoundRadius((int) (Math.min(w, h) / 2f));
+        final float half = Math.min(w, h) / 2f;
+        image.setRoundRadius((int) half);
+        // everything the receiver draws (the photo, the small one under it while it loads, a video's frame) stays inside
+        // the avatar's outline: nothing square may show round it
+        clipRect.set(l, t, l + w, t + h);
+        clipRect.inset(-0.5f, -0.5f);
+        final int form = image.solegramAvatarForm();
+        if (form >= 0) {
+            SolegramAvatarShape.fill(form, clipRect, clipMatrix, clip);
+        } else {
+            final float radius = image.solegramAvatarRadius(half) + 0.5f;
+            clip.rewind();
+            clip.addRoundRect(clipRect, radius, radius, Path.Direction.CW);
+        }
+        canvas.save();
+        canvas.clipPath(clip);
         image.draw(canvas);
+        canvas.restore();
     }
 }

@@ -53,6 +53,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -99,12 +100,12 @@ public class SolegramProfileEditorActivity extends BaseFragment {
         return super.onFragmentCreate();
     }
 
-    private TLRPC.UserFull ownFull() {
+    private TLGen_UserFull ownFull() {
         return getMessagesController().getUserFull(getUserConfig().getClientUserId());
     }
 
-    private TLRPC.Chat ownChannel() {
-        final TLRPC.UserFull full = ownFull();
+    private TLGen_Chat ownChannel() {
+        final TLGen_UserFull full = ownFull();
         if (full == null) {
             getMessagesController().loadFullUser(getUserConfig().getCurrentUser(), classGuid, true);
             return null;
@@ -390,7 +391,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
             setWillNotDraw(false);
             image.setAllowStartAnimation(true);
             image.setAutoRepeat(1);
-            final TLRPC.User user = getUserConfig().getCurrentUser();
+            final TLGen_User user = getUserConfig().getCurrentUser();
             final BackupImageView avatar = new BackupImageView(context);
             avatar.setRoundRadius(dp(42));
             final AvatarDrawable placeholder = new AvatarDrawable(user);
@@ -519,11 +520,11 @@ public class SolegramProfileEditorActivity extends BaseFragment {
 
     /** What the tile shows in the own profile now (or a word on what it would show). */
     private String tileValue(String t) {
-        final TLRPC.User user = getUserConfig().getCurrentUser();
-        final TLRPC.UserFull full = ownFull();
+        final TLGen_User user = getUserConfig().getCurrentUser();
+        final TLGen_UserFull full = ownFull();
         switch (t) {
             case CHANNEL: {
-                final TLRPC.Chat c = ownChannel();
+                final TLGen_Chat c = ownChannel();
                 return c != null ? c.title : LocaleController.getString(R.string.SG_CardNoChannel);
             }
             case "phone":
@@ -546,7 +547,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
                     return LocaleController.getString(R.string.SG_CardStreakPick);
                 }
                 final String d = LocaleController.formatPluralString("Days", card.streakDays);
-                final TLRPC.User partner = card.streakPartner != 0 ? getMessagesController().getUser(card.streakPartner) : null;
+                final TLGen_User partner = card.streakPartner != 0 ? getMessagesController().getUser(card.streakPartner) : null;
                 return partner != null ? d + " · " + UserObject.getFirstName(partner) : d;
             }
             case "birthday":
@@ -813,7 +814,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
 
     /** The personal channel's posts with a picture or GIF, as a grid of their pictures. */
     private void pickBanner() {
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         if (getParentActivity() == null) {
             return;
         }
@@ -939,7 +940,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
 
     /** Posts of the personal channel to show in the profile: tap to pick or drop, in the order picked. */
     private void pickPosts() {
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         if (getParentActivity() == null) {
             return;
         }
@@ -1122,7 +1123,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
         for (long[] st : streaks) {
             final long did = st[0];
             final int days = (int) st[1];
-            final TLRPC.User u = getMessagesController().getUser(did);
+            final TLGen_User u = getMessagesController().getUser(did);
             if (u == null) {
                 continue;
             }
@@ -1183,7 +1184,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
     // endregion
 
     private void askRemove() {
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         final SolegramProfileCard.Card published = SolegramProfileCard.get(getUserConfig().getClientUserId());
         if (channel == null || published == null || published.post == null || getParentActivity() == null) {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.SG_CardNothingToRemove)).show();
@@ -1206,7 +1207,7 @@ public class SolegramProfileEditorActivity extends BaseFragment {
     }
 
     private void publish() {
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         if (busy) {
             return;
         }

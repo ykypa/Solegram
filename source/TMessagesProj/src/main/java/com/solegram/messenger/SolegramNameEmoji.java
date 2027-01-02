@@ -12,11 +12,12 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 /**
  * An emoji next to the user's own name, like Premium's emoji status, but kept on this device: Solegram shows it
  * wherever the user's name is drawn with a status (profile, settings, member lists), nobody else sees it, and it
- * works without Premium. The emoji is put into the user's own {@link TLRPC.User} object without its flag, so it is
+ * works without Premium. The emoji is put into the user's own {@link TLGen_User} object without its flag, so it is
  * never saved or sent; the status the server gave is kept aside and comes back when the emoji is removed.
  */
 public final class SolegramNameEmoji {
@@ -52,9 +53,9 @@ public final class SolegramNameEmoji {
                 return;
             }
             final UserConfig config = UserConfig.getInstance(account);
-            final TLRPC.User current = config.getCurrentUser();
+            final TLGen_User current = config.getCurrentUser();
             apply(account, current);
-            final TLRPC.User cached = MessagesController.getInstance(account).getUser(config.getClientUserId());
+            final TLGen_User cached = MessagesController.getInstance(account).getUser(config.getClientUserId());
             if (cached != current) {
                 apply(account, cached);
             }
@@ -69,7 +70,7 @@ public final class SolegramNameEmoji {
      * Puts our emoji into the account's own user (or takes it back out); any other user is left alone.
      * Called wherever the app takes in the own user.
      */
-    public static void apply(int account, TLRPC.User user) {
+    public static void apply(int account, TLGen_User user) {
         if (user == null || account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT || !user.self && user.id != UserConfig.getInstance(account).getClientUserId()) {
             return;
         }

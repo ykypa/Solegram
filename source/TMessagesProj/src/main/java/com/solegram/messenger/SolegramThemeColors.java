@@ -15,6 +15,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
 
 /**
@@ -259,7 +260,47 @@ public final class SolegramThemeColors {
                 }
             }
         }
+        paintPlain(colors, keys, SolegramConfig.bubbleOutMode != 0 || p.contains(prefKey(dark, "outBubble")) || p.contains(prefKey(dark, "outText")));
         painted = keys;
+    }
+
+    /**
+     * Telegram's «Plain» style: my bubble has its own colour keys there, and the others' messages lie on the page without a
+     * bubble. The picked colours go to mine; the others' text stays readable on the page.
+     */
+    private static void paintPlain(SparseIntArray colors, SparseBooleanArray keys, boolean mine) {
+        if (mine) {
+            final int c1 = current(colors, Theme.key_chat_outBubble) | 0xFF000000, c2 = current(colors, Theme.key_chat_outBubbleGradient1);
+            final int bubble = c2 == 0 ? c1 : org.telegram.messenger.AndroidUtilities.getAverageColor(c1, c2 | 0xFF000000) | 0xFF000000;
+            final int line = current(colors, Theme.key_chat_outReplyLine), time = current(colors, Theme.key_chat_outTimeText);
+            int check = current(colors, Theme.key_chat_outSentCheckRead);
+            if (contrast(check, bubble) < 1.8) {
+                check = time;
+            }
+            put(colors, keys, Theme.key_chat_compact_outBackground, bubble);
+            put(colors, keys, Theme.key_chat_compact_outTimeText, time);
+            put(colors, keys, Theme.key_chat_compact_outCheck, check);
+            put(colors, keys, Theme.key_chat_compact_outReplyLine, line);
+            put(colors, keys, Theme.key_chat_compact_outReplyText, current(colors, Theme.key_chat_outReplyNameText));
+            put(colors, keys, Theme.key_chat_compact_outReplyBackground, Theme.multAlpha(line, .10f));
+            put(colors, keys, Theme.key_chat_compact_outAccent, current(colors, Theme.key_chat_outFileNameText));
+            put(colors, keys, Theme.key_chat_compact_outAccentFill, current(colors, Theme.key_chat_outLoader));
+            put(colors, keys, Theme.key_chat_compact_outAccentIcon, current(colors, Theme.key_chat_outMediaIcon));
+            put(colors, keys, Theme.key_chat_compact_outSecondaryText, current(colors, Theme.key_chat_outFileInfoText));
+            put(colors, keys, Theme.key_chat_compact_outAccentLight, current(colors, Theme.key_chat_outFileBackground));
+            put(colors, keys, Theme.key_chat_compact_outAccentBorder, current(colors, Theme.key_chat_outTableBorder));
+            put(colors, keys, Theme.key_chat_compact_outTranscribeButton, current(colors, Theme.key_chat_outReactionButtonBackground));
+        }
+        if (SharedConfig.compactMode) {
+            final int page = current(colors, colors.indexOfKey(Theme.key_chat_compact_background) >= 0 ? Theme.key_chat_compact_background : Theme.key_windowBackgroundWhite);
+            if (contrast(current(colors, Theme.key_chat_messageTextIn), page) < 3.0) {
+                final int text = textOn(page)[0];
+                for (int k : new int[]{Theme.key_chat_messageTextIn, Theme.key_chat_inFileNameText, Theme.key_chat_inAudioTitleText,
+                        Theme.key_chat_inContactNameText, Theme.key_chat_inReplyMessageText}) {
+                    put(colors, keys, k, text);
+                }
+            }
+        }
     }
 
     /** Text colours readable on {@code bubble}: [text, sub text, seek bar]. Telegram's own rule for custom bubbles. */
@@ -319,7 +360,7 @@ public final class SolegramThemeColors {
                 put(colors, keys, k, avg);
             }
         }
-        if (SolegramConfig.bubbleInMode != 0) {
+        if (SolegramConfig.bubbleInMode != 0 && !SharedConfig.compactMode) { // no bubble under them in the «Plain» style
             final int c = SolegramConfig.bubbleInColor | 0xFF000000;
             put(colors, keys, Theme.key_chat_inBubble, c);
             put(colors, keys, Theme.key_chat_inBubbleSelected, pressed(c));

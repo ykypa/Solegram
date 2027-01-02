@@ -11,10 +11,10 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -36,32 +36,32 @@ public final class GhostMode {
     /**
      * @return the request to send (possibly modified) or {@code null} to drop it silently.
      */
-    public static TLObject filter(int account, TLObject request) {
+    public static TLMethod<?> filter(int account, TLMethod<?> request) {
         if (allowed.remove(request)) {
             return request;
         }
         if (SolegramConfig.ghostNoTyping) {
-            if (request instanceof TLRPC.TL_messages_setTyping || request instanceof TLRPC.TL_messages_setEncryptedTyping) {
+            if (request instanceof TLMethod_messages_setTyping || request instanceof TLMethod_messages_setEncryptedTyping) {
                 return null;
             }
         }
         if (SolegramConfig.ghostNoRead) {
-            if (request instanceof TLRPC.TL_messages_readHistory
-                || request instanceof TLRPC.TL_channels_readHistory
-                || request instanceof TLRPC.TL_messages_readDiscussion
-                || request instanceof TLRPC.TL_messages_readMessageContents
-                || request instanceof TLRPC.TL_channels_readMessageContents
-                || request instanceof TLRPC.TL_messages_readEncryptedHistory) {
+            if (request instanceof TLMethod_messages_readHistory
+                || request instanceof TLMethod_channels_readHistory
+                || request instanceof TLMethod_messages_readDiscussion
+                || request instanceof TLMethod_messages_readMessageContents
+                || request instanceof TLMethod_channels_readMessageContents
+                || request instanceof TLMethod_messages_readEncryptedHistory) {
                 return null;
             }
         }
         if (SolegramConfig.ghostNoStoryRead) {
-            if (request instanceof TL_stories.TL_stories_readStories || request instanceof TL_stories.TL_stories_incrementStoryViews) {
+            if (request instanceof TLMethod_stories_readStories || request instanceof TLMethod_stories_incrementStoryViews) {
                 return null;
             }
         }
-        if (SolegramConfig.ghostOffline && request instanceof TL_account.updateStatus) {
-            ((TL_account.updateStatus) request).offline = true;
+        if (SolegramConfig.ghostOffline && request instanceof TLMethod_account_updateStatus) {
+            ((TLMethod_account_updateStatus) request).offline = true;
         }
         return request;
     }
@@ -69,9 +69,9 @@ public final class GhostMode {
     public static boolean isSendRequest(TLObject request) {
         return request instanceof TLRPC.TL_messages_sendMessage
             || request instanceof TLRPC.TL_messages_sendMedia
-            || request instanceof TLRPC.TL_messages_sendMultiMedia
-            || request instanceof TLRPC.TL_messages_sendInlineBotResult
-            || request instanceof TLRPC.TL_messages_forwardMessages;
+            || request instanceof TLMethod_messages_sendMultiMedia
+            || request instanceof TLMethod_messages_sendInlineBotResult
+            || request instanceof TLMethod_messages_forwardMessages;
     }
 
     /** Accounts and dialogs waiting for the follow-up of {@link #afterSend}; UI thread only. */
@@ -97,15 +97,15 @@ public final class GhostMode {
             });
         }
         if (SolegramConfig.ghostNoRead && SolegramConfig.ghostReadOnInteract) {
-            TLRPC.InputPeer peer = null;
+            TLGen_InputPeer peer = null;
             if (request instanceof TLRPC.TL_messages_sendMessage) {
                 peer = ((TLRPC.TL_messages_sendMessage) request).peer;
             } else if (request instanceof TLRPC.TL_messages_sendMedia) {
                 peer = ((TLRPC.TL_messages_sendMedia) request).peer;
-            } else if (request instanceof TLRPC.TL_messages_sendMultiMedia) {
-                peer = ((TLRPC.TL_messages_sendMultiMedia) request).peer;
-            } else if (request instanceof TLRPC.TL_messages_sendInlineBotResult) {
-                peer = ((TLRPC.TL_messages_sendInlineBotResult) request).peer;
+            } else if (request instanceof TLMethod_messages_sendMultiMedia) {
+                peer = ((TLMethod_messages_sendMultiMedia) request).peer;
+            } else if (request instanceof TLMethod_messages_sendInlineBotResult) {
+                peer = ((TLMethod_messages_sendInlineBotResult) request).peer;
             }
             if (peer != null) {
                 final long dialogId = DialogObject.getPeerDialogId(peer);
@@ -125,36 +125,36 @@ public final class GhostMode {
     /** Marks a dialog as read on the server even while read receipts are hidden. */
     public static void readDialog(int account, long dialogId) {
         MessagesController controller = MessagesController.getInstance(account);
-        TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+        TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
         int maxId = dialog != null ? dialog.top_message : 0;
         if (maxId <= 0) {
             return;
         }
-        TLObject req;
+        TLMethod<?> req;
         if (DialogObject.isChatDialog(dialogId) && ChatObjectCompat.isChannel(controller, -dialogId)) {
-            TLRPC.TL_channels_readHistory r = new TLRPC.TL_channels_readHistory();
+            TLMethod_channels_readHistory r = new TLMethod_channels_readHistory();
             r.channel = controller.getInputChannel(-dialogId);
             r.max_id = maxId;
             req = r;
         } else if (DialogObject.isEncryptedDialog(dialogId)) {
             return;
         } else {
-            TLRPC.TL_messages_readHistory r = new TLRPC.TL_messages_readHistory();
+            TLMethod_messages_readHistory r = new TLMethod_messages_readHistory();
             r.peer = controller.getInputPeer(dialogId);
             r.max_id = maxId;
             req = r;
         }
         allowed.add(req);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (response instanceof TLRPC.TL_messages_affectedMessages) {
-                TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+            if (response instanceof TLGen_messages_AffectedMessages) {
+                TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
                 controller.processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
             }
         });
     }
 
     public static void sendOffline(int account) {
-        TL_account.updateStatus req = new TL_account.updateStatus();
+        TLMethod_account_updateStatus req = new TLMethod_account_updateStatus();
         req.offline = true;
         ConnectionsManager.getInstance(account).sendRequest(req, null);
     }
@@ -172,7 +172,7 @@ public final class GhostMode {
     /** Small indirection so this class does not depend on ChatObject internals. */
     static final class ChatObjectCompat {
         static boolean isChannel(MessagesController controller, long chatId) {
-            TLRPC.Chat chat = controller.getChat(chatId);
+            TLGen_Chat chat = controller.getChat(chatId);
             return org.telegram.messenger.ChatObject.isChannel(chat);
         }
     }

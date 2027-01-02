@@ -25,6 +25,7 @@ import org.telegram.ui.Components.ItemOptions;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /** Small UI helpers used by the patched Telegram screens. */
 public final class SolegramUi {
@@ -229,7 +230,7 @@ public final class SolegramUi {
     public static String mainScreenTitle(int account) {
         switch (SolegramConfig.mainTitle) {
             case TITLE_ACCOUNT: {
-                org.telegram.tgnet.TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
                 String name = user != null ? org.telegram.messenger.UserObject.getFirstName(user) : null;
                 if (!TextUtils.isEmpty(name)) {
                     return name;

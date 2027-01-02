@@ -18,7 +18,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.Iterator;
 
@@ -519,7 +519,7 @@ public final class SolegramNameEmojiShare {
     }
 
     /** A profile was loaded: its mark (or that it has none now) is noted and the user drawn with it. */
-    public static void onUserFull(int account, TLRPC.User user, TLRPC.UserFull full) {
+    public static void onUserFull(int account, TLGen_User user, TLGen_UserFull full) {
         if (user == null || full == null || user.self || user.bot) {
             return;
         }
@@ -529,11 +529,11 @@ public final class SolegramNameEmojiShare {
 
     /** The server answered about a user: what it holds is read (it wins over the bio's marks). UI thread. */
     public static void onCloud(int account, long userId) {
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(userId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(userId);
         if (user == null || user.self || user.bot) {
             return;
         }
-        final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
+        final TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(userId);
         final String about = SolegramCloud.marksOr(userId, full != null ? full.about : null);
         // null: the server dropped what it held and the bio is not loaded — nothing is shown (the bio is read when
         // it comes)
@@ -541,7 +541,7 @@ public final class SolegramNameEmojiShare {
     }
 
     /** The marks of a user (from the server, or the bio of an older Solegram): noted, and the user drawn with them. */
-    private static void onMarks(int account, TLRPC.User user, String about) {
+    private static void onMarks(int account, TLGen_User user, String about) {
         if (onProfileLook(user.id, about)) {
             // the profile's colour or background emoji is new or gone: profiles and lists draw it again
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME));
@@ -582,7 +582,7 @@ public final class SolegramNameEmojiShare {
      * background, one every second or so, to read the emoji their Solegram shares. Without it the emoji showed only
      * after their profile or chat had been opened once.
      */
-    public static void want(int account, TLRPC.User user) {
+    public static void want(int account, TLGen_User user) {
         if (user == null || user.self || user.bot || user.id == 0 || user.deleted || UserConfig.getInstance(account).getClientUserId() == user.id) {
             return;
         }
@@ -619,7 +619,7 @@ public final class SolegramNameEmojiShare {
         }
         pumping = true;
         final int account = (Integer) next[0];
-        final TLRPC.User user = MessagesController.getInstance(account).getUser((Long) next[1]);
+        final TLGen_User user = MessagesController.getInstance(account).getUser((Long) next[1]);
         if (user != null && MessagesController.getInstance(account).getUserFull(user.id) == null) {
             MessagesController.getInstance(account).loadFullUser(user, 0, false);
         } else if (user != null) {
@@ -632,7 +632,7 @@ public final class SolegramNameEmojiShare {
     }
 
     /** Draws someone with the emoji their Solegram shares (unless they have a real status); any user object. */
-    public static void apply(TLRPC.User user) {
+    public static void apply(TLGen_User user) {
         if (user == null || user.self) {
             return;
         }
@@ -694,7 +694,7 @@ public final class SolegramNameEmojiShare {
     }
 
     private static void sync(int account) {
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
         if (self == null || SolegramNowPlayingBio.writesNow(self.id)) {
             return; // the music line stands in the bio now; it carries the mark and gives the bio back with it
         }
@@ -704,10 +704,10 @@ public final class SolegramNameEmojiShare {
         if (SolegramCloud.status(account).okAt == 0) {
             return; // the cloud never took the look yet: the old marks still show it to others meanwhile
         }
-        final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
+        final TLMethod_users_getFullUser req = new TLMethod_users_getFullUser();
         req.id = MessagesController.getInstance(account).getInputUser(self);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            final TLRPC.UserFull full = response instanceof TLRPC.TL_users_userFull ? ((TLRPC.TL_users_userFull) response).full_user : null;
+            final TLGen_UserFull full = response instanceof TLGen_users_UserFull ? ((TLGen_users_UserFull) response).full_user : null;
             if (full == null) {
                 return;
             }
@@ -718,7 +718,7 @@ public final class SolegramNameEmojiShare {
                     SolegramConfig.prefs().edit().putBoolean("bioClean_" + self.id, true).apply();
                     return;
                 }
-                final TL_account.updateProfile up = new TL_account.updateProfile();
+                final TLMethod_account_updateProfile up = new TLMethod_account_updateProfile();
                 up.about = target;
                 up.flags |= 4;
                 ConnectionsManager.getInstance(account).sendRequest(up, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
@@ -726,7 +726,7 @@ public final class SolegramNameEmojiShare {
                         FileLog.e("solegram name emoji share: " + e.text);
                         return;
                     }
-                    final TLRPC.UserFull own = MessagesController.getInstance(account).getUserFull(full.id);
+                    final TLGen_UserFull own = MessagesController.getInstance(account).getUserFull(full.id);
                     if (own != null) {
                         own.about = target;
                         own.flags = TextUtils.isEmpty(target) ? own.flags & ~2 : own.flags | 2;

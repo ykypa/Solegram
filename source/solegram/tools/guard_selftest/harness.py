@@ -39,6 +39,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "javapkg"))
 import java as fakejava   # the package __init__ holds BLOCKED and jclass
 
+# the old TL names' table, straight from the app's Python files (the guard takes it at install)
+import importlib.util
+for _n in ("solegram_tl_names", "solegram_tl"):
+    _s = importlib.util.spec_from_file_location(_n, os.path.join(HERE, "../../../TMessagesProj_App/src/main/python", _n + ".py"))
+    sys.modules[_n] = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(sys.modules[_n])
+
 import solegram_guard
 
 # roots: data, files, plugins, libs, sec, chaquopy, dex, code_cache, prefs, db

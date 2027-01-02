@@ -72,11 +72,20 @@ public final class SolegramRoundEditor {
 
         public Overlay(Context context) {
             super(context);
+            // only on the picture under it: the recorder draws both in one layer (the round may have any shape)
+            vignettePaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP));
+        }
+
+        public boolean hasVignette() {
+            return vignette > 0 && getVisibility() == VISIBLE;
         }
 
         public void setVignette(float vignette) {
             this.vignette = vignette;
             invalidate();
+            if (getParent() instanceof View) {
+                ((View) getParent()).invalidate(); // it draws the layer
+            }
         }
 
         @Override

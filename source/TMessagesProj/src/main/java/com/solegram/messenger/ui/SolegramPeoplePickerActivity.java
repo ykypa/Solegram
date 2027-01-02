@@ -28,7 +28,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.UItem;
@@ -225,7 +225,7 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
     private void searchLoaded(String name) {
         final String q = name.toLowerCase(), latin = AndroidUtilities.translitSafe(q);
         final MessagesController mc = getMessagesController();
-        for (TLRPC.User user : mc.getUsers().values()) {
+        for (TLGen_User user : mc.getUsers().values()) {
             if (local.size() >= MAX_LOCAL) {
                 break;
             }
@@ -234,7 +234,7 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
                 addLocal(user);
             }
         }
-        for (TLRPC.Chat chat : mc.getChats().values()) {
+        for (TLGen_Chat chat : mc.getChats().values()) {
             if (local.size() >= MAX_LOCAL * 3 / 2) {
                 break;
             }
@@ -275,12 +275,12 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
                     return;
                 }
                 for (Object o : found) {
-                    if (o instanceof TLRPC.User) {
-                        getMessagesController().putUser((TLRPC.User) o, true);
-                        addLocal((TLRPC.User) o);
-                    } else if (o instanceof TLRPC.Chat) {
-                        getMessagesController().putChat((TLRPC.Chat) o, true);
-                        addLocal((TLRPC.Chat) o);
+                    if (o instanceof TLGen_User) {
+                        getMessagesController().putUser((TLGen_User) o, true);
+                        addLocal((TLGen_User) o);
+                    } else if (o instanceof TLGen_Chat) {
+                        getMessagesController().putChat((TLGen_Chat) o, true);
+                        addLocal((TLGen_Chat) o);
                     }
                 }
                 sortLocal();
@@ -298,7 +298,7 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
             return;
         }
         final int id = searchId;
-        final TLRPC.TL_contacts_search req = new TLRPC.TL_contacts_search();
+        final TLMethod_contacts_search req = new TLMethod_contacts_search();
         req.q = name;
         req.limit = 50;
         requestId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -307,8 +307,8 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
             }
             requestId = 0;
             loading = false;
-            if (response instanceof TLRPC.TL_contacts_found) {
-                final TLRPC.TL_contacts_found res = (TLRPC.TL_contacts_found) response;
+            if (response instanceof TLGen_contacts_Found) {
+                final TLGen_contacts_Found res = (TLGen_contacts_Found) response;
                 getMessagesController().putUsers(res.users, false);
                 getMessagesController().putChats(res.chats, false);
                 getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
@@ -327,8 +327,8 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
         }
     }
 
-    private void addFound(ArrayList<TLRPC.Peer> peers) {
-        for (TLRPC.Peer peer : peers) {
+    private void addFound(ArrayList<TLGen_Peer> peers) {
+        for (TLGen_Peer peer : peers) {
             final TLObject found = getMessagesController().getUserOrChat(DialogObject.getPeerDialogId(peer));
             if (allowed(found) && !has(global, found)) {
                 global.add(found);
@@ -366,11 +366,11 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
     }
 
     private int order(TLObject peer) {
-        final boolean user = peer instanceof TLRPC.User;
+        final boolean user = peer instanceof TLGen_User;
         if (onSource != null) {
-            return user ? 2 : ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) peer) ? 0 : 1;
+            return user ? 2 : ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) peer) ? 0 : 1;
         }
-        return user ? ((TLRPC.User) peer).contact ? 0 : 1 : 2;
+        return user ? ((TLGen_User) peer).contact ? 0 : 1 : 2;
     }
 
     /** Not the user themselves (own messages are never filtered), not deleted accounts, old groups or hidden chats. */
@@ -378,12 +378,12 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
         if (peer == null || SolegramHiddenChats.isHiddenPeer(currentAccount, peer)) {
             return false;
         }
-        if (peer instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) peer;
+        if (peer instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) peer;
             return user.id != getUserConfig().getClientUserId() && !UserObject.isDeleted(user);
         }
-        return peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).migrated_to == null && !TextUtils.isEmpty(((TLRPC.Chat) peer).title)
-            && !ChatObject.isMonoForum((TLRPC.Chat) peer);
+        return peer instanceof TLGen_Chat && ((TLGen_Chat) peer).migrated_to == null && !TextUtils.isEmpty(((TLGen_Chat) peer).title)
+            && !ChatObject.isMonoForum((TLGen_Chat) peer);
     }
     // endregion
 
@@ -431,12 +431,12 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
             items.add(UItem.asShadow(null));
         }
         final ArrayList<TLObject> recent = new ArrayList<>();
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
+        for (TLGen_Dialog d : mc.getAllDialogs()) {
             if (recent.size() >= MAX_RECENT) {
                 break;
             }
             final TLObject peer = d == null || DialogObject.isEncryptedDialog(d.id) ? null : mc.getUserOrChat(d.id);
-            final boolean fits = onSource != null ? peer instanceof TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) peer) : peer instanceof TLRPC.User;
+            final boolean fits = onSource != null ? peer instanceof TLGen_Chat && ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) peer) : peer instanceof TLGen_User;
             if (fits && allowed(peer) && shown.add(d.id)) {
                 recent.add(peer);
             }
@@ -444,8 +444,8 @@ public class SolegramPeoplePickerActivity extends UniversalFragment {
         section(items, getString(R.string.SG_PeopleRecent), recent);
         if (onSource == null) {
             final ArrayList<TLObject> contacts = new ArrayList<>();
-            for (TLRPC.TL_contact contact : new ArrayList<>(getContactsController().contacts)) {
-                final TLRPC.User user = mc.getUser(contact.user_id);
+            for (TLGen_Contact contact : new ArrayList<>(getContactsController().contacts)) {
+                final TLGen_User user = mc.getUser(contact.user_id);
                 if (allowed(user) && shown.add(user.id)) {
                     contacts.add(user);
                 }

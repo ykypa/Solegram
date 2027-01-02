@@ -21,9 +21,11 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -297,21 +299,21 @@ public final class SolegramPlaylists {
         final int[] left = {byDialog.size()};
         for (java.util.Map.Entry<Long, ArrayList<Integer>> e : byDialog.entrySet()) {
             final long dialogId = e.getKey();
-            final TLObject req;
-            final TLRPC.Chat chat = DialogObject.isChatDialog(dialogId) ? mc.getChat(-dialogId) : null;
+            final TLMethod<?> req;
+            final TLGen_Chat chat = DialogObject.isChatDialog(dialogId) ? mc.getChat(-dialogId) : null;
             if (chat != null && ChatObject.isChannel(chat)) {
-                final TLRPC.TL_channels_getMessages r = new TLRPC.TL_channels_getMessages();
+                final TLMethod_channels_getMessages r = new TLMethod_channels_getMessages();
                 r.channel = mc.getInputChannel(chat);
-                r.id.addAll(e.getValue());
+                r.id.addAll(MessagesController.getInputMessages(e.getValue()));
                 req = r;
             } else {
-                final TLRPC.TL_messages_getMessages r = new TLRPC.TL_messages_getMessages();
-                r.id.addAll(e.getValue());
+                final TLMethod_messages_getMessages r = new TLMethod_messages_getMessages();
+                r.id.addAll(MessagesController.getInputMessages(e.getValue()));
                 req = r;
             }
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.messages_Messages) {
-                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                if (response instanceof TLGen_messages_Messages) {
+                    final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                     mc.putUsers(res.users, false);
                     mc.putChats(res.chats, false);
                     for (TLRPC.Message m : res.messages) {

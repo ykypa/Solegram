@@ -35,7 +35,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -82,7 +82,7 @@ public class SolegramSecurityActivity extends UniversalFragment {
     private final boolean checkup;
 
     // checkup: loaded from the server, null until it answered (or when it failed)
-    private TL_account.Password password;
+    private TLGen_account_Password password;
     private boolean passwordFailed;
     private int sessions = -1;
     private ScoreView scoreView;
@@ -119,18 +119,18 @@ public class SolegramSecurityActivity extends UniversalFragment {
 
     private void load() {
         final int account = currentAccount;
-        getConnectionsManager().sendRequest(new TL_account.getPassword(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TL_account.Password) {
-                password = (TL_account.Password) response;
+        getConnectionsManager().sendRequest(new TLMethod_account_getPassword(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (response instanceof TLGen_account_Password) {
+                password = (TLGen_account_Password) response;
                 passwordFailed = false;
             } else {
                 passwordFailed = true;
             }
             update();
         }), ConnectionsManager.RequestFlagFailOnServerErrors);
-        ConnectionsManager.getInstance(account).sendRequest(new TL_account.getAuthorizations(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TL_account.authorizations) {
-                sessions = ((TL_account.authorizations) response).authorizations.size();
+        ConnectionsManager.getInstance(account).sendRequest(new TLMethod_account_getAuthorizations(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (response instanceof TLGen_account_Authorizations) {
+                sessions = ((TLGen_account_Authorizations) response).authorizations.size();
             }
             update();
         }));

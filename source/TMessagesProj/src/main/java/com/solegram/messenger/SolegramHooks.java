@@ -11,9 +11,10 @@ import com.solegram.messenger.plugins.PluginsController;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -29,11 +30,11 @@ public final class SolegramHooks {
     // region Requests
 
     /** @return request to send, or {@code null} to drop it. */
-    public static TLObject preRequest(int account, TLObject request) {
+    public static TLMethod<?> preRequest(int account, TLMethod<?> request) {
         if (request == null) {
             return null;
         }
-        TLObject result = request;
+        TLMethod<?> result = request;
         try {
             if (SolegramConfig.isGhostModeActive()) {
                 result = GhostMode.filter(account, result);
@@ -47,8 +48,8 @@ public final class SolegramHooks {
                     if (r.isCancel()) {
                         return null;
                     }
-                    if (r.isModify() && r.request instanceof TLObject) {
-                        result = (TLObject) r.request;
+                    if (r.isModify() && r.request instanceof TLMethod) {
+                        result = (TLMethod<?>) r.request;
                     }
                 }
             }
@@ -98,7 +99,7 @@ public final class SolegramHooks {
 
     // region Updates
 
-    public static TLRPC.Updates processUpdates(int account, TLRPC.Updates updates) {
+    public static TLGen_Updates processUpdates(int account, TLGen_Updates updates) {
         if (updates == null || !PluginsController.hasUpdateHooks()) {
             return updates;
         }
@@ -108,8 +109,8 @@ public final class SolegramHooks {
                 if (r.isCancel()) {
                     return null;
                 }
-                if (r.isModify() && r.updates instanceof TLRPC.Updates) {
-                    return (TLRPC.Updates) r.updates;
+                if (r.isModify() && r.updates instanceof TLGen_Updates) {
+                    return (TLGen_Updates) r.updates;
                 }
             }
         } catch (Throwable e) {
@@ -118,7 +119,7 @@ public final class SolegramHooks {
         return updates;
     }
 
-    public static ArrayList<TLRPC.Update> processUpdateArray(int account, ArrayList<TLRPC.Update> updates) {
+    public static ArrayList<TLGen_Update> processUpdateArray(int account, ArrayList<TLGen_Update> updates) {
         if (updates == null || updates.isEmpty()) {
             return updates;
         }
@@ -128,36 +129,36 @@ public final class SolegramHooks {
         if (!keepDeleted && !keepEdits && !pluginHooks) {
             return updates;
         }
-        ArrayList<TLRPC.Update> result = null;
+        ArrayList<TLGen_Update> result = null;
         for (int i = 0, n = updates.size(); i < n; i++) {
-            TLRPC.Update update = updates.get(i);
-            TLRPC.Update out = update;
+            TLGen_Update update = updates.get(i);
+            TLGen_Update out = update;
             try {
                 if (pluginHooks) {
                     HookResult r = PluginsController.getInstance().dispatchUpdate(account, update);
                     if (r != null) {
                         if (r.isCancel()) {
                             out = null;
-                        } else if (r.isModify() && r.update instanceof TLRPC.Update) {
-                            out = (TLRPC.Update) r.update;
+                        } else if (r.isModify() && r.update instanceof TLGen_Update) {
+                            out = (TLGen_Update) r.update;
                         }
                     }
                 }
                 if (out != null && keepDeleted) {
-                    if (out instanceof TL_update.TL_updateDeleteMessages) {
-                        MessageVault.markDeleted(account, 0, ((TL_update.TL_updateDeleteMessages) out).messages);
+                    if (out instanceof TLGen_Update_updateDeleteMessages) {
+                        MessageVault.markDeleted(account, 0, ((TLGen_Update_updateDeleteMessages) out).messages);
                         out = null;
-                    } else if (out instanceof TL_update.TL_updateDeleteChannelMessages) {
-                        TL_update.TL_updateDeleteChannelMessages del = (TL_update.TL_updateDeleteChannelMessages) out;
+                    } else if (out instanceof TLGen_Update_updateDeleteChannelMessages) {
+                        TLGen_Update_updateDeleteChannelMessages del = (TLGen_Update_updateDeleteChannelMessages) out;
                         MessageVault.markDeleted(account, -del.channel_id, del.messages);
                         out = null;
                     }
                 }
                 if (out != null && keepEdits) {
-                    if (out instanceof TL_update.TL_updateEditMessage) {
-                        MessageVault.captureBeforeEdit(account, ((TL_update.TL_updateEditMessage) out).message);
-                    } else if (out instanceof TL_update.TL_updateEditChannelMessage) {
-                        MessageVault.captureBeforeEdit(account, ((TL_update.TL_updateEditChannelMessage) out).message);
+                    if (out instanceof TLGen_Update_updateEditMessage) {
+                        MessageVault.captureBeforeEdit(account, ((TLGen_Update_updateEditMessage) out).message);
+                    } else if (out instanceof TLGen_Update_updateEditChannelMessage) {
+                        MessageVault.captureBeforeEdit(account, ((TLGen_Update_updateEditChannelMessage) out).message);
                     }
                 }
             } catch (Throwable e) {

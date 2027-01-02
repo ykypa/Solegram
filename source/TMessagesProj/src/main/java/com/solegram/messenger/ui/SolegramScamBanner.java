@@ -31,7 +31,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AlertsCreator;
@@ -126,9 +126,9 @@ public class SolegramScamBanner extends LinearLayout implements NotificationCent
         if (r == null) {
             return;
         }
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(userId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(userId);
         SolegramScamDialog.showAccount(fragment, r, user != null ? UserObject.getUserName(user) : null, () -> {
-            final TLRPC.User u = MessagesController.getInstance(account).getUser(userId);
+            final TLGen_User u = MessagesController.getInstance(account).getUser(userId);
             if (u == null) {
                 return;
             }
@@ -142,7 +142,7 @@ public class SolegramScamBanner extends LinearLayout implements NotificationCent
         }, () -> ReportBottomSheet.openChat(fragment, userId), () -> {
             SolegramScamGuard.markKnown(account, userId);
             setWanted(false);
-            final TLRPC.User u = MessagesController.getInstance(account).getUser(userId);
+            final TLGen_User u = MessagesController.getInstance(account).getUser(userId);
             BulletinFactory.of(fragment).createSimpleBulletin(R.raw.done,
                 LocaleController.formatString(R.string.SG_ScamKnownDone, UserObject.getFirstName(u))).show();
         });

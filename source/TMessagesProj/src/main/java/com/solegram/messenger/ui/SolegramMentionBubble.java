@@ -49,6 +49,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -131,9 +132,9 @@ public class SolegramMentionBubble {
     private int avatarSize = dp(AVATAR), avatarTop = dp(AVATAR_TOP), avatarLeft = dp(SIDE);
     private long dialogId;
     @Nullable
-    private TLRPC.User user;
+    private TLGen_User user;
     @Nullable
-    private TLRPC.Chat chat;
+    private TLGen_Chat chat;
     private int width, height;
     private StaticLayout nameLayout, subLayout, bioLayout;
     private int nameY, subY, bioY, chipsY, textX;
@@ -258,11 +259,11 @@ public class SolegramMentionBubble {
         if (found == null) {
             return;
         }
-        if (peer instanceof TLRPC.User) {
-            user = (TLRPC.User) peer;
+        if (peer instanceof TLGen_User) {
+            user = (TLGen_User) peer;
             dialogId = user.id;
-        } else if (peer instanceof TLRPC.Chat) {
-            chat = (TLRPC.Chat) peer;
+        } else if (peer instanceof TLGen_Chat) {
+            chat = (TLGen_Chat) peer;
             dialogId = -chat.id;
         } else {
             return;
@@ -338,7 +339,7 @@ public class SolegramMentionBubble {
             }
         }
         hasBannerImage = false;
-        TLRPC.UserFull full = null;
+        TLGen_UserFull full = null;
         if (user != null) {
             full = controller.getUserFull(user.id);
             final SolegramProfileCard.Card card = SolegramProfileCard.get(user.id);
@@ -350,7 +351,7 @@ public class SolegramMentionBubble {
                 waitFor(fullKey);
             }
             if (!compact && loadingFull.add(user.id)) { // (the short card shows nothing of it)
-                final TLRPC.User u = user;
+                final TLGen_User u = user;
                 if (full == null) {
                     controller.loadFullUser(u, 0, false, f -> AndroidUtilities.runOnUIThread(() -> {
                         SolegramProfileCard.load(account, u.id, f, () -> arrived(fullKey));
@@ -452,7 +453,7 @@ public class SolegramMentionBubble {
         if (full != null) {
             about = full.about;
         } else if (chat != null) {
-            final TLRPC.ChatFull cf = controller.getChatFull(chat.id);
+            final TLGen_ChatFull cf = controller.getChatFull(chat.id);
             about = cf != null ? cf.about : null;
         }
         bioLayout = null;

@@ -41,7 +41,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -84,7 +84,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
     private boolean locked, selfChange;
 
     /** The hidden chats in the order of the chat list: newest first (pinned ones are not on top here). */
-    private final ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>();
+    private final ArrayList<TLGen_Dialog> dialogs = new ArrayList<>();
     /** Hidden chats this device has not loaded yet (older than the loaded part of the list): asked for once. */
     private final ArrayList<Long> requested = new ArrayList<>();
 
@@ -192,10 +192,10 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         }
         final MessagesController controller = getMessagesController();
         for (long id : ids) {
-            TLRPC.Dialog dialog = controller.dialogs_dict.get(id);
+            TLGen_Dialog dialog = controller.dialogs_dict.get(id);
             if (dialog == null) {
                 // not loaded yet: a row with the name now, the last message once the server answered
-                dialog = new TLRPC.TL_dialog();
+                dialog = new TLGen_Dialog_dialog();
                 dialog.id = id;
                 if (!requested.contains(id)) {
                     requested.add(id);
@@ -207,7 +207,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         Collections.sort(dialogs, (a, b) -> Integer.compare(b.last_message_date, a.last_message_date));
     }
 
-    private boolean sameOrder(List<TLRPC.Dialog> before) {
+    private boolean sameOrder(List<TLGen_Dialog> before) {
         if (before.size() != dialogs.size()) {
             return false;
         }
@@ -220,7 +220,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
     }
 
     private void reload() {
-        final ArrayList<TLRPC.Dialog> before = new ArrayList<>(dialogs);
+        final ArrayList<TLGen_Dialog> before = new ArrayList<>(dialogs);
         load();
         if (adapter == null) {
             return;
@@ -276,7 +276,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
         if (!getMessagesController().checkCanOpenChat(args, this)) {
             return;
         }
-        final TLRPC.Chat chat = dialogId < 0 ? getMessagesController().getChat(-dialogId) : null;
+        final TLGen_Chat chat = dialogId < 0 ? getMessagesController().getChat(-dialogId) : null;
         // forums open as from the chat list: the topics, or the chat with its topic tabs
         if (chat != null && chat.forum && !chat.monoforum) {
             if (ChatObject.areTabsEnabled(chat)) {
@@ -461,7 +461,7 @@ public class SolegramHiddenChatsActivity extends BaseFragment implements Notific
                 return;
             }
             final DialogCell cell = (DialogCell) holder.itemView;
-            final TLRPC.Dialog dialog = dialogs.get(position);
+            final TLGen_Dialog dialog = dialogs.get(position);
             cell.useSeparator = position != dialogs.size() - 1;
             cell.fullSeparator = false;
             if (getMessagesController().dialogs_dict.get(dialog.id) != null) {

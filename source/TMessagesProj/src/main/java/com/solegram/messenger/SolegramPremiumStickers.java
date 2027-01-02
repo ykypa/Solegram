@@ -17,6 +17,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,10 +62,10 @@ public final class SolegramPremiumStickers {
     }
 
     @Nullable
-    private static TLRPC.TL_inputStickerSetID setOf(TLRPC.Document document) {
+    private static TLGen_InputStickerSet_inputStickerSetID setOf(TLRPC.Document document) {
         for (TLRPC.DocumentAttribute a : document.attributes) {
-            if (a instanceof TLRPC.TL_documentAttributeSticker && a.stickerset instanceof TLRPC.TL_inputStickerSetID) {
-                return (TLRPC.TL_inputStickerSetID) a.stickerset;
+            if (a instanceof TLRPC.TL_documentAttributeSticker && a.stickerset instanceof TLGen_InputStickerSet_inputStickerSetID) {
+                return (TLGen_InputStickerSet_inputStickerSetID) a.stickerset;
             }
         }
         return null;
@@ -118,7 +119,7 @@ public final class SolegramPremiumStickers {
      * has no pack to point to, so the caller can fall back to Telegram's own handling.
      */
     public static boolean send(int account, TLRPC.Document document, long peer, MessageObject replyToMsg, MessageObject replyToTopMsg, boolean notify, int scheduleDate) {
-        final TLRPC.TL_inputStickerSetID set = setOf(document);
+        final TLGen_InputStickerSet_inputStickerSetID set = setOf(document);
         if (set == null) {
             return false;
         }
@@ -210,8 +211,8 @@ public final class SolegramPremiumStickers {
                     return;
                 }
             }
-            final TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-            final TLRPC.TL_inputStickerSetID input = new TLRPC.TL_inputStickerSetID();
+            final TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+            final TLGen_InputStickerSet_inputStickerSetID input = new TLGen_InputStickerSet_inputStickerSetID();
             input.id = setId;
             input.access_hash = accessHash;
             req.stickerset = input;

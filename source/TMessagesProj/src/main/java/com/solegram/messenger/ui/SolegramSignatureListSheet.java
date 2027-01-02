@@ -29,7 +29,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -198,7 +198,7 @@ public class SolegramSignatureListSheet extends BottomSheet {
         if (a.anonymous()) {
             return getString(R.string.SG_SignatureFromAnon);
         }
-        final TLRPC.User u = MessagesController.getInstance(account).getUser(a.id);
+        final TLGen_User u = MessagesController.getInstance(account).getUser(a.id);
         final String name = u != null ? UserObject.getUserName(u) : TextUtils.isEmpty(a.name) ? getString(R.string.SG_SignatureSomeone) : a.name;
         return LocaleController.formatString(R.string.SG_SignatureFrom, name);
     }

@@ -135,11 +135,13 @@ public final class SolegramRoundRender {
         "uniform mat4 uColor;\n" +
         "uniform vec4 uOffset;\n" +
         "uniform float uVignette;\n" +
+        "uniform float uTall;\n" + // height / width: a frame of two cameras is taller, the round lies at its bottom
         "void main() {\n" +
         "  vec4 c = texture2D(sTexture, vTex);\n" +
         "  vec4 o = clamp(uColor * c + uOffset, 0.0, 1.0);\n" +
-        "  float d = distance(vPos, vec2(0.5)) / 0.72;\n" +
-        "  float v = smoothstep(0.55, 1.0, d) * uVignette;\n" +
+        "  vec2 p = vec2(vPos.x, vPos.y * uTall);\n" +
+        "  float d = distance(p, vec2(0.5)) / 0.72;\n" +
+        "  float v = p.y > 1.0 ? 0.0 : smoothstep(0.55, 1.0, d) * uVignette;\n" +
         "  gl_FragColor = vec4(mix(o.rgb, vec3(0.0), v), 1.0);\n" +
         "}\n";
 
@@ -246,6 +248,7 @@ public final class SolegramRoundRender {
             final int uColor = GLES20.glGetUniformLocation(program, "uColor");
             final int uOffset = GLES20.glGetUniformLocation(program, "uOffset");
             final int uVignette = GLES20.glGetUniformLocation(program, "uVignette");
+            final int uTall = GLES20.glGetUniformLocation(program, "uTall");
             final float[] st = new float[16];
 
             muxer = new MediaMuxer(dst, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -302,6 +305,7 @@ public final class SolegramRoundRender {
                                 GLES20.glUniformMatrix4fv(uColor, 1, false, color, 0);
                                 GLES20.glUniform4fv(uOffset, 1, offset, 0);
                                 GLES20.glUniform1f(uVignette, vignette);
+                                GLES20.glUniform1f(uTall, Math.max(1f, h / (float) w));
                                 GLES20.glEnableVertexAttribArray(aPosition);
                                 GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 8, quad);
                                 GLES20.glEnableVertexAttribArray(aTexCoord);

@@ -14,6 +14,8 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.ActionBar.ServiceBackground;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.HashMap;
@@ -30,6 +32,7 @@ public class SolegramLookProvider implements Theme.ResourcesProvider {
     public boolean compact = SharedConfig.compactMode;
     private final HashMap<String, Drawable> drawables = new HashMap<>();
     private final HashMap<String, Paint> paints = new HashMap<>();
+    private final ServiceBackground serviceBackground = new ServiceBackground();
 
     /**
      * @param colors  key → colour of the look (keys not in it: the colour on screen now)
@@ -38,15 +41,10 @@ public class SolegramLookProvider implements Theme.ResourcesProvider {
     public SolegramLookProvider(SparseIntArray colors, boolean night, int service, int serviceSelected) {
         this.colors = colors;
         this.night = night;
-        final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(service);
-        paints.put(Theme.key_paint_chatActionBackground, bg);
-        final Paint bgSelected = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bgSelected.setColor(serviceSelected);
-        paints.put(Theme.key_paint_chatActionBackgroundSelected, bgSelected);
-        final Paint darken = new Paint(Paint.ANTI_ALIAS_FLAG);
-        darken.setColor(0x15000000);
-        paints.put(Theme.key_paint_chatActionBackgroundDarken, darken);
+        // flat service bubbles of the look (no copy of the chat's wallpaper under them)
+        serviceBackground.setColor(ServiceType.ACTION, service);
+        serviceBackground.setColor(ServiceType.ACTION_SELECTED, serviceSelected);
+        serviceBackground.setColor(ServiceType.MESSAGE_SELECTED, 0x40000000);
         textPaint(Theme.key_paint_chatActionText, getColor(Theme.key_chat_serviceText));
         textPaint(Theme.key_paint_chatActionText2, getColor(Theme.key_chat_serviceText));
         textPaint(Theme.key_paint_chatActionText3, getColor(Theme.key_chat_serviceText));
@@ -78,6 +76,11 @@ public class SolegramLookProvider implements Theme.ResourcesProvider {
 
     @Override
     public Paint getPaint(String paintKey) {
+        switch (paintKey) {
+            case Theme.key_paint_chatActionBackground: return serviceBackground.getKeyPaint(ServiceType.ACTION);
+            case Theme.key_paint_chatActionBackgroundSelected: return serviceBackground.getKeyPaint(ServiceType.ACTION_SELECTED);
+            case Theme.key_paint_chatMessageBackgroundSelected: return serviceBackground.getKeyPaint(ServiceType.MESSAGE_SELECTED);
+        }
         final Paint p = paints.get(paintKey);
         return p != null ? p : Theme.getThemePaint(paintKey);
     }
@@ -130,6 +133,7 @@ public class SolegramLookProvider implements Theme.ResourcesProvider {
     }
 
     @Override
-    public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
+    public ServiceBackground getServiceBackground() {
+        return serviceBackground;
     }
 }

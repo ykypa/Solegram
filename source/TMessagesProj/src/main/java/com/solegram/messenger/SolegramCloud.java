@@ -20,6 +20,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -973,24 +974,24 @@ public final class SolegramCloud {
             }
             return;
         }
-        final TLRPC.TL_messages_requestUrlAuth req = new TLRPC.TL_messages_requestUrlAuth();
+        final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
         req.flags |= 4; // url
         req.url = LOGIN_URL;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_urlAuthResultAccepted) {
-                exchange(account, self, ((TLRPC.TL_urlAuthResultAccepted) response).url, done);
-            } else if (response instanceof TLRPC.TL_urlAuthResultRequest && ((TLRPC.TL_urlAuthResultRequest) response).match_codes != null
-                && !((TLRPC.TL_urlAuthResultRequest) response).match_codes.isEmpty()) {
+            if (response instanceof TLGen_UrlAuthResult_urlAuthResultAccepted) {
+                exchange(account, self, ((TLGen_UrlAuthResult_urlAuthResultAccepted) response).url, done);
+            } else if (response instanceof TLGen_UrlAuthResult_urlAuthResultRequest && ((TLGen_UrlAuthResult_urlAuthResultRequest) response).match_codes != null
+                && !((TLGen_UrlAuthResult_urlAuthResultRequest) response).match_codes.isEmpty()) {
                 // Telegram wants the person to confirm a matching code: can't be done silently
                 loginFailed(account, "request: match codes", done);
-            } else if (response instanceof TLRPC.TL_urlAuthResultRequest) {
-                final TLRPC.TL_messages_acceptUrlAuth accept = new TLRPC.TL_messages_acceptUrlAuth();
+            } else if (response instanceof TLGen_UrlAuthResult_urlAuthResultRequest) {
+                final TLMethod_messages_acceptUrlAuth accept = new TLMethod_messages_acceptUrlAuth();
                 accept.flags |= 4; // url
                 accept.url = LOGIN_URL;
                 accept.write_allowed = false;
                 ConnectionsManager.getInstance(account).sendRequest(accept, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (r instanceof TLRPC.TL_urlAuthResultAccepted) {
-                        exchange(account, self, ((TLRPC.TL_urlAuthResultAccepted) r).url, done);
+                    if (r instanceof TLGen_UrlAuthResult_urlAuthResultAccepted) {
+                        exchange(account, self, ((TLGen_UrlAuthResult_urlAuthResultAccepted) r).url, done);
                     } else {
                         loginFailed(account, "accept: " + (e != null ? e.text : r != null ? r.getClass().getSimpleName() : "null"), done);
                     }
@@ -1046,14 +1047,14 @@ public final class SolegramCloud {
                     return;
                 }
                 final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
-                final TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
+                final TLMethod_contacts_resolveUsername resolve = new TLMethod_contacts_resolveUsername();
                 resolve.username = botName;
                 ConnectionsManager.getInstance(account).sendRequest(resolve, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
-                    TLRPC.User botUser = null;
-                    if (r instanceof TLRPC.TL_contacts_resolvedPeer) {
-                        mc.putUsers(((TLRPC.TL_contacts_resolvedPeer) r).users, false);
-                        mc.putChats(((TLRPC.TL_contacts_resolvedPeer) r).chats, false);
-                        for (TLRPC.User u : ((TLRPC.TL_contacts_resolvedPeer) r).users) {
+                    TLGen_User botUser = null;
+                    if (r instanceof TLGen_contacts_ResolvedPeer) {
+                        mc.putUsers(((TLGen_contacts_ResolvedPeer) r).users, false);
+                        mc.putChats(((TLGen_contacts_ResolvedPeer) r).chats, false);
+                        for (TLGen_User u : ((TLGen_contacts_ResolvedPeer) r).users) {
                             if (u != null && u.bot && botName.equalsIgnoreCase(org.telegram.messenger.UserObject.getPublicUsername(u))) {
                                 botUser = u;
                             }
@@ -1063,18 +1064,18 @@ public final class SolegramCloud {
                         botLoginFailed(account, "resolve " + (e != null ? e.text : ""), done);
                         return;
                     }
-                    final TLRPC.User b = botUser;
+                    final TLGen_User b = botUser;
                     // did the user have a chat with the bot already? Asked of the server (the loaded list may not hold
                     // an old or archived chat); when it can't be told, the chat is kept (never delete a real chat)
-                    final TLRPC.TL_messages_getPeerDialogs peers = new TLRPC.TL_messages_getPeerDialogs();
-                    final TLRPC.TL_inputDialogPeer dp = new TLRPC.TL_inputDialogPeer();
+                    final TLMethod_messages_getPeerDialogs peers = new TLMethod_messages_getPeerDialogs();
+                    final TLGen_InputDialogPeer_inputDialogPeer dp = new TLGen_InputDialogPeer_inputDialogPeer();
                     dp.peer = mc.getInputPeer(b.id);
                     peers.peers.add(dp);
                     ConnectionsManager.getInstance(account).sendRequest(peers, (pr, pe) -> AndroidUtilities.runOnUIThread(() -> {
                         boolean had = true;
-                        if (pr instanceof TLRPC.TL_messages_peerDialogs) {
+                        if (pr instanceof TLGen_messages_PeerDialogs) {
                             had = false;
-                            for (TLRPC.Dialog d : ((TLRPC.TL_messages_peerDialogs) pr).dialogs) {
+                            for (TLGen_Dialog d : ((TLGen_messages_PeerDialogs) pr).dialogs) {
                                 if (d != null && d.top_message != 0) {
                                     had = true;
                                 }
@@ -1087,18 +1088,18 @@ public final class SolegramCloud {
         });
     }
 
-    private static void startBotLogin(int account, long self, String code, TLRPC.User b, boolean hadChat, TokenCallback done) {
+    private static void startBotLogin(int account, long self, String code, TLGen_User b, boolean hadChat, TokenCallback done) {
         final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
         // the bot's chat never shows up in the lists while this runs (and goes away afterwards)
         hideBotChat(account, b.id, true);
-        final TLRPC.TL_messages_startBot start = new TLRPC.TL_messages_startBot();
+        final TLMethod_messages_startBot start = new TLMethod_messages_startBot();
         start.bot = mc.getInputUser(b);
         start.peer = mc.getInputPeer(b.id);
         start.random_id = Utilities.random.nextLong();
         start.start_param = code;
         ConnectionsManager.getInstance(account).sendRequest(start, (r2, e2) -> {
-            if (r2 instanceof TLRPC.Updates) {
-                mc.processUpdates((TLRPC.Updates) r2, false);
+            if (r2 instanceof TLGen_Updates) {
+                mc.processUpdates((TLGen_Updates) r2, false);
             }
             if (e2 != null) {
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1182,14 +1183,14 @@ public final class SolegramCloud {
     /** The newest code the bot sent this account (its private chat), retried a few times while it arrives. UI thread. */
     private static void readBotCode(int account, long botId, int attempt, Utilities.Callback<String> done) {
         final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = mc.getInputPeer(botId);
         req.limit = 5;
         ConnectionsManager.getInstance(account).sendRequest(req, (r, e) -> AndroidUtilities.runOnUIThread(() -> {
             String code = null;
             final ArrayList<Integer> ids = new ArrayList<>();
-            if (r instanceof TLRPC.messages_Messages) {
-                for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+            if (r instanceof TLGen_messages_Messages) {
+                for (TLRPC.Message m : ((TLGen_messages_Messages) r).messages) {
                     if (m == null || m.message == null) {
                         continue;
                     }

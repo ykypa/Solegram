@@ -34,6 +34,13 @@ sys.path.insert(0, os.path.join(HERE, "javapkg"))
 sys.path.append(SDK)  # the real elyx facade (the guard itself is this folder's copy)
 import java as fakejava  # noqa: E402
 
+# the old TL names' table, straight from the app's Python files (the guard takes it at install)
+import importlib.util
+for _n in ("solegram_tl_names", "solegram_tl"):
+    _s = importlib.util.spec_from_file_location(_n, os.path.join(HERE, "../../../TMessagesProj_App/src/main/python", _n + ".py"))
+    sys.modules[_n] = importlib.util.module_from_spec(_s)
+    _s.loader.exec_module(sys.modules[_n])
+
 import solegram_guard  # noqa: E402
 
 roots = [DATA, os.path.join(DATA, "files"), os.path.join(DATA, "files", "plugins"),

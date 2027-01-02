@@ -13,7 +13,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -86,7 +86,7 @@ public final class SolegramIgnore {
                 m.remove(dialogId);
                 on = false;
             } else {
-                final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
+                final TLGen_Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
                 m.put(dialogId, dialog != null ? dialog.top_message : 0);
                 on = true;
             }
@@ -117,7 +117,7 @@ public final class SolegramIgnore {
     }
 
     /** Whether a dialog's last message is one the mode hides (the list then shows no preview and no counter). */
-    public static boolean hidesTop(int account, TLRPC.Dialog dialog) {
+    public static boolean hidesTop(int account, TLGen_Dialog dialog) {
         if (dialog == null) {
             return false;
         }

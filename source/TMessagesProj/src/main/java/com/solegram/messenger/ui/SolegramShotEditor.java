@@ -70,7 +70,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.ChatThemeController;
 import org.telegram.tgnet.ResultCallback;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ChatActivity;
@@ -639,7 +639,7 @@ public class SolegramShotEditor {
     /** A theme's wallpaper as Telegram draws it for a chat: its gradient, its pattern when it comes. */
     private Drawable themeWallpaper(EmojiThemes theme, int item, SparseIntArray colors) {
         final MotionBackgroundDrawable motion = new MotionBackgroundDrawable();
-        final TLRPC.WallPaper wp = theme.getWallpaper(item);
+        final TLGen_WallPaper wp = theme.getWallpaper(item);
         final int intensity = wp != null && wp.settings != null ? wp.settings.intensity : 0;
         motion.setPatternBitmap(intensity);
         motion.setColors(colors.get(Theme.key_chat_wallpaper), colors.get(Theme.key_chat_wallpaper_gradient_to1, 0),

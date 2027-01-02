@@ -26,7 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -45,7 +45,7 @@ public class SolegramNameEmojiSheet extends PremiumPreviewBottomSheet {
     private final long documentId;
     private final BaseFragment owner;
 
-    public SolegramNameEmojiSheet(BaseFragment fragment, int account, TLRPC.User user, long documentId, Theme.ResourcesProvider rp) {
+    public SolegramNameEmojiSheet(BaseFragment fragment, int account, TLGen_User user, long documentId, Theme.ResourcesProvider rp) {
         super(fragment, account, user, rp);
         this.documentId = documentId;
         this.owner = fragment;

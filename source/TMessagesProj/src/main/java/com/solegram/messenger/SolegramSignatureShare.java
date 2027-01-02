@@ -24,7 +24,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AlertsCreator;
@@ -84,7 +84,7 @@ public final class SolegramSignatureShare {
             o.put("v", 1);
             o.put("sig", sigText);
             if (!anonymous) {
-                final TLRPC.User me = UserConfig.getInstance(account).getCurrentUser();
+                final TLGen_User me = UserConfig.getInstance(account).getCurrentUser();
                 if (me != null) {
                     o.put("from", me.id);
                     o.put("name", UserObject.getUserName(me));
@@ -230,14 +230,14 @@ public final class SolegramSignatureShare {
         }
         long sender = message.getFromChatId();
         long original = 0;
-        final TLRPC.MessageFwdHeader fwd = message.messageOwner.fwd_from;
-        if (fwd != null && fwd.from_id instanceof TLRPC.TL_peerUser) {
+        final TLGen_MessageFwdHeader fwd = message.messageOwner.fwd_from;
+        if (fwd != null && fwd.from_id instanceof TLGen_Peer_peerUser) {
             original = fwd.from_id.user_id;
         }
         if (r.from != sender && r.from != original) {
             return new SolegramSignature.Author(0, null);
         }
-        final TLRPC.User u = MessagesController.getInstance(account).getUser(r.from);
+        final TLGen_User u = MessagesController.getInstance(account).getUser(r.from);
         return new SolegramSignature.Author(r.from, u != null ? UserObject.getUserName(u) : r.fromName);
     }
 

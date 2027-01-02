@@ -40,6 +40,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -99,13 +100,13 @@ public class SolegramProfileCardSection {
     }
 
     @Nullable
-    private TLRPC.UserFull ownFull() {
+    private TLGen_UserFull ownFull() {
         return mc().getUserFull(self());
     }
 
     @Nullable
-    private TLRPC.Chat ownChannel() {
-        final TLRPC.UserFull full = ownFull();
+    private TLGen_Chat ownChannel() {
+        final TLGen_UserFull full = ownFull();
         if (full == null) {
             mc().loadFullUser(UserConfig.getInstance(account).getCurrentUser(), 0, true);
             return null;
@@ -274,11 +275,11 @@ public class SolegramProfileCardSection {
     }
 
     public String tileValue(String t) {
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-        final TLRPC.UserFull full = ownFull();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_UserFull full = ownFull();
         switch (t) {
             case CHANNEL: {
-                final TLRPC.Chat c = ownChannel();
+                final TLGen_Chat c = ownChannel();
                 return c != null ? c.title : LocaleController.getString(R.string.SG_CardNoChannel);
             }
             case "phone":
@@ -314,7 +315,7 @@ public class SolegramProfileCardSection {
             return LocaleController.getString(R.string.SG_CardStreakPick);
         }
         final String d = LocaleController.formatPluralString("Days", card.streakDays);
-        final TLRPC.User partner = card.streakPartner != 0 ? mc().getUser(card.streakPartner) : null;
+        final TLGen_User partner = card.streakPartner != 0 ? mc().getUser(card.streakPartner) : null;
         return partner != null ? d + " · " + UserObject.getFirstName(partner) : d;
     }
 
@@ -370,7 +371,7 @@ public class SolegramProfileCardSection {
     }
 
     public void removeBanner() {
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         final SolegramProfileCard.Card published = SolegramProfileCard.get(self());
         if (channel == null || published == null || published.post == null) {
             post = null;
@@ -635,7 +636,7 @@ public class SolegramProfileCardSection {
         for (long[] st : streaks) {
             final long did = st[0];
             final int days = (int) st[1];
-            final TLRPC.User u = mc().getUser(did);
+            final TLGen_User u = mc().getUser(did);
             if (u == null) {
                 continue;
             }
@@ -708,7 +709,7 @@ public class SolegramProfileCardSection {
         if (!dirty || publishing) {
             return;
         }
-        final TLRPC.Chat channel = ownChannel();
+        final TLGen_Chat channel = ownChannel();
         if (channel == null || post == null) {
             // the card lives on the banner post: it is saved once a banner is chosen
             return;

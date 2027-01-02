@@ -23,7 +23,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -147,26 +147,26 @@ public class SolegramPersonCell extends FrameLayout {
     }
 
     public static String nameOf(TLObject peer) {
-        if (peer instanceof TLRPC.User) {
-            return UserObject.getUserName((TLRPC.User) peer);
+        if (peer instanceof TLGen_User) {
+            return UserObject.getUserName((TLGen_User) peer);
         }
-        return peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).title != null ? ((TLRPC.Chat) peer).title : "";
+        return peer instanceof TLGen_Chat && ((TLGen_Chat) peer).title != null ? ((TLGen_Chat) peer).title : "";
     }
 
     public static String usernameOf(TLObject peer) {
-        return peer instanceof TLRPC.User ? UserObject.getPublicUsername((TLRPC.User) peer)
-            : peer instanceof TLRPC.Chat ? ChatObject.getPublicUsername((TLRPC.Chat) peer) : null;
+        return peer instanceof TLGen_User ? UserObject.getPublicUsername((TLGen_User) peer)
+            : peer instanceof TLGen_Chat ? ChatObject.getPublicUsername((TLGen_Chat) peer) : null;
     }
 
     private static TLObject stub(SolegramFilterEngine.Person person) {
         final String name = !TextUtils.isEmpty(person.name) ? person.name : !TextUtils.isEmpty(person.username) ? person.username : "ID";
         if (person.id > 0) {
-            final TLRPC.TL_user user = new TLRPC.TL_user();
+            final TLGen_User_user user = new TLGen_User_user();
             user.id = person.id;
             user.first_name = name;
             return user;
         }
-        final TLRPC.TL_channel chat = new TLRPC.TL_channel();
+        final TLGen_Chat_channel chat = new TLGen_Chat_channel();
         chat.id = -person.id;
         chat.title = name;
         return chat;

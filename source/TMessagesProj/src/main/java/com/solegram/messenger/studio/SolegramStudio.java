@@ -40,6 +40,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import org.telegram.tlgen.*;
 
 /**
  * Solegram Studio: scenes for trailers and screenshots, played by the app itself. A scene is a list of steps — open
@@ -252,7 +253,7 @@ public final class SolegramStudio {
     /** The first chat with a person in the Studio's folder (to show a chat header with someone's avatar). */
     private static boolean openFirstChat(BaseFragment f, int account) {
         final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
-        java.util.List<org.telegram.tgnet.TLRPC.Dialog> list = null;
+        java.util.List<TLGen_Dialog> list = null;
         final int folder = folderId();
         if (folder != 0) {
             for (org.telegram.messenger.MessagesController.DialogFilter filter : mc.dialogFilters) {
@@ -266,11 +267,11 @@ public final class SolegramStudio {
             list = mc.getDialogs(0);
         }
         final long self = UserConfig.getInstance(account).getClientUserId();
-        for (org.telegram.tgnet.TLRPC.Dialog d : list) {
+        for (TLGen_Dialog d : list) {
             if (d == null || !org.telegram.messenger.DialogObject.isUserDialog(d.id) || d.id == self || d.id == 777000) {
                 continue;
             }
-            final org.telegram.tgnet.TLRPC.User u = mc.getUser(d.id);
+            final TLGen_User u = mc.getUser(d.id);
             if (u == null || u.bot) {
                 continue;
             }
@@ -285,16 +286,16 @@ public final class SolegramStudio {
     private static void openSavedVideo(BaseFragment f) {
         final int account = f.getCurrentAccount();
         final long self = UserConfig.getInstance(account).getClientUserId();
-        final org.telegram.tgnet.TLRPC.TL_messages_search req = new org.telegram.tgnet.TLRPC.TL_messages_search();
+        final TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = org.telegram.messenger.MessagesController.getInstance(account).getInputPeer(self);
         req.q = "";
-        req.filter = new org.telegram.tgnet.TLRPC.TL_inputMessagesFilterVideo();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterVideo();
         req.limit = 1;
         org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (!(response instanceof org.telegram.tgnet.TLRPC.messages_Messages)) {
+            if (!(response instanceof TLGen_messages_Messages)) {
                 return;
             }
-            final org.telegram.tgnet.TLRPC.messages_Messages res = (org.telegram.tgnet.TLRPC.messages_Messages) response;
+            final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
             if (res.messages.isEmpty()) {
                 return;
             }
@@ -454,15 +455,15 @@ public final class SolegramStudio {
             return;
         }
         final int account = f.getCurrentAccount();
-        final org.telegram.tgnet.TLRPC.TL_messages_searchGlobal req = new org.telegram.tgnet.TLRPC.TL_messages_searchGlobal();
+        final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
         req.q = "";
-        req.filter = new org.telegram.tgnet.TLRPC.TL_inputMessagesFilterMusic();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         req.limit = 20;
-        req.offset_peer = new org.telegram.tgnet.TLRPC.TL_inputPeerEmpty();
+        req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             final ArrayList<org.telegram.messenger.MessageObject> list = new ArrayList<>();
-            if (response instanceof org.telegram.tgnet.TLRPC.messages_Messages) {
-                final org.telegram.tgnet.TLRPC.messages_Messages res = (org.telegram.tgnet.TLRPC.messages_Messages) response;
+            if (response instanceof TLGen_messages_Messages) {
+                final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 org.telegram.messenger.MessagesController.getInstance(account).putUsers(res.users, false);
                 org.telegram.messenger.MessagesController.getInstance(account).putChats(res.chats, false);
                 for (org.telegram.tgnet.TLRPC.Message m : res.messages) {

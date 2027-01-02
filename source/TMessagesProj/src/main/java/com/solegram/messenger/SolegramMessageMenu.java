@@ -17,6 +17,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -60,8 +61,8 @@ public final class SolegramMessageMenu {
     public static Map<String, Object> chatContext(ChatActivity chat) {
         Map<String, Object> ctx = SolegramUi.baseContext(chat);
         ctx.put("dialog_id", chat.getDialogId());
-        TLRPC.User user = chat.getCurrentUser();
-        TLRPC.Chat c = chat.getCurrentChat();
+        TLGen_User user = chat.getCurrentUser();
+        TLGen_Chat c = chat.getCurrentChat();
         if (user != null) {
             ctx.put("user", user);
             ctx.put("userId", user.id);
@@ -249,10 +250,10 @@ public final class SolegramMessageMenu {
         if (fromId != 0) {
             String name = null;
             if (fromId > 0) {
-                TLRPC.User user = chat.getMessagesController().getUser(fromId);
+                TLGen_User user = chat.getMessagesController().getUser(fromId);
                 name = user != null ? org.telegram.messenger.UserObject.getUserName(user) : null;
             } else {
-                TLRPC.Chat c = chat.getMessagesController().getChat(-fromId);
+                TLGen_Chat c = chat.getMessagesController().getChat(-fromId);
                 name = c != null ? c.title : null;
             }
             row.accept(R.string.SG_DetailsSender, name != null ? name + " (" + fromId + ")" : String.valueOf(fromId));
@@ -455,7 +456,7 @@ public final class SolegramMessageMenu {
 
     // region Profile menu
 
-    public static Map<String, Object> profileContext(ProfileActivity profile, long userId, long chatId, TLRPC.UserFull userFull, TLRPC.ChatFull chatFull) {
+    public static Map<String, Object> profileContext(ProfileActivity profile, long userId, long chatId, TLGen_UserFull userFull, TLGen_ChatFull chatFull) {
         Map<String, Object> ctx = SolegramUi.baseContext(profile);
         MessagesController mc = MessagesController.getInstance(profile.getCurrentAccount());
         if (userId != 0) {

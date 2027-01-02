@@ -22,7 +22,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -95,8 +95,8 @@ public final class SolegramFolderJoin {
      * Whether a chat the user is not in can be opened and joined by itself: it has a public link (or is a group open by
      * its place / its channel). Basic groups and private channels are not.
      */
-    public static boolean canJoinAlone(@Nullable TLRPC.Chat chat) {
-        return ChatObject.isChannel(chat) && !(chat instanceof TLRPC.TL_channelForbidden)
+    public static boolean canJoinAlone(@Nullable TLGen_Chat chat) {
+        return ChatObject.isChannel(chat) && !(chat instanceof TLGen_Chat_channelForbidden)
             && (ChatObject.isPublic(chat) || chat.has_geo || chat.has_link && chat.megagroup);
     }
 
@@ -114,7 +114,7 @@ public final class SolegramFolderJoin {
         final MessagesController mc = MessagesController.getInstance(account);
         // (chats that need no request are passed at once)
         while (index < ids.size()) {
-            final TLRPC.Chat chat = mc.getChat(ids.get(index));
+            final TLGen_Chat chat = mc.getChat(ids.get(index));
             if (chat != null && !ChatObject.isNotInChat(chat)) {
                 index++; // joined meanwhile (on its own screen)
                 result.joined++;
@@ -131,7 +131,7 @@ public final class SolegramFolderJoin {
             return;
         }
         final long chatId = ids.get(index);
-        final TLRPC.TL_channels_joinChannel req = new TLRPC.TL_channels_joinChannel();
+        final TLMethod_channels_joinChannel req = new TLMethod_channels_joinChannel();
         req.channel = MessagesController.getInputChannel(mc.getChat(chatId));
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
             if (error == null) {
@@ -143,17 +143,17 @@ public final class SolegramFolderJoin {
 
     /** The joined chat reaches the chat list, as after Telegram's own «Join». Any thread. */
     private void joined(long chatId, TLObject response) {
-        if (!(response instanceof TLRPC.TL_chatInviteJoinResultOk)) {
+        if (!(response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk)) {
             return;
         }
         try {
             final MessagesController mc = MessagesController.getInstance(account);
-            final TLRPC.Updates updates = ((TLRPC.TL_chatInviteJoinResultOk) response).updates;
+            final TLGen_Updates updates = ((TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) response).updates;
             boolean hasJoinMessage = false;
             for (int a = 0; a < updates.updates.size(); a++) {
-                final TLRPC.Update u = updates.updates.get(a);
-                if (u instanceof TL_update.TL_updateNewChannelMessage
-                    && ((TL_update.TL_updateNewChannelMessage) u).message.action instanceof TLRPC.TL_messageActionChatAddUser) {
+                final TLGen_Update u = updates.updates.get(a);
+                if (u instanceof TLGen_Update_updateNewChannelMessage
+                    && ((TLGen_Update_updateNewChannelMessage) u).message.action instanceof TLGen_MessageAction_messageActionChatAddUser) {
                     hasJoinMessage = true;
                     break;
                 }
@@ -171,7 +171,7 @@ public final class SolegramFolderJoin {
 
     private void answer(long chatId, TLObject response, @Nullable TLRPC.TL_error error) {
         if (error == null) {
-            if (response instanceof TLRPC.TL_chatInviteJoinResultOk) {
+            if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) {
                 result.joined++;
             } else {
                 result.failed++; // a guard bot wants the person checked first: that is done on the chat's own screen

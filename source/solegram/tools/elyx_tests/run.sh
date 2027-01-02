@@ -16,7 +16,7 @@ python3 -I -B "$HERE/make_samples.py" "$OUT"
 # the real PluginHandle needs Android classes; PluginMeta only refers to it
 printf 'package com.solegram.messenger.plugins;\npublic interface PluginHandle {\n}\n' > "$OUT/stub/com/solegram/messenger/plugins/PluginHandle.java"
 P="$SRC/TMessagesProj/src/main/java/com/solegram/messenger/plugins"
-javac -nowarn -d "$OUT/classes" -cp "$JSON" "$P/ElyxArchive.java" "$P/PluginSecurity.java" "$P/PluginMeta.java" \
+javac -nowarn -d "$OUT/classes" -cp "$JSON" "$P/ElyxArchive.java" "$P/PluginSecurity.java" "$P/TlNames.java" "$P/PluginMeta.java" \
   "$OUT/stub/com/solegram/messenger/plugins/PluginHandle.java" "$HERE/ElyxCheck.java"
 java -cp "$OUT/classes:$JSON" ElyxCheck "$OUT/archives" "$OUT/expected.txt" "$OUT/data/files/plugins" "$@"
 GRANT=network,files python3 -I -B "$HERE/test_runtime.py" "$OUT"

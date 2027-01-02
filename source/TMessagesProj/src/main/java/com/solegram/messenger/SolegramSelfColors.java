@@ -5,7 +5,7 @@
 
 package com.solegram.messenger;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 /**
  * The colours of the user's own name and profile (and their emoji patterns), like Premium's, but kept on this
@@ -20,7 +20,7 @@ public final class SolegramSelfColors {
     }
 
     /** Whether the user's own colours come from here (for this user object: the account it is «self» in). */
-    public static boolean applies(TLRPC.User user) {
+    public static boolean applies(TLGen_User user) {
         return user != null && user.self && SolegramOwnProfile.ofUser(user.id).colorsSet;
     }
 
@@ -61,7 +61,7 @@ public final class SolegramSelfColors {
     /** The profile colour made of someone's own colours (the own ones from here, others' from their profile card),
      *  or null. UI thread. */
     @androidx.annotation.Nullable
-    public static org.telegram.messenger.MessagesController.PeerColor customPeerColor(TLRPC.User user) {
+    public static org.telegram.messenger.MessagesController.PeerColor customPeerColor(TLGen_User user) {
         if (user == null) {
             return null;
         }

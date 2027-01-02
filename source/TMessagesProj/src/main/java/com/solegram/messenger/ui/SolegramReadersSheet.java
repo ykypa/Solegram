@@ -22,7 +22,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -96,7 +96,7 @@ public class SolegramReadersSheet extends BottomSheet {
             @Override
             public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
                 final UserCell cell = (UserCell) holder.itemView;
-                final TLRPC.User user = mc.getUser(ids[position]);
+                final TLGen_User user = mc.getUser(ids[position]);
                 final CharSequence status = dates[position] > 0
                     ? LocaleController.formatString(R.string.SG_ReadAt, LocaleController.formatSeenDate(dates[position]))
                     : getString(R.string.SG_ReadNoTime);

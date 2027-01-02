@@ -11,6 +11,16 @@ class FakeObj:
     def __getattr__(s,i): return FakeObj(s._n+"."+i)
 def jclass(name,*a,**k):
     if str(name)=="com.solegram.messenger.plugins.PluginRuntimeGuard": return _rg
+    if str(name).startswith(("org.telegram.tgnet.", "org.telegram.tlgen.")):
+        import importlib
+        outer, _, nested = str(name).partition("$")
+        package, _, cls = outer.rpartition(".")
+        found = getattr(importlib.import_module(package), cls, None)
+        if found is not None and nested:
+            found = getattr(found, nested, None)
+        if found is None:
+            raise RuntimeError("ClassNotFoundException: " + str(name))
+        return found
     return FakeObj(str(name))
 
 def __getattr__(name):

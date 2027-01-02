@@ -53,8 +53,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -129,29 +128,29 @@ public class SolegramProfileLinksSheet extends BottomSheet {
             return;
         }
         final int account = fragment.getCurrentAccount();
-        final TLRPC.UserFull cached = MessagesController.getInstance(account).getUserFull(UserConfig.getInstance(account).getClientUserId());
+        final TLGen_UserFull cached = MessagesController.getInstance(account).getUserFull(UserConfig.getInstance(account).getClientUserId());
         if (cached != null) {
             new SolegramProfileLinksSheet(fragment, cached.about, null).show();
             return;
         }
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
         if (self == null) {
             return;
         }
         final AlertDialog progress = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
         progress.showDelayed(300);
-        final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
+        final TLMethod_users_getFullUser req = new TLMethod_users_getFullUser();
         req.id = MessagesController.getInstance(account).getInputUser(self);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             progress.dismiss();
             if (fragment.getParentActivity() == null) {
                 return;
             }
-            if (!(response instanceof TLRPC.TL_users_userFull)) {
+            if (!(response instanceof TLGen_users_UserFull)) {
                 BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.UnknownError)).show();
                 return;
             }
-            final TLRPC.TL_users_userFull res = (TLRPC.TL_users_userFull) response;
+            final TLGen_users_UserFull res = (TLGen_users_UserFull) response;
             MessagesController.getInstance(account).putUsers(res.users, false);
             new SolegramProfileLinksSheet(fragment, res.full_user.about, null).show();
         }));
@@ -570,7 +569,7 @@ public class SolegramProfileLinksSheet extends BottomSheet {
         }
         saving = true;
         saveButton.setLoading(true);
-        final TL_account.updateProfile req = new TL_account.updateProfile();
+        final TLMethod_account_updateProfile req = new TLMethod_account_updateProfile();
         // the shared name emoji's mark goes back after the links, as every bio editor does
         final String saved = com.solegram.messenger.SolegramNameEmojiShare.withMark(account, bio);
         req.about = saved;
@@ -586,7 +585,7 @@ public class SolegramProfileLinksSheet extends BottomSheet {
                 return;
             }
             final long self = UserConfig.getInstance(account).getClientUserId();
-            final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(self);
+            final TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(self);
             if (full != null) {
                 full.about = saved;
                 if (TextUtils.isEmpty(bio)) {

@@ -53,7 +53,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -247,7 +247,7 @@ public final class SolegramThemePreview {
             smile = icon(context, pack, R.drawable.input_smile, look.getColor(Theme.key_chat_messagePanelIcons));
             mic = icon(context, pack, R.drawable.input_mic, look.getColor(Theme.key_chat_messagePanelIcons));
 
-            final TLRPC.User me = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            final TLGen_User me = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             name = me != null ? UserObject.getFirstName(me) : "Solegram";
             // the avatar: a real one, cut to the theme's avatar shape (the image itself square)
             final float avatarRadius = corners >= 100 ? dp(19) : dp(19) * Math.max(0, corners) / 100f;

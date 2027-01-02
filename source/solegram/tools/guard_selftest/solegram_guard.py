@@ -714,8 +714,15 @@ def install(roots, package):
             return None
         return plugins_controller_for(pid) if name == pc_name else java_stream_for(pid, name)
 
+    # Telegram 13.5 generates its TL classes: TLRPC.TL_messages_getHistory and the like come from a stand-in
+    from solegram_tl import make_view
+    tl_view = make_view(lambda name: original_jclass(name)
+                        if name.startswith(("org.telegram.tgnet.", "org.telegram.tlgen.")) else None)
+
     def guarded_jclass(name, *args, **kwargs):
         view = plugins_controller_wanted(name, caller(1))
+        if view is None:
+            view = tl_view(name)
         if view is not None:
             return view
         check_java(name, caller(1))
@@ -1116,11 +1123,16 @@ def install(roots, package):
                 if not fromlist or "*" in fromlist:
                     check_import(name, frame)
                 views = {}
+                tl_items = set()
                 if fromlist:
                     for item in fromlist:
                         if not isinstance(item, str) or item == "*":
                             continue
                         view = plugins_controller_wanted(name + "." + item, frame)
+                        if view is None:
+                            view = tl_view(name + "." + item)
+                            if view is not None:
+                                tl_items.add(item)
                         if view is not None:
                             views[item] = view
                             continue
@@ -1134,7 +1146,9 @@ def install(roots, package):
                         # of java.io past the checks, so it gets a stand-in holding only the checked names; and a
                         # from-import of a checked class (java.util.Formatter, java.io.File) must give its stand-in,
                         # not the real class the package holds
-                        module = original_import(name, globals, locals, fromlist, level)
+                        # (an old TL class may be gone from Java: not asked for)
+                        wanted = tuple(i for i in fromlist if i not in tl_items)
+                        module = original_import(name, globals, locals, wanted, level) if wanted else None
                         stand_in = types.ModuleType(name)
                         for item in fromlist:
                             if isinstance(item, str) and item != "*":

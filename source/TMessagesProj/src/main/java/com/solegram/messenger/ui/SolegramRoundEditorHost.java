@@ -116,6 +116,11 @@ public final class SolegramRoundEditorHost {
         return shift;
     }
 
+    /** The filter's vignette is over the picture: the recorder draws both in one layer. */
+    public boolean hasVignette() {
+        return overlay != null && overlay.hasVignette();
+    }
+
     /** The recording is shown for a check: the editor opens for it. */
     public void open(File file) {
         close(true);

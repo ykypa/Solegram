@@ -32,7 +32,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -80,7 +80,7 @@ public class SolegramStreakSheet extends BottomSheet {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(0, dp(12), 0, dp(16));
 
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
         final TextView with = new TextView(context);
         with.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         with.setTextColor(gray);

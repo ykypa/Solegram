@@ -44,6 +44,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -202,10 +203,10 @@ public final class SolegramHiddenChats {
         if (ids == null || peer == null) {
             return false;
         }
-        if (peer instanceof TLRPC.User) {
-            return contains(ids, ((TLRPC.User) peer).id);
-        } else if (peer instanceof TLRPC.Chat) {
-            return contains(ids, -((TLRPC.Chat) peer).id);
+        if (peer instanceof TLGen_User) {
+            return contains(ids, ((TLGen_User) peer).id);
+        } else if (peer instanceof TLGen_Chat) {
+            return contains(ids, -((TLGen_Chat) peer).id);
         } else if (peer instanceof TLRPC.EncryptedChat) {
             return contains(ids, DialogObject.makeEncryptedDialogId(((TLRPC.EncryptedChat) peer).id));
         }
@@ -250,8 +251,8 @@ public final class SolegramHiddenChats {
         if (controller.isPromoDialog(dialogId, false)) {
             return false;
         }
-        final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
-        return !(dialog instanceof TLRPC.TL_dialogFolder) && !(dialog instanceof TLRPC.TL_dialogCommunity);
+        final TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
+        return !(dialog instanceof TLGen_Dialog_dialogFolder) && !(dialog instanceof TLGen_Dialog_dialogCommunity);
     }
     // endregion
 
@@ -368,13 +369,13 @@ public final class SolegramHiddenChats {
     }
 
     /** Search suggestions (top peers) without the hidden chats. */
-    public static void filterHints(int account, ArrayList<TLRPC.TL_topPeer> hints) {
+    public static void filterHints(int account, ArrayList<TLGen_TopPeer> hints) {
         final long[] ids = idsFor(account);
         if (ids == null || hints == null) {
             return;
         }
         for (int i = hints.size() - 1; i >= 0; i--) {
-            final TLRPC.TL_topPeer peer = hints.get(i);
+            final TLGen_TopPeer peer = hints.get(i);
             if (peer != null && peer.peer != null && contains(ids, DialogObject.getPeerDialogId(peer.peer))) {
                 hints.remove(i);
             }

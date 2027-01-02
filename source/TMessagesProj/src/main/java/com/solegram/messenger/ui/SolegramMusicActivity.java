@@ -43,6 +43,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -75,7 +76,7 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
     private final ArrayList<MessageObject> chatMusic = new ArrayList<>();
     private boolean loading, endReached;
     private int nextRate, offsetId;
-    private TLRPC.InputPeer offsetPeer = new TLRPC.TL_inputPeerEmpty();
+    private TLGen_InputPeer offsetPeer = new TLGen_InputPeer_inputPeerEmpty();
 
     private final ArrayList<int[]> rows = new ArrayList<>(); // {type, index}
 
@@ -337,21 +338,21 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
             return;
         }
         loading = true;
-        final TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+        final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
         req.q = "";
-        req.filter = new TLRPC.TL_inputMessagesFilterMusic();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterMusic();
         req.limit = 40;
         req.offset_rate = nextRate;
         req.offset_peer = offsetPeer;
         req.offset_id = offsetId;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             loading = false;
-            if (!(response instanceof TLRPC.messages_Messages)) {
+            if (!(response instanceof TLGen_messages_Messages)) {
                 endReached = true;
                 rebuild();
                 return;
             }
-            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
             final MessagesController mc = getMessagesController();
             mc.putUsers(res.users, false);
             mc.putChats(res.chats, false);
@@ -368,8 +369,8 @@ public class SolegramMusicActivity extends BaseFragment implements NotificationC
                 offsetId = last.id;
                 offsetPeer = mc.getInputPeer(MessageObject.getDialogId(last));
             }
-            if (res instanceof TLRPC.TL_messages_messagesSlice) {
-                nextRate = ((TLRPC.TL_messages_messagesSlice) res).next_rate;
+            if (res instanceof TLGen_messages_Messages_messagesSlice) {
+                nextRate = ((TLGen_messages_Messages_messagesSlice) res).next_rate;
             }
             if (res.messages.size() < req.limit || added == 0 && res.messages.isEmpty()) {
                 endReached = true;

@@ -25,7 +25,12 @@ def find_class(class_name: str):
         try:
             return _Class.forName(class_name)
         except Exception:
-            return None
+            # a TL class Telegram generates since 13.5, under its old name (TLRPC$TL_messages_getHistory)
+            try:
+                new = jclass(class_name) if str(class_name).startswith("org.telegram.tgnet.") else None
+                return new.getClass() if isinstance(new, type) else None
+            except Exception:
+                return None
 
 
 def _as_class(clazz):

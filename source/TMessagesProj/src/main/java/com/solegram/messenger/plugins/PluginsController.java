@@ -87,14 +87,34 @@ public class PluginsController {
     private static final class HookEntry {
         final String pluginId;
         final String name;
+        /** As the plugin wrote it (an old class name perhaps): its hook is called with this one. */
+        final String asked;
         final boolean substring;
         final int priority;
 
         HookEntry(String pluginId, String name, boolean substring, int priority) {
             this.pluginId = pluginId;
-            this.name = name;
+            this.asked = name;
+            this.name = substring ? name : TlNames.current(name);
             this.substring = substring;
             this.priority = priority;
+        }
+
+        /** Whether it catches {@code name}, by the name it has now or had before. */
+        boolean catches(String name) {
+            if (!substring) {
+                return this.name.equals(name);
+            }
+            final String old = TlNames.old(name);
+            return name.contains(this.name) || old != null && old.contains(this.name);
+        }
+
+        String nameFor(String name) {
+            if (!substring) {
+                return asked;
+            }
+            final String old = TlNames.old(name);
+            return old == null || name.contains(this.name) ? name : old;
         }
     }
 
@@ -1190,6 +1210,7 @@ public class PluginsController {
     // region Hook registry (called from the plugin SDK)
 
     public static void registerHook(String pluginId, String name, boolean matchSubstring, int priority) {
+        final HookEntry entry = new HookEntry(pluginId, name, matchSubstring, priority);
         PluginsController c = getInstance();
         synchronized (c.hooksLock) {
             List<HookEntry> list = c.hooksByPlugin.get(pluginId);
@@ -1198,11 +1219,11 @@ public class PluginsController {
                 c.hooksByPlugin.put(pluginId, list);
             }
             for (Iterator<HookEntry> it = list.iterator(); it.hasNext(); ) {
-                if (it.next().name.equals(name)) {
+                if (it.next().name.equals(entry.name)) {
                     it.remove();
                 }
             }
-            list.add(new HookEntry(pluginId, name, matchSubstring, priority));
+            list.add(entry);
             c.rebuildHooks();
         }
     }
@@ -1212,8 +1233,10 @@ public class PluginsController {
         synchronized (c.hooksLock) {
             List<HookEntry> list = c.hooksByPlugin.get(pluginId);
             if (list != null) {
+                final String current = TlNames.current(name);
                 for (Iterator<HookEntry> it = list.iterator(); it.hasNext(); ) {
-                    if (it.next().name.equals(name)) {
+                    final HookEntry e = it.next();
+                    if (e.name.equals(name) || e.name.equals(current)) {
                         it.remove();
                     }
                 }
@@ -1311,7 +1334,7 @@ public class PluginsController {
             result.addAll(exact);
         }
         for (HookEntry e : snap.substring) {
-            if (name.contains(e.name)) {
+            if (e.catches(name)) {
                 result.add(e);
             }
         }
@@ -1384,7 +1407,7 @@ public class PluginsController {
 
     /**
      * Canonical exteraGram-style TL name: TLRPC.TL_messages_sendMessage -> "TL_messages_sendMessage",
-     * TL_account.updateStatus -> "TL_account_updateStatus".
+     * TLMethod_account_updateStatus -> "TL_account_updateStatus".
      */
     public static String tlName(Object obj) {
         if (obj == null) {
@@ -1398,6 +1421,8 @@ public class PluginsController {
         String simple = cls.getSimpleName();
         if (simple.startsWith("TL_")) {
             name = simple;
+        } else if (simple.startsWith("TLMethod_") || simple.startsWith("TLGen_")) {
+            name = TlNames.canonical(simple); // 13.5: generated classes under the names plugins know
         } else {
             Class<?> outer = cls.getEnclosingClass();
             if (outer != null && outer.getSimpleName().startsWith("TL_")) {
@@ -1426,7 +1451,7 @@ public class PluginsController {
             HookResult r;
             final long sgStarted = android.os.SystemClock.elapsedRealtime();
             try {
-                r = h.preRequestHook(name, account, current);
+                r = h.preRequestHook(e.nameFor(name), account, current);
             } catch (Throwable t) {
                 FileLog.e(t);
                 onHookFailed(e.pluginId, t.toString());
@@ -1471,7 +1496,7 @@ public class PluginsController {
             HookResult r;
             final long sgStarted = android.os.SystemClock.elapsedRealtime();
             try {
-                r = h.postRequestHook(name, account, curResponse, curError);
+                r = h.postRequestHook(e.nameFor(name), account, curResponse, curError);
             } catch (Throwable t) {
                 FileLog.e(t);
                 onHookFailed(e.pluginId, t.toString());
@@ -1519,7 +1544,7 @@ public class PluginsController {
             HookResult r;
             final long sgStarted = android.os.SystemClock.elapsedRealtime();
             try {
-                r = h.onUpdateHook(name, account, current);
+                r = h.onUpdateHook(e.nameFor(name), account, current);
             } catch (Throwable t) {
                 FileLog.e(t);
                 onHookFailed(e.pluginId, t.toString());

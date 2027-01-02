@@ -44,6 +44,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.RenderNodeEffects;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -792,10 +793,10 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
             bindImage(image);
             final TLObject peer = peer();
             String name = null;
-            if (peer instanceof TLRPC.User) {
-                name = UserObject.isUserSelf((TLRPC.User) peer) ? LocaleController.getString(R.string.SavedMessages) : UserObject.getUserName((TLRPC.User) peer);
-            } else if (peer instanceof TLRPC.Chat) {
-                name = ((TLRPC.Chat) peer).title;
+            if (peer instanceof TLGen_User) {
+                name = UserObject.isUserSelf((TLGen_User) peer) ? LocaleController.getString(R.string.SavedMessages) : UserObject.getUserName((TLGen_User) peer);
+            } else if (peer instanceof TLGen_Chat) {
+                name = ((TLGen_Chat) peer).title;
             }
             setContentDescription(name);
             invalidate();
@@ -803,7 +804,7 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
 
         void bindImage(BackupImageView target) {
             final TLObject peer = peer();
-            if (peer instanceof TLRPC.User && UserObject.isUserSelf((TLRPC.User) peer) && !DialogObject.isEncryptedDialog(did)) {
+            if (peer instanceof TLGen_User && UserObject.isUserSelf((TLGen_User) peer) && !DialogObject.isEncryptedDialog(did)) {
                 avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
                 target.setImageDrawable(avatarDrawable);
             } else if (peer != null) {
@@ -816,7 +817,7 @@ public final class SolegramChatDock extends FrameLayout implements NotificationC
         }
 
         private boolean unread() {
-            final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(did);
+            final TLGen_Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(did);
             return dialog != null && (dialog.unread_count > 0 || dialog.unread_mark);
         }
 

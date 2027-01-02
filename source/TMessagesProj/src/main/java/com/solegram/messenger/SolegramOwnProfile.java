@@ -15,7 +15,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -404,7 +404,7 @@ public final class SolegramOwnProfile {
                 return 0;
             }
             final SerializedData data = new SerializedData(Base64.decode(s, Base64.DEFAULT));
-            final TLRPC.User u = TLRPC.User.TLdeserialize(data, data.readInt32(false), false);
+            final TLGen_User u = TLGen_User.TLdeserialize(data, data.readInt32(false), false);
             data.cleanup();
             return u == null ? 0 : u.id;
         } catch (Throwable t) {

@@ -19,6 +19,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -416,7 +417,7 @@ public final class SolegramProfileCard {
      * Reads the card from the user's personal channel (its pinned post), unless it was read lately;
      * {@code changed} runs on the UI thread when what is known changed. UI thread.
      */
-    public static void load(int account, long userId, @Nullable TLRPC.UserFull full, Runnable changed) {
+    public static void load(int account, long userId, @Nullable TLGen_UserFull full, Runnable changed) {
         if (!SolegramConfig.profileCards || full == null) {
             return;
         }
@@ -452,19 +453,19 @@ public final class SolegramProfileCard {
             return;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.Chat channel = mc.getChat(full.personal_channel_id);
+        final TLGen_Chat channel = mc.getChat(full.personal_channel_id);
         if (channel == null) {
             return;
         }
         entry.loading = true;
         entry.waiting.add(changed);
-        final TLRPC.TL_channels_getFullChannel req = new TLRPC.TL_channels_getFullChannel();
+        final TLMethod_channels_getFullChannel req = new TLMethod_channels_getFullChannel();
         req.channel = mc.getInputChannel(channel);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            final int pinned = response instanceof TLRPC.TL_messages_chatFull && ((TLRPC.TL_messages_chatFull) response).full_chat != null
-                ? ((TLRPC.TL_messages_chatFull) response).full_chat.pinned_msg_id : 0;
-            if (response instanceof TLRPC.TL_messages_chatFull) {
-                final TLRPC.TL_messages_chatFull res = (TLRPC.TL_messages_chatFull) response;
+            final int pinned = response instanceof TLGen_messages_ChatFull && ((TLGen_messages_ChatFull) response).full_chat != null
+                ? ((TLGen_messages_ChatFull) response).full_chat.pinned_msg_id : 0;
+            if (response instanceof TLGen_messages_ChatFull) {
+                final TLGen_messages_ChatFull res = (TLGen_messages_ChatFull) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     mc.putUsers(res.users, false);
                     mc.putChats(res.chats, false);
@@ -474,13 +475,13 @@ public final class SolegramProfileCard {
                 AndroidUtilities.runOnUIThread(() -> finish(entry, null));
                 return;
             }
-            final TLRPC.TL_channels_getMessages get = new TLRPC.TL_channels_getMessages();
+            final TLMethod_channels_getMessages get = new TLMethod_channels_getMessages();
             get.channel = mc.getInputChannel(channel);
-            get.id.add(pinned);
+            get.id.add(MessagesController.getInputMessage(pinned));
             ConnectionsManager.getInstance(account).sendRequest(get, (r, err) -> {
                 Card card = null;
-                if (r instanceof TLRPC.messages_Messages) {
-                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) r;
+                if (r instanceof TLGen_messages_Messages) {
+                    final TLGen_messages_Messages res = (TLGen_messages_Messages) r;
                     for (TLRPC.Message m : res.messages) {
                         if (m != null && m.id == pinned) {
                             card = Card.decode(readMark(m.message));
@@ -501,14 +502,14 @@ public final class SolegramProfileCard {
                     AndroidUtilities.runOnUIThread(() -> finish(entry, result));
                     return;
                 }
-                final TLRPC.TL_channels_getMessages feat = new TLRPC.TL_channels_getMessages();
+                final TLMethod_channels_getMessages feat = new TLMethod_channels_getMessages();
                 feat.channel = mc.getInputChannel(channel);
-                feat.id.addAll(result.posts);
+                feat.id.addAll(MessagesController.getInputMessages(new ArrayList<>(result.posts)));
                 ConnectionsManager.getInstance(account).sendRequest(feat, (fr, ferr) -> {
                     final ArrayList<MessageObject> found = new ArrayList<>();
-                    if (fr instanceof TLRPC.messages_Messages) {
+                    if (fr instanceof TLGen_messages_Messages) {
                         for (int id : result.posts) {
-                            for (TLRPC.Message m : ((TLRPC.messages_Messages) fr).messages) {
+                            for (TLRPC.Message m : ((TLGen_messages_Messages) fr).messages) {
                                 if (m != null && m.id == id && !(m instanceof TLRPC.TL_messageEmpty)) {
                                     m.dialog_id = -channel.id;
                                     found.add(new MessageObject(account, m, false, false));
@@ -527,7 +528,7 @@ public final class SolegramProfileCard {
     }
 
     /** A card from the server: "<post id>;<config>"; the banner post (if any) is read from the user's channel. */
-    private static boolean loadFromCloud(int account, Entry entry, TLRPC.UserFull full, String cloud, Runnable changed) {
+    private static boolean loadFromCloud(int account, Entry entry, TLGen_UserFull full, String cloud, Runnable changed) {
         final int semi = cloud.indexOf(';');
         if (semi <= 0) {
             return false;
@@ -539,7 +540,7 @@ public final class SolegramProfileCard {
         }
         entry.cloud = true;
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.Chat channel = full.personal_channel_id != 0 ? mc.getChat(full.personal_channel_id) : null;
+        final TLGen_Chat channel = full.personal_channel_id != 0 ? mc.getChat(full.personal_channel_id) : null;
         final ArrayList<Integer> ids = new ArrayList<>();
         if (channel != null) {
             if (postId > 0) {
@@ -553,14 +554,14 @@ public final class SolegramProfileCard {
             return true;
         }
         entry.loading = true;
-        final TLRPC.TL_channels_getMessages get = new TLRPC.TL_channels_getMessages();
+        final TLMethod_channels_getMessages get = new TLMethod_channels_getMessages();
         get.channel = mc.getInputChannel(channel);
-        get.id.addAll(ids);
+        get.id.addAll(MessagesController.getInputMessages(ids));
         ConnectionsManager.getInstance(account).sendRequest(get, (r, err) -> {
             final ArrayList<MessageObject> found = new ArrayList<>();
             MessageObject banner = null;
-            if (r instanceof TLRPC.messages_Messages) {
-                for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+            if (r instanceof TLGen_messages_Messages) {
+                for (TLRPC.Message m : ((TLGen_messages_Messages) r).messages) {
                     if (m == null || m instanceof TLRPC.TL_messageEmpty) {
                         continue;
                     }
@@ -570,7 +571,7 @@ public final class SolegramProfileCard {
                     }
                 }
                 for (int id : card.posts) {
-                    for (TLRPC.Message m : ((TLRPC.messages_Messages) r).messages) {
+                    for (TLRPC.Message m : ((TLGen_messages_Messages) r).messages) {
                         if (m != null && m.id == id && !(m instanceof TLRPC.TL_messageEmpty)) {
                             found.add(new MessageObject(account, m, false, false));
                         }
@@ -591,7 +592,7 @@ public final class SolegramProfileCard {
     /** The server's card for a user changed: what is known is dropped and their profile reads it again. */
     public static void onCloudCard(int account, long userId) {
         forget(userId);
-        final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
+        final TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(userId);
         if (full != null) {
             org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.userInfoDidLoad, userId, full);
         }
@@ -623,7 +624,7 @@ public final class SolegramProfileCard {
      * Someone's name is shown in a chat: their card (their Solegram name and profile colours) is read once in a few
      * days, one person at a time, so names take the colours they chose. UI thread; cheap when already known.
      */
-    public static void requestForChat(int account, @Nullable TLRPC.User user) {
+    public static void requestForChat(int account, @Nullable TLGen_User user) {
         if (user == null || user.self || user.bot || user.id == 0 || !SolegramConfig.profileCards || UserObject.isDeleted(user)) {
             return;
         }
@@ -671,12 +672,12 @@ public final class SolegramProfileCard {
             AndroidUtilities.runOnUIThread(SolegramProfileCard::pumpChat, 1200);
         };
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.User user = mc.getUser(userId);
+        final TLGen_User user = mc.getUser(userId);
         if (user == null) {
             done.run();
             return;
         }
-        final TLRPC.UserFull full = mc.getUserFull(userId);
+        final TLGen_UserFull full = mc.getUserFull(userId);
         final boolean[] finished = {false};
         final Runnable once = () -> {
             if (!finished[0]) {
@@ -699,7 +700,7 @@ public final class SolegramProfileCard {
         }
     }
 
-    private static void loadOrSkip(int account, long userId, TLRPC.UserFull full, Runnable done) {
+    private static void loadOrSkip(int account, long userId, TLGen_UserFull full, Runnable done) {
         final Entry before = entry(userId);
         final long at = before != null ? before.at : 0;
         load(account, userId, full, done);
@@ -734,20 +735,20 @@ public final class SolegramProfileCard {
     // region The own card
 
     /** The recent posts with a picture or GIF in the own personal channel: what can become the banner. */
-    public static void loadOwnPosts(int account, TLRPC.Chat channel, org.telegram.messenger.Utilities.Callback<List<MessageObject>> done) {
+    public static void loadOwnPosts(int account, TLGen_Chat channel, org.telegram.messenger.Utilities.Callback<List<MessageObject>> done) {
         loadOwnPosts(account, channel, true, done);
     }
 
     /** The recent posts of the own personal channel: with a picture or GIF only, or every post with something in it. */
-    public static void loadOwnPosts(int account, TLRPC.Chat channel, boolean bannersOnly, org.telegram.messenger.Utilities.Callback<List<MessageObject>> done) {
+    public static void loadOwnPosts(int account, TLGen_Chat channel, boolean bannersOnly, org.telegram.messenger.Utilities.Callback<List<MessageObject>> done) {
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = mc.getInputPeer(-channel.id);
         req.limit = 50;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
             final ArrayList<MessageObject> out = new ArrayList<>();
-            if (response instanceof TLRPC.messages_Messages) {
-                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (response instanceof TLGen_messages_Messages) {
+                final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 for (TLRPC.Message m : res.messages) {
                     if (m == null || m instanceof TLRPC.TL_messageService || m instanceof TLRPC.TL_messageEmpty) {
                         continue;
@@ -764,7 +765,7 @@ public final class SolegramProfileCard {
                 }
             }
             AndroidUtilities.runOnUIThread(() -> {
-                mc.putUsers(response instanceof TLRPC.messages_Messages ? ((TLRPC.messages_Messages) response).users : null, false);
+                mc.putUsers(response instanceof TLGen_messages_Messages ? ((TLGen_messages_Messages) response).users : null, false);
                 done.run(out);
             });
         });
@@ -956,7 +957,7 @@ public final class SolegramProfileCard {
         final MessagesController mc = MessagesController.getInstance(account);
         final Card card = get(self);
         if (card == null || card.post == null) {
-            final TLRPC.UserFull full = mc.getUserFull(self);
+            final TLGen_UserFull full = mc.getUserFull(self);
             if (mayLoad && full != null) {
                 // the own card may not have been read in this run yet
                 load(account, self, full, () -> syncMusicEmoji(account, noCard, false));
@@ -970,7 +971,7 @@ public final class SolegramProfileCard {
             && TextUtils.equals(SolegramStatsFm.clean(card.statsFm), SolegramStatsFm.clean(me.statsFm))) {
             return;
         }
-        final TLRPC.Chat channel = mc.getChat(-card.post.getDialogId());
+        final TLGen_Chat channel = mc.getChat(-card.post.getDialogId());
         if (channel == null) {
             if (noCard != null) {
                 noCard.run();
@@ -988,7 +989,7 @@ public final class SolegramProfileCard {
      * Puts the card on a post of the own channel: its caption gets the mark (the visible text stays), and the post
      * is pinned (silently). {@code done} gets null on success, or Telegram's error. UI thread.
      */
-    public static void publish(int account, TLRPC.Chat channel, MessageObject post, Card card, org.telegram.messenger.Utilities.Callback<String> done) {
+    public static void publish(int account, TLGen_Chat channel, MessageObject post, Card card, org.telegram.messenger.Utilities.Callback<String> done) {
         final long self = UserConfig.getInstance(account).getClientUserId();
         final SolegramOwnProfile.Own me = SolegramOwnProfile.ofUser(self); // this account's look
         card.musicEmoji = me.musicEmoji; // the music's pattern goes with the card
@@ -1004,7 +1005,7 @@ public final class SolegramProfileCard {
     }
 
     /** An older version's mark in the post's caption is taken out (once), and its pin too when asked. UI thread. */
-    private static void cleanCaption(int account, TLRPC.Chat channel, MessageObject post, boolean unpin, Runnable then) {
+    private static void cleanCaption(int account, TLGen_Chat channel, MessageObject post, boolean unpin, Runnable then) {
         final String caption = post.messageOwner != null ? post.messageOwner.message : null;
         final String clean = strip(caption);
         if (caption == null || TextUtils.equals(caption, clean)) {
@@ -1012,7 +1013,7 @@ public final class SolegramProfileCard {
             return;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.TL_messages_editMessage edit = new TLRPC.TL_messages_editMessage();
+        final TLMethod_messages_editMessage edit = new TLMethod_messages_editMessage();
         edit.peer = mc.getInputPeer(-channel.id);
         edit.id = post.getId();
         edit.message = clean;
@@ -1022,21 +1023,21 @@ public final class SolegramProfileCard {
             edit.flags |= 8;
         }
         ConnectionsManager.getInstance(account).sendRequest(edit, (response, error) -> {
-            if (response instanceof TLRPC.Updates) {
-                mc.processUpdates((TLRPC.Updates) response, false);
+            if (response instanceof TLGen_Updates) {
+                mc.processUpdates((TLGen_Updates) response, false);
             }
             if (!unpin) {
                 AndroidUtilities.runOnUIThread(then);
                 return;
             }
-            final TLRPC.TL_messages_updatePinnedMessage pin = new TLRPC.TL_messages_updatePinnedMessage();
+            final TLMethod_messages_updatePinnedMessage pin = new TLMethod_messages_updatePinnedMessage();
             pin.peer = mc.getInputPeer(-channel.id);
             pin.id = post.getId();
             pin.unpin = true;
             pin.silent = true;
             ConnectionsManager.getInstance(account).sendRequest(pin, (r, err) -> {
-                if (r instanceof TLRPC.Updates) {
-                    mc.processUpdates((TLRPC.Updates) r, false);
+                if (r instanceof TLGen_Updates) {
+                    mc.processUpdates((TLGen_Updates) r, false);
                 }
                 AndroidUtilities.runOnUIThread(then);
             });
@@ -1074,11 +1075,11 @@ public final class SolegramProfileCard {
         }
         final MessagesController mc = MessagesController.getInstance(account);
         final long self = UserConfig.getInstance(account).getClientUserId();
-        final TLRPC.UserFull full = mc.getUserFull(self);
+        final TLGen_UserFull full = mc.getUserFull(self);
         if (full == null || full.personal_channel_id == 0) {
             return;
         }
-        final TLRPC.Chat channel = mc.getChat(full.personal_channel_id);
+        final TLGen_Chat channel = mc.getChat(full.personal_channel_id);
         if (channel == null) {
             return;
         }
@@ -1106,7 +1107,7 @@ public final class SolegramProfileCard {
     // endregion
 
     /** Takes the card off a post (its caption loses the mark) and unpins it. */
-    public static void remove(int account, TLRPC.Chat channel, MessageObject post, org.telegram.messenger.Utilities.Callback<String> done) {
+    public static void remove(int account, TLGen_Chat channel, MessageObject post, org.telegram.messenger.Utilities.Callback<String> done) {
         final long self = UserConfig.getInstance(account).getClientUserId();
         // the cloud forgets the card; a mark an older version left in the caption goes too (with the pin it made)
         final Runnable drop = () -> SolegramCloud.setOwnCard(account, null, error -> {

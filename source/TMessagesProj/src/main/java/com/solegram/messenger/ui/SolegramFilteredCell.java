@@ -62,11 +62,13 @@ public class SolegramFilteredCell extends View {
 
     private float viewTop;
     private int backgroundHeight;
+    private final org.telegram.ui.ActionBar.ServiceFill serviceFill;
 
     public SolegramFilteredCell(Context context, int style, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.style = style;
         this.resourcesProvider = resourcesProvider;
+        serviceFill = new org.telegram.ui.ActionBar.ServiceFill(resourcesProvider);
         textPaint.setTextSize(dp(style == STYLE_FEED ? 14 : 13));
         buttonPaint.setTextSize(dp(style == STYLE_FEED ? 14 : 13));
         buttonPaint.setTypeface(AndroidUtilities.bold());
@@ -173,12 +175,9 @@ public class SolegramFilteredCell extends View {
             textColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
             buttonColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
         } else {
-            applyServiceShaderMatrix();
+            serviceFill.setPosition(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
             final float r = pill.height() / 2f;
-            canvas.drawRoundRect(pill, r, r, getThemedPaint(Theme.key_paint_chatActionBackground));
-            if (hasGradientService()) {
-                canvas.drawRoundRect(pill, r, r, getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
-            }
+            canvas.drawRoundRect(pill, r, r, serviceFill.getPaint(org.telegram.ui.ActionBar.ServiceType.ACTION, 1f));
             textColor = Theme.getColor(Theme.key_chat_serviceText, resourcesProvider);
             buttonColor = textColor;
         }
@@ -271,20 +270,4 @@ public class SolegramFilteredCell extends View {
         info.setClickable(!gone);
     }
 
-    private boolean hasGradientService() {
-        return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
-    }
-
-    private void applyServiceShaderMatrix() {
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
-        } else {
-            Theme.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
-        }
-    }
-
-    private Paint getThemedPaint(String key) {
-        final Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(key) : null;
-        return paint != null ? paint : Theme.getThemePaint(key);
-    }
 }

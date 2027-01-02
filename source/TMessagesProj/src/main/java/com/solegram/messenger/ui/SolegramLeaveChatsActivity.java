@@ -18,7 +18,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.UItem;
@@ -45,9 +45,9 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
     /** Pause between two leaves: Telegram answers too many leaves in a row with a wait. */
     private static final long STEP_MS = 650;
 
-    private final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
-    private final ArrayList<TLRPC.Chat> groups = new ArrayList<>();
-    private final ArrayList<TLRPC.Chat> own = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> channels = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> groups = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> own = new ArrayList<>();
     /** Chat ids that stay (unticked). */
     private final HashSet<Long> keep = new HashSet<>();
     private boolean loading = true;
@@ -108,11 +108,11 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
         own.clear();
         final MessagesController mc = getMessagesController();
         final HashSet<Long> seen = new HashSet<>();
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
+        for (TLGen_Dialog d : mc.getAllDialogs()) {
             if (!DialogObject.isChatDialog(d.id) || !seen.add(d.id)) {
                 continue;
             }
-            final TLRPC.Chat chat = mc.getChat(-d.id);
+            final TLGen_Chat chat = mc.getChat(-d.id);
             if (chat == null || ChatObject.isNotInChat(chat) || chat.migrated_to != null || ChatObject.isMonoForum(chat)) {
                 continue;
             }
@@ -144,17 +144,17 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
 
     private int toLeave() {
         int n = 0;
-        for (ArrayList<TLRPC.Chat> list : lists()) {
-            for (TLRPC.Chat c : list) {
+        for (ArrayList<TLGen_Chat> list : lists()) {
+            for (TLGen_Chat c : list) {
                 if (!keep.contains(c.id)) n++;
             }
         }
         return n;
     }
 
-    private ArrayList<TLRPC.Chat>[] lists() {
+    private ArrayList<TLGen_Chat>[] lists() {
         @SuppressWarnings("unchecked")
-        final ArrayList<TLRPC.Chat>[] l = new ArrayList[]{channels, groups, own};
+        final ArrayList<TLGen_Chat>[] l = new ArrayList[]{channels, groups, own};
         return l;
     }
 
@@ -190,20 +190,20 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
         items.add(UItem.asShadow(null));
     }
 
-    private void section(ArrayList<UItem> items, int title, ArrayList<TLRPC.Chat> list, int base) {
+    private void section(ArrayList<UItem> items, int title, ArrayList<TLGen_Chat> list, int base) {
         if (list.isEmpty()) {
             return;
         }
         items.add(UItem.asHeader(getString(title) + " · " + list.size()));
         for (int i = 0; i < list.size(); i++) {
-            final TLRPC.Chat chat = list.get(i);
+            final TLGen_Chat chat = list.get(i);
             items.add(UItem.asUserCheckbox(ID_CHAT + base + i, chat).pad().setChecked(!keep.contains(chat.id)));
         }
     }
 
-    private TLRPC.Chat chatAt(int id) {
+    private TLGen_Chat chatAt(int id) {
         int i = id - ID_CHAT;
-        for (ArrayList<TLRPC.Chat> list : lists()) {
+        for (ArrayList<TLGen_Chat> list : lists()) {
             if (i < list.size()) {
                 return list.get(i);
             }
@@ -215,7 +215,7 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id >= ID_CHAT) {
-            final TLRPC.Chat chat = chatAt(item.id);
+            final TLGen_Chat chat = chatAt(item.id);
             if (chat != null) {
                 if (!keep.remove(chat.id)) {
                     keep.add(chat.id);
@@ -227,12 +227,12 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
         switch (item.id) {
             case ID_SELECT_ALL:
                 keep.clear();
-                for (TLRPC.Chat c : own) keep.add(c.id); // the user's own chats are ticked one by one only
+                for (TLGen_Chat c : own) keep.add(c.id); // the user's own chats are ticked one by one only
                 refresh();
                 break;
             case ID_SELECT_NONE:
-                for (ArrayList<TLRPC.Chat> list : lists()) {
-                    for (TLRPC.Chat c : list) keep.add(c.id);
+                for (ArrayList<TLGen_Chat> list : lists()) {
+                    for (TLGen_Chat c : list) keep.add(c.id);
                 }
                 refresh();
                 break;
@@ -255,8 +255,8 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
 
     private void confirm() {
         final ArrayList<Long> ids = new ArrayList<>();
-        for (ArrayList<TLRPC.Chat> list : lists()) {
-            for (TLRPC.Chat c : list) {
+        for (ArrayList<TLGen_Chat> list : lists()) {
+            for (TLGen_Chat c : list) {
                 if (!keep.contains(c.id)) ids.add(c.id);
             }
         }
@@ -328,8 +328,8 @@ public class SolegramLeaveChatsActivity extends UniversalFragment implements Not
             final long chatId = ids.get(done);
             try {
                 final MessagesController mc = MessagesController.getInstance(account);
-                final TLRPC.Chat chat = mc.getChat(chatId);
-                final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+                final TLGen_Chat chat = mc.getChat(chatId);
+                final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
                 // never the user's own chat by accident: leaving keeps it (no deleting), but ticking one is a choice
                 if (chat != null && self != null && !ChatObject.isNotInChat(chat)) {
                     mc.deleteParticipantFromChat(chatId, self);

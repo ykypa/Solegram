@@ -3008,5 +3008,7 @@
     <string name="SG_ProfileById">Открыть профиль по ID %1$s</string>
     <string name="SG_ProfileByIdNone">Telegram не отдаёт профиль по этому ID: этот аккаунт никогда не встречал этого человека</string>
     <string name="SG_ProfileByIdNoneChat">Telegram не отдаёт группу или канал по этому ID: этот аккаунт их не встречал</string>
+    <string name="SG_ForwardAsLink">Переслать ссылкой</string>
+    <string name="SG_LinkSent">Ссылка отправлена</string>
     <!-- SOLEGRAM END -->
 </resources>

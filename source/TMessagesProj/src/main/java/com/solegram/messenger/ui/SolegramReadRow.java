@@ -18,7 +18,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
@@ -100,7 +100,7 @@ public class SolegramReadRow {
                     images[i].onAttachedToWindow();
                 }
             }
-            final TLRPC.User user = mc.getUser(id);
+            final TLGen_User user = mc.getUser(id);
             if (shownIds[i] != id || changed || !known[i] && user != null) {
                 shownIds[i] = id;
                 known[i] = user != null;

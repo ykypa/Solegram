@@ -77,15 +77,38 @@ public final class PluginRuntimeGuard {
         "TL_account_deleteAccount", "TL_account_setAccountTTL", "TL_account_sendChangePhoneCode", "TL_account_changePhone",
         "TL_account_resetWebAuthorization", "TL_account_resetWebAuthorizations",
         "TL_account_sendVerifyEmailCode", "TL_account_verifyEmail",
-        "TL_channels_editCreator",
+        // another way in: a passkey, a bot that answers for the account, the number tied to another SIM
+        "TL_account_initPasskeyRegistration", "TL_account_registerPasskey", "TL_account_deletePasskey",
+        "TL_account_updateConnectedBot", "TL_account_requestSimBind", "TL_account_requestSimBindNative",
+        "TL_account_requestSimBindOutbound", "TL_account_confirmSimBind", "TL_account_confirmSimBindNative",
+        "TL_account_confirmSimBindOutbound",
+        "TL_channels_editCreator", "TL_messages_editChatCreator", // a chat given to another owner
+        "TL_auth_importWebTokenAuthorization", "TL_auth_bindTempAuthKey", "TL_auth_dropTempAuthKeys",
+        // the token of an own bot, its access settings, a bot let into the account, documents from Telegram Passport
+        "TL_bots_exportBotToken", "TL_bots_editAccessSettings", "TL_account_confirmBotConnection",
+        "TL_account_acceptAuthorization", "TL_account_getAllSecureValues", "TL_account_getSecureValue",
         // the TON wallet: its secret phrase and anything that moves money or replaces the wallet
         "TL_wallet_exportSecretPhrase", "TL_wallet_fetchEncryptedSecretPhrasePart", "TL_wallet_replaceWallet",
-        "TL_wallet_disableBackup", "TL_wallet_enableBackup", "TL_wallet_sendTransfer"));
+        "TL_wallet_disableBackup", "TL_wallet_enableBackup", "TL_wallet_sendTransfer",
+        "TL_wallet_stake", "TL_wallet_unstake"));
+
+    private static boolean takesOver(String name) {
+        return ACCOUNT_TAKEOVER.contains(name)
+            // the wallet's sign-ins and transactions for other sites
+            || name.startsWith("TL_wallet_tonConnect")
+            // a request wrapped in another one, past the names above
+            || name.startsWith("TL_invoke") || name.equals("TL_initConnection");
+    }
 
     /** Spending stars, giving away / converting / selling gifts (newer TL classes not named TL_payments_*). */
     private static final Set<String> PAYMENT_EXTRA = new HashSet<>(java.util.Arrays.asList(
         "TL_stars_transferStarGift", "TL_stars_convertStarGift", "TL_stars_upgradeStarGift", "TL_stars_updateStarGiftPrice",
         "TL_stars_craftStarGift", "TL_sendStarGiftOffer", "TL_resolveStarGiftOffer"));
+
+    /** TL_payments_* that only arrange the own gifts: nothing is paid, given away or sold. */
+    private static final Set<String> GIFT_LOOKS = new HashSet<>(java.util.Arrays.asList(
+        "saveStarGift", "toggleStarGiftsPinnedToTop", "toggleChatStarGiftNotifications", "displayStarGift",
+        "createStarGiftCollection", "updateStarGiftCollection", "reorderStarGiftCollections", "deleteStarGiftCollection"));
 
     private static final ConcurrentHashMap<String, Set<String>> permissions = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Long> lastNotice = new ConcurrentHashMap<>();
@@ -273,8 +296,8 @@ public final class PluginRuntimeGuard {
             return false;
         }
         final String m = name.substring("TL_payments_".length());
-        // reading (forms, prices, gifts, status) stays allowed
-        return !(m.startsWith("get") || m.startsWith("validate") || m.startsWith("check") || m.startsWith("can"));
+        // reading (forms, prices, gifts, status) stays allowed, and arranging the own gifts
+        return !(GIFT_LOOKS.contains(m) || m.startsWith("get") || m.startsWith("validate") || m.startsWith("check") || m.startsWith("can"));
     }
 
     static boolean isCritical(Object request) {
@@ -282,11 +305,11 @@ public final class PluginRuntimeGuard {
             return false;
         }
         final String name = PluginsController.tlName(request);
-        return ACCOUNT_TAKEOVER.contains(name) || isPayment(name);
+        return takesOver(name) || isPayment(name);
     }
 
     private static boolean blockedKind(String name) {
-        return ACCOUNT_TAKEOVER.contains(name) || isPayment(name) && !SolegramConfig.pluginsAllowPayments;
+        return takesOver(name) || isPayment(name) && !SolegramConfig.pluginsAllowPayments;
     }
 
     /**

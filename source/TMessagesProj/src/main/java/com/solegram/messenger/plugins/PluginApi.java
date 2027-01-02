@@ -15,6 +15,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LaunchActivity;
 
@@ -112,7 +113,7 @@ public final class PluginApi {
         });
     }
 
-    public static long dialogIdOf(TLRPC.Peer peer) {
+    public static long dialogIdOf(TLGen_Peer peer) {
         return DialogObject.getPeerDialogId(peer);
     }
 

@@ -36,6 +36,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.UserInfoCell;
@@ -353,7 +354,7 @@ public final class SolegramScamGuard {
             }
             boolean contact = false;
             if (fromId > 0) {
-                final TLRPC.User user = controller.getUser(fromId);
+                final TLGen_User user = controller.getUser(fromId);
                 if (user != null) {
                     if (user.self) {
                         c.outgoing = true;
@@ -363,7 +364,7 @@ public final class SolegramScamGuard {
                     contact = user.contact || user.mutual_contact || ContactsController.getInstance(account).isContact(fromId) || isKnown(account, fromId);
                 }
             } else if (fromId < 0) {
-                final TLRPC.Chat sender = controller.getChat(-fromId);
+                final TLGen_Chat sender = controller.getChat(-fromId);
                 if (sender != null) {
                     c.official = sender.verified;
                     c.bigChannel = ChatObject.isChannelAndNotMegaGroup(sender) && ChatObject.isPublic(sender) && sender.participants_count >= 10000;
@@ -376,12 +377,12 @@ public final class SolegramScamGuard {
             if (dialogId > 0) {
                 if (dialogId != self) {
                     // a private chat: answered before, or a stranger who wrote out of nowhere
-                    final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+                    final TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
                     c.conversed = dialog != null && dialog.read_outbox_max_id > 0;
                     c.stranger = !c.conversed;
                 }
             } else {
-                final TLRPC.Chat chat = controller.getChat(-dialogId);
+                final TLGen_Chat chat = controller.getChat(-dialogId);
                 if (chat != null) {
                     c.ownChat = chat.creator;
                     c.longHistory = chat.date > 0 && System.currentTimeMillis() / 1000L - chat.date > 90L * DAY;
@@ -1075,9 +1076,9 @@ public final class SolegramScamGuard {
         }
         final HashMap<String, String> map = new HashMap<>();
         final MessagesController controller = MessagesController.getInstance(account);
-        final ArrayList<TLRPC.TL_contact> list = new ArrayList<>(contacts.contacts);
-        for (TLRPC.TL_contact c : list) {
-            final TLRPC.User u = controller.getUser(c.user_id);
+        final ArrayList<TLGen_Contact> list = new ArrayList<>(contacts.contacts);
+        for (TLGen_Contact c : list) {
+            final TLGen_User u = controller.getUser(c.user_id);
             if (u == null || u.self) {
                 continue;
             }
@@ -1108,7 +1109,7 @@ public final class SolegramScamGuard {
             return null;
         }
         final MessagesController controller = MessagesController.getInstance(account);
-        final TLRPC.User user = controller.getUser(userId);
+        final TLGen_User user = controller.getUser(userId);
         if (user == null || user.self || UserObject.isService(userId) || userId == 777000L || user.support) {
             return null;
         }
@@ -1133,7 +1134,7 @@ public final class SolegramScamGuard {
             usernames.add(user.username);
         }
         if (user.usernames != null) {
-            for (TLRPC.TL_username u : user.usernames) {
+            for (TLGen_Username u : user.usernames) {
                 if (u != null && u.active && !TextUtils.isEmpty(u.username) && !usernames.contains(u.username)) {
                     usernames.add(u.username);
                 }
@@ -1141,9 +1142,9 @@ public final class SolegramScamGuard {
         }
         a.usernames = usernames.toArray(new String[0]);
         a.hasPhoto = user.photo != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty);
-        final TLRPC.UserFull full = controller.getUserFull(userId);
+        final TLGen_UserFull full = controller.getUserFull(userId);
         a.commonChats = full != null ? full.common_chats_count : -1;
-        final TLRPC.PeerSettings settings = controller.getPeerSettings(userId);
+        final TLGen_PeerSettings settings = controller.getPeerSettings(userId);
         if (settings != null) {
             a.registrationMonth = settings.registration_month;
             a.nameChangeDate = settings.name_change_date;
@@ -1156,7 +1157,7 @@ public final class SolegramScamGuard {
             first = a.firstMessages;
         } else {
             // the start of the chat is not loaded (a long chat, or the profile): the user answering there says enough
-            final TLRPC.Dialog dialog = controller.dialogs_dict.get(userId);
+            final TLGen_Dialog dialog = controller.dialogs_dict.get(userId);
             a.conversed = dialog != null && dialog.read_outbox_max_id > 0;
         }
         final SolegramScamRules.AccountReport report = SolegramScamRules.scoreAccount(a, System.currentTimeMillis() / 1000L);

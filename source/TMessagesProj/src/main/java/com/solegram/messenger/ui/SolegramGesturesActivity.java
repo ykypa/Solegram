@@ -21,7 +21,7 @@ import com.solegram.messenger.SolegramGestures;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -83,12 +83,12 @@ public class SolegramGesturesActivity extends UniversalFragment {
         if (action == SolegramGestures.ACTION_CHAT) {
             final long peer = SolegramGestures.peerOf(gesture);
             if (peer > 0) {
-                final TLRPC.User u = getMessagesController().getUser(peer);
+                final TLGen_User u = getMessagesController().getUser(peer);
                 if (u != null) {
                     return UserObject.getUserName(u);
                 }
             } else if (peer < 0) {
-                final TLRPC.Chat c = getMessagesController().getChat(-peer);
+                final TLGen_Chat c = getMessagesController().getChat(-peer);
                 if (c != null) {
                     return c.title;
                 }

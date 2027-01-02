@@ -20,6 +20,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -114,11 +115,11 @@ public final class SolegramBadges {
         return role == null || role != DEVELOPER && role != TESTER ? NONE : role;
     }
 
-    public static int roleOf(@Nullable TLRPC.User user) {
+    public static int roleOf(@Nullable TLGen_User user) {
         return user == null ? NONE : roleOf(user.id);
     }
 
-    public static int roleOf(@Nullable TLRPC.Chat chat) {
+    public static int roleOf(@Nullable TLGen_Chat chat) {
         return chat == null ? NONE : roleOf(-chat.id);
     }
 
@@ -152,9 +153,9 @@ public final class SolegramBadges {
         if (document == null) {
             return documentId;
         }
-        final TLRPC.InputStickerSet set = org.telegram.messenger.MessageObject.getInputStickerSet(document);
-        boolean hidden = set instanceof TLRPC.TL_inputStickerSetID && r.get(set.id) != null && r.get(set.id) == BLOCK_SET;
-        if (!hidden && set instanceof TLRPC.TL_inputStickerSetID) {
+        final TLGen_InputStickerSet set = org.telegram.messenger.MessageObject.getInputStickerSet(document);
+        boolean hidden = set instanceof TLGen_InputStickerSet_inputStickerSetID && r.get(set.id) != null && r.get(set.id) == BLOCK_SET;
+        if (!hidden && set instanceof TLGen_InputStickerSet_inputStickerSetID) {
             // a pack named after Solegram is taken for an imitation by itself, without waiting for the developer
             final TLRPC.TL_messages_stickerSet full = org.telegram.messenger.MediaDataController.getInstance(UserConfig.selectedAccount).getStickerSetById(set.id);
             if (full != null && full.set != null) {
@@ -355,7 +356,7 @@ public final class SolegramBadges {
     }
 
     /** Whether each signed-in account may change the channel's info (asked of Telegram for each of them). */
-    private static void checkAdmins(TLRPC.Chat seen) {
+    private static void checkAdmins(TLGen_Chat seen) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (!UserConfig.getInstance(a).isClientActivated()) {
                 setAdmin(a, false);
@@ -372,7 +373,7 @@ public final class SolegramBadges {
         }
     }
 
-    public static boolean canManage(TLRPC.Chat chat) {
+    public static boolean canManage(TLGen_Chat chat) {
         return chat != null && (chat.creator || !chat.left && chat.admin_rights != null && chat.admin_rights.change_info);
     }
 
@@ -399,7 +400,7 @@ public final class SolegramBadges {
     }
 
     public interface ChatCallback {
-        void run(@Nullable TLRPC.Chat chat, @Nullable String error);
+        void run(@Nullable TLGen_Chat chat, @Nullable String error);
     }
 
     interface AboutCallback {
@@ -408,19 +409,19 @@ public final class SolegramBadges {
 
     /** The official channel as this account sees it (its rights in it included). */
     public static void resolve(int account, ChatCallback callback) {
-        final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        final TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = officialUsername();
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (!(response instanceof TLRPC.TL_contacts_resolvedPeer)) {
+            if (!(response instanceof TLGen_contacts_ResolvedPeer)) {
                 callback.run(null, error != null ? error.text : "not found");
                 return;
             }
-            final TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) response;
+            final TLGen_contacts_ResolvedPeer resolved = (TLGen_contacts_ResolvedPeer) response;
             MessagesController.getInstance(account).putUsers(resolved.users, false);
             MessagesController.getInstance(account).putChats(resolved.chats, false);
-            TLRPC.Chat chat = null;
-            if (resolved.peer instanceof TLRPC.TL_peerChannel) {
-                for (TLRPC.Chat c : resolved.chats) {
+            TLGen_Chat chat = null;
+            if (resolved.peer instanceof TLGen_Peer_peerChannel) {
+                for (TLGen_Chat c : resolved.chats) {
                     if (c.id == resolved.peer.channel_id) {
                         chat = c;
                     }
@@ -442,15 +443,15 @@ public final class SolegramBadges {
         }));
     }
 
-    static void readFull(int account, TLRPC.Chat chat, AboutCallback callback) {
-        final TLRPC.TL_channels_getFullChannel req = new TLRPC.TL_channels_getFullChannel();
+    static void readFull(int account, TLGen_Chat chat, AboutCallback callback) {
+        final TLMethod_channels_getFullChannel req = new TLMethod_channels_getFullChannel();
         req.channel = MessagesController.getInputChannel(chat);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (!(response instanceof TLRPC.TL_messages_chatFull) || ((TLRPC.TL_messages_chatFull) response).full_chat == null) {
+            if (!(response instanceof TLGen_messages_ChatFull) || ((TLGen_messages_ChatFull) response).full_chat == null) {
                 callback.run(null, error != null ? error.text : "error");
                 return;
             }
-            final TLRPC.TL_messages_chatFull full = (TLRPC.TL_messages_chatFull) response;
+            final TLGen_messages_ChatFull full = (TLGen_messages_ChatFull) response;
             MessagesController.getInstance(account).putUsers(full.users, false);
             MessagesController.getInstance(account).putChats(full.chats, false);
             callback.run(full.full_chat.about == null ? "" : full.full_chat.about, null);
@@ -569,11 +570,11 @@ public final class SolegramBadges {
                     done.run(false, "ABOUT_TOO_LONG");
                     return;
                 }
-                final TLRPC.TL_messages_editChatAbout req = new TLRPC.TL_messages_editChatAbout();
+                final TLMethod_messages_editChatAbout req = new TLMethod_messages_editChatAbout();
                 req.peer = MessagesController.getInputPeer(chat);
                 req.about = next;
                 ConnectionsManager.getInstance(account).sendRequest(req, (response, error3) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response instanceof TLRPC.TL_boolTrue || error3 == null && response != null) {
+                    if (TLGen_Bool.boolTrue.is(response) || error3 == null && response != null) {
                         apply(chat.id, next);
                         done.run(true, null);
                     } else if (error3 != null && "CHAT_ABOUT_NOT_MODIFIED".equals(error3.text)) {

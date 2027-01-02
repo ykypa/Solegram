@@ -18,6 +18,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.text.SimpleDateFormat;
@@ -94,7 +95,7 @@ public final class SolegramAI {
         else if (m.isSticker() || m.isAnimatedSticker()) kind = "sticker " + (m.getStickerEmoji() != null ? m.getStickerEmoji() : "");
         else if (m.isGif()) kind = "GIF";
         else if (m.type == MessageObject.TYPE_POLL && m.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
-            final TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) m.messageOwner.media).poll;
+            final TLGen_Poll poll = ((TLRPC.TL_messageMediaPoll) m.messageOwner.media).poll;
             kind = "poll: " + (poll != null && poll.question != null ? poll.question.text : "");
         } else if (m.type == MessageObject.TYPE_GEO) kind = "location";
         else if (m.type == MessageObject.TYPE_CONTACT) kind = "contact";
@@ -112,12 +113,12 @@ public final class SolegramAI {
         final MessagesController mc = MessagesController.getInstance(m.currentAccount);
         final long from = m.getFromChatId();
         if (from > 0) {
-            final TLRPC.User u = mc.getUser(from);
+            final TLGen_User u = mc.getUser(from);
             if (u != null) {
                 return UserObject.getFirstName(u, false);
             }
         } else if (from < 0) {
-            final TLRPC.Chat c = mc.getChat(-from);
+            final TLGen_Chat c = mc.getChat(-from);
             if (c != null) {
                 return c.title;
             }

@@ -35,6 +35,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.TranslateAlert2;
@@ -108,7 +109,7 @@ public class FeedPostCell extends View {
 
     public void setPost(FeedController.Post post) {
         this.post = post;
-        final TLRPC.Chat chat = post.channel;
+        final TLGen_Chat chat = post.channel;
         avatarDrawable.setInfo(chat);
         avatar.setForUserOrChat(chat, avatarDrawable);
         setupMedia();

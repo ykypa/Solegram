@@ -49,6 +49,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.LaunchActivity;
@@ -859,7 +860,7 @@ public final class SolegramReminders {
             } else if (DialogObject.isUserDialog(dialogId)) {
                 userId = dialogId;
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
                 if (chat == null) {
                     chat = MessagesStorage.getInstance(account).getChatSync(-dialogId);
                 }
@@ -871,7 +872,7 @@ public final class SolegramReminders {
                 if (userId == UserConfig.getInstance(account).getClientUserId()) {
                     return null; // Saved Messages
                 }
-                TLRPC.User user = MessagesController.getInstance(account).getUser(userId);
+                TLGen_User user = MessagesController.getInstance(account).getUser(userId);
                 if (user == null) {
                     user = MessagesStorage.getInstance(account).getUserSync(userId);
                 }
@@ -1005,8 +1006,8 @@ public final class SolegramReminders {
         s.secret = DialogObject.isEncryptedDialog(s.dialogId);
         final MessagesController mc = chat.getMessagesController();
         final long self = chat.getUserConfig().getClientUserId();
-        final TLRPC.User user = chat.getCurrentUser();
-        final TLRPC.Chat c = chat.getCurrentChat();
+        final TLGen_User user = chat.getCurrentUser();
+        final TLGen_Chat c = chat.getCurrentChat();
         if (s.dialogId == self) {
             s.chatKind = 3;
             s.chatName = LocaleController.getString(R.string.SavedMessages);
@@ -1047,12 +1048,12 @@ public final class SolegramReminders {
         }
         final long from = m.getFromChatId();
         if (from > 0) {
-            final TLRPC.User u = mc.getUser(from);
+            final TLGen_User u = mc.getUser(from);
             if (u != null) {
                 return UserObject.getUserName(u);
             }
         } else if (from < 0) {
-            final TLRPC.Chat c = mc.getChat(-from);
+            final TLGen_Chat c = mc.getChat(-from);
             if (c != null && c.title != null) {
                 return c.title;
             }

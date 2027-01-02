@@ -37,6 +37,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.HeaderCell;
@@ -257,13 +258,13 @@ public final class SolegramChatExport {
     static String chatName(int account, long dialogId) {
         final MessagesController mc = MessagesController.getInstance(account);
         if (dialogId > 0) {
-            final TLRPC.User u = mc.getUser(dialogId);
+            final TLGen_User u = mc.getUser(dialogId);
             if (u != null && UserObject.isUserSelf(u)) {
                 return getString(R.string.SavedMessages);
             }
             return u != null ? UserObject.getUserName(u) : String.valueOf(dialogId);
         }
-        final TLRPC.Chat c = mc.getChat(-dialogId);
+        final TLGen_Chat c = mc.getChat(-dialogId);
         return c != null && c.title != null ? c.title : String.valueOf(dialogId);
     }
 
@@ -293,8 +294,8 @@ public final class SolegramChatExport {
         Progress onProgress;
         Done onDone;
 
-        private final HashMap<Long, TLRPC.User> users = new HashMap<>();
-        private final HashMap<Long, TLRPC.Chat> chats = new HashMap<>();
+        private final HashMap<Long, TLGen_User> users = new HashMap<>();
+        private final HashMap<Long, TLGen_Chat> chats = new HashMap<>();
         private File dir;
         private final ArrayList<File> parts = new ArrayList<>();
         /** For each part: the day of its first and of its last message (to put a date line between parts). */
@@ -358,7 +359,7 @@ public final class SolegramChatExport {
                 cleanup();
                 return;
             }
-            final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+            final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
             req.peer = MessagesController.getInstance(account).getInputPeer(dialogId);
             req.offset_id = offsetId;
             req.limit = PAGE;
@@ -387,24 +388,24 @@ public final class SolegramChatExport {
                     }
                     return;
                 }
-                if (!(response instanceof TLRPC.messages_Messages)) {
+                if (!(response instanceof TLGen_messages_Messages)) {
                     finish(null);
                     return;
                 }
-                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 queue.postRunnable(() -> takePage(res));
             });
         }
 
         /** Export queue: one page into a part file. */
-        private void takePage(TLRPC.messages_Messages res) {
+        private void takePage(TLGen_messages_Messages res) {
             if (cancelled) {
                 cleanup();
                 return;
             }
             try {
-                for (TLRPC.User u : res.users) if (u != null) users.put(u.id, u);
-                for (TLRPC.Chat c : res.chats) if (c != null) chats.put(c.id, c);
+                for (TLGen_User u : res.users) if (u != null) users.put(u.id, u);
+                for (TLGen_Chat c : res.chats) if (c != null) chats.put(c.id, c);
                 final ArrayList<TLRPC.Message> page = new ArrayList<>();
                 boolean reachedStart = res.messages.isEmpty();
                 for (TLRPC.Message m : res.messages) {
@@ -424,7 +425,7 @@ public final class SolegramChatExport {
                 }
                 progress(LocaleController.formatString(R.string.SG_ExportLoading, count));
                 // the start of the chat (or of the period): an empty page, or the whole history in one answer
-                if (reachedStart || res.messages.isEmpty() || res instanceof TLRPC.TL_messages_messages) {
+                if (reachedStart || res.messages.isEmpty() || res instanceof TLGen_messages_Messages_messages) {
                     assemble();
                 } else {
                     AndroidUtilities.runOnUIThread(this::nextPage, PAGE_PAUSE);
@@ -548,17 +549,17 @@ public final class SolegramChatExport {
         private String senderName(TLRPC.Message m) {
             final long id = senderId(m);
             if (id > 0) {
-                final TLRPC.User u = users.get(id);
+                final TLGen_User u = users.get(id);
                 return u != null ? UserObject.getUserName(u) : String.valueOf(id);
             } else if (id < 0) {
-                final TLRPC.Chat c = chats.get(-id);
+                final TLGen_Chat c = chats.get(-id);
                 return c != null && c.title != null ? c.title : String.valueOf(-id);
             }
             return title;
         }
 
         private long senderId(TLRPC.Message m) {
-            final TLRPC.Peer p = m.from_id != null ? m.from_id : m.peer_id;
+            final TLGen_Peer p = m.from_id != null ? m.from_id : m.peer_id;
             if (p == null) return 0;
             if (p.user_id != 0) return p.user_id;
             if (p.chat_id != 0) return -p.chat_id;
@@ -569,13 +570,13 @@ public final class SolegramChatExport {
         private String forwardedFrom(TLRPC.Message m) {
             if (m.fwd_from == null) return null;
             if (m.fwd_from.from_name != null) return m.fwd_from.from_name;
-            final TLRPC.Peer p = m.fwd_from.from_id;
+            final TLGen_Peer p = m.fwd_from.from_id;
             if (p != null) {
                 if (p.user_id != 0) {
-                    final TLRPC.User u = users.get(p.user_id);
+                    final TLGen_User u = users.get(p.user_id);
                     if (u != null) return UserObject.getUserName(u);
                 } else {
-                    final TLRPC.Chat c = chats.get(p.channel_id != 0 ? p.channel_id : p.chat_id);
+                    final TLGen_Chat c = chats.get(p.channel_id != 0 ? p.channel_id : p.chat_id);
                     if (c != null && c.title != null) return c.title;
                 }
             }

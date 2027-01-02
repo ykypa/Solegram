@@ -39,7 +39,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -126,7 +126,7 @@ public final class SolegramStreak {
         if (!DialogObject.isUserDialog(dialogId) || dialogId == UserConfig.getInstance(account).getClientUserId() || dialogId == 777000L) {
             return false;
         }
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
         return user != null && !user.bot && !UserObject.isDeleted(user) && !UserObject.isReplyUser(user) && !UserObject.isAnonymous(user);
     }
 

@@ -25,6 +25,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -100,11 +101,11 @@ public class SolegramDevPanelActivity extends UniversalFragment {
                 finishFragment();
                 return;
             }
-            final TLRPC.TL_channels_getFullChannel full = new TLRPC.TL_channels_getFullChannel();
+            final TLMethod_channels_getFullChannel full = new TLMethod_channels_getFullChannel();
             full.channel = MessagesController.getInputChannel(chat);
             getConnectionsManager().sendRequest(full, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res2 instanceof TLRPC.TL_messages_chatFull && ((TLRPC.TL_messages_chatFull) res2).full_chat != null) {
-                    visibleAbout = SolegramBadges.strip(((TLRPC.TL_messages_chatFull) res2).full_chat.about);
+                if (res2 instanceof TLGen_messages_ChatFull && ((TLGen_messages_ChatFull) res2).full_chat != null) {
+                    visibleAbout = SolegramBadges.strip(((TLGen_messages_ChatFull) res2).full_chat.about);
                 }
                 update();
             }));
@@ -153,7 +154,7 @@ public class SolegramDevPanelActivity extends UniversalFragment {
         items.add(UItem.asHeader(formatString(R.string.SG_DevPanelTesters, testers.size())));
         for (int i = 0; i < testers.size(); i++) {
             final long id = testers.get(i)[0];
-            final TLRPC.User user = getMessagesController().getUser(id);
+            final TLGen_User user = getMessagesController().getUser(id);
             final String name = user != null ? UserObject.getUserName(user) : getString(R.string.SG_DevPanelUnknownUser);
             final String handle = user != null && !TextUtils.isEmpty(UserObject.getPublicUsername(user)) ? "@" + UserObject.getPublicUsername(user) : String.valueOf(id);
             items.add(badgeRow(ID_TESTER_BASE + i, SolegramBadges.TESTER, 22, name, handle));
@@ -267,7 +268,7 @@ public class SolegramDevPanelActivity extends UniversalFragment {
         }
         if (item.id >= ID_TESTER_BASE && item.id < ID_TESTER_BASE + testers.size()) {
             final long id = testers.get(item.id - ID_TESTER_BASE)[0];
-            final TLRPC.User user = getMessagesController().getUser(id);
+            final TLGen_User user = getMessagesController().getUser(id);
             new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle(getString(R.string.SG_DevPanelTesterTitle))
                 .setMessage(formatString(R.string.SG_DevPanelRemoveTester, user != null ? UserObject.getUserName(user) : String.valueOf(id)))
@@ -350,11 +351,11 @@ public class SolegramDevPanelActivity extends UniversalFragment {
             give(Long.parseLong(q));
             return;
         }
-        final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        final TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = q;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer && ((TLRPC.TL_contacts_resolvedPeer) response).peer instanceof TLRPC.TL_peerUser) {
-                final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) response;
+            if (response instanceof TLGen_contacts_ResolvedPeer && ((TLGen_contacts_ResolvedPeer) response).peer instanceof TLGen_Peer_peerUser) {
+                final TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) response;
                 getMessagesController().putUsers(r.users, false);
                 give(r.peer.user_id);
             } else {
@@ -377,8 +378,8 @@ public class SolegramDevPanelActivity extends UniversalFragment {
         if (TextUtils.isEmpty(q)) {
             return;
         }
-        final TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        final TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+        final TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        final TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
         input.short_name = q;
         req.stickerset = input;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -401,17 +402,17 @@ public class SolegramDevPanelActivity extends UniversalFragment {
             blockStatusOf(getMessagesController().getUser(Long.parseLong(q)));
             return;
         }
-        final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        final TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = q;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) response;
+            if (response instanceof TLGen_contacts_ResolvedPeer) {
+                final TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) response;
                 getMessagesController().putUsers(r.users, false);
                 getMessagesController().putChats(r.chats, false);
-                if (r.peer instanceof TLRPC.TL_peerUser) {
+                if (r.peer instanceof TLGen_Peer_peerUser) {
                     blockStatusOf(getMessagesController().getUser(r.peer.user_id));
-                } else if (r.peer instanceof TLRPC.TL_peerChannel) {
-                    final TLRPC.Chat chat = getMessagesController().getChat(r.peer.channel_id);
+                } else if (r.peer instanceof TLGen_Peer_peerChannel) {
+                    final TLGen_Chat chat = getMessagesController().getChat(r.peer.channel_id);
                     blockDocument(chat != null && chat.emoji_status instanceof TLRPC.TL_emojiStatus ? ((TLRPC.TL_emojiStatus) chat.emoji_status).document_id : 0);
                 }
             } else {
@@ -420,7 +421,7 @@ public class SolegramDevPanelActivity extends UniversalFragment {
         }), ConnectionsManager.RequestFlagFailOnServerErrors);
     }
 
-    private void blockStatusOf(TLRPC.User user) {
+    private void blockStatusOf(TLGen_User user) {
         blockDocument(user != null && user.emoji_status instanceof TLRPC.TL_emojiStatus ? ((TLRPC.TL_emojiStatus) user.emoji_status).document_id : 0);
     }
 

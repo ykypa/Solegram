@@ -9,8 +9,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -96,7 +96,7 @@ public final class SolegramReadAvatars {
                 || m.scheduled || m.isSponsored() || m.getId() <= 0) {
             return false;
         }
-        if (m.messageOwner.action != null && !(m.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)) {
+        if (m.messageOwner.action != null && !(m.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty)) {
             return false;
         }
         final long dialogId = m.getDialogId();
@@ -104,7 +104,7 @@ public final class SolegramReadAvatars {
             return false;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.Chat chat = mc.getChat(-dialogId);
+        final TLGen_Chat chat = mc.getChat(-dialogId);
         if (chat == null || ChatObject.isChannel(chat) && !chat.megagroup || ChatObject.isMonoForum(chat)) {
             return false;
         }
@@ -114,7 +114,7 @@ public final class SolegramReadAvatars {
         }
         // the group's size: a basic group's full info often has no participants_count (its list or the chat has it);
         // unknown (0) is let through — Telegram itself refuses a too big group, and the answer is then empty
-        final TLRPC.ChatFull full = mc.getChatFull(chat.id);
+        final TLGen_ChatFull full = mc.getChatFull(chat.id);
         int members = full != null ? full.participants_count : 0;
         if (members <= 0 && full != null && full.participants != null && full.participants.participants != null) {
             members = full.participants.participants.size();
@@ -195,7 +195,7 @@ public final class SolegramReadAvatars {
 
     private static void ask(int account, long dialogId, int msgId, String k, long fromId) {
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.TL_messages_getMessageReadParticipants req = new TLRPC.TL_messages_getMessageReadParticipants();
+        final TLMethod_messages_getMessageReadParticipants req = new TLMethod_messages_getMessageReadParticipants();
         req.peer = mc.getInputPeer(dialogId);
         req.msg_id = msgId;
         if (req.peer == null) {
@@ -221,9 +221,9 @@ public final class SolegramReadAvatars {
             for (Object o : ((Vector) response).objects) {
                 long id;
                 int date = 0;
-                if (o instanceof TLRPC.TL_readParticipantDate) {
-                    id = ((TLRPC.TL_readParticipantDate) o).user_id;
-                    date = ((TLRPC.TL_readParticipantDate) o).date;
+                if (o instanceof TLGen_ReadParticipantDate) {
+                    id = ((TLGen_ReadParticipantDate) o).user_id;
+                    date = ((TLGen_ReadParticipantDate) o).date;
                 } else if (o instanceof Long) {
                     id = (Long) o;
                 } else {
@@ -260,25 +260,25 @@ public final class SolegramReadAvatars {
         }
         membersAskedAt.put(chatId, now);
         final MessagesController mc = MessagesController.getInstance(account);
-        final TLRPC.Chat chat = mc.getChat(chatId);
+        final TLGen_Chat chat = mc.getChat(chatId);
         if (ChatObject.isChannel(chat)) {
-            final TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+            final TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
             req.channel = mc.getInputChannel(chatId);
-            req.filter = new TLRPC.TL_channelParticipantsRecent();
+            req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsRecent();
             req.offset = 0;
             req.limit = mc.config.chatReadMarkSizeThreshold.get();
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_channels_channelParticipants) {
-                    mc.putUsers(((TLRPC.TL_channels_channelParticipants) response).users, false);
+                if (response instanceof TLGen_channels_ChannelParticipants_channelParticipants) {
+                    mc.putUsers(((TLGen_channels_ChannelParticipants_channelParticipants) response).users, false);
                 }
                 done.run();
             }));
         } else {
-            final TLRPC.TL_messages_getFullChat req = new TLRPC.TL_messages_getFullChat();
+            final TLMethod_messages_getFullChat req = new TLMethod_messages_getFullChat();
             req.chat_id = chatId;
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TLRPC.TL_messages_chatFull) {
-                    mc.putUsers(((TLRPC.TL_messages_chatFull) response).users, false);
+                if (response instanceof TLGen_messages_ChatFull) {
+                    mc.putUsers(((TLGen_messages_ChatFull) response).users, false);
                 }
                 done.run();
             }));

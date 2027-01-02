@@ -24,6 +24,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -196,7 +197,7 @@ public final class SolegramSecurity {
             if (from <= 0) {
                 return false; // a channel or a group posting as itself
             }
-            final TLRPC.User user = MessagesController.getInstance(message.currentAccount).getUser(from);
+            final TLGen_User user = MessagesController.getInstance(message.currentAccount).getUser(from);
             return user != null && (user.contact || UserObject.isService(user.id)
                 || ContactsController.getInstance(message.currentAccount).contactsDict.containsKey(user.id));
         } catch (Throwable e) {
@@ -219,7 +220,7 @@ public final class SolegramSecurity {
             if (from > 0) {
                 sender = UserObject.getUserName(MessagesController.getInstance(message.currentAccount).getUser(from));
             } else if (from < 0) {
-                final TLRPC.Chat chat = MessagesController.getInstance(message.currentAccount).getChat(-from);
+                final TLGen_Chat chat = MessagesController.getInstance(message.currentAccount).getChat(-from);
                 sender = chat != null ? chat.title : null;
             }
         } catch (Throwable ignore) {

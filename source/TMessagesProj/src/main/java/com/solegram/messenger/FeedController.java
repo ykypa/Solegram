@@ -20,6 +20,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,7 +37,7 @@ public class FeedController {
 
     public static class Post {
         public long channelId;
-        public TLRPC.Chat channel;
+        public TLGen_Chat channel;
         /** First message of the post (the album's first item for albums). */
         public MessageObject message;
         /** All messages of an album, in order; a single message otherwise. */
@@ -85,7 +86,7 @@ public class FeedController {
     private long loadedAt;
     private int generation;
     private int pendingRequests;
-    private ArrayList<TLRPC.Chat> queue;
+    private ArrayList<TLGen_Chat> queue;
     private long yieldingSince;
     private boolean rebuildScheduled;
     private final Runnable rebuildRunnable = () -> {
@@ -119,16 +120,16 @@ public class FeedController {
     }
 
     /** Followed broadcast channels, most recently active first. */
-    private ArrayList<TLRPC.Dialog> channelDialogs() {
+    private ArrayList<TLGen_Dialog> channelDialogs() {
         final MessagesController mc = MessagesController.getInstance(account);
-        final ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        final ArrayList<TLGen_Dialog> result = new ArrayList<>();
         final HashSet<Long> seen = new HashSet<>();
         final long[] hidden = SolegramHiddenChats.idsFor(account);
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
+        for (TLGen_Dialog d : mc.getAllDialogs()) {
             if (!DialogObject.isChatDialog(d.id) || SolegramHiddenChats.contains(hidden, d.id)) {
                 continue; // hidden channels stay out of the Feed too
             }
-            final TLRPC.Chat chat = mc.getChat(-d.id);
+            final TLGen_Chat chat = mc.getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat) || mc.isPromoDialog(d.id, false) || !seen.add(chat.id)) {
                 continue;
             }
@@ -190,11 +191,11 @@ public class FeedController {
         final MessagesController mc = MessagesController.getInstance(account);
         int count = 0;
         final long[] hidden = SolegramHiddenChats.idsFor(account);
-        for (TLRPC.Dialog d : mc.getAllDialogs()) {
+        for (TLGen_Dialog d : mc.getAllDialogs()) {
             if (d.last_message_date <= since || !DialogObject.isChatDialog(d.id) || SolegramHiddenChats.contains(hidden, d.id)) {
                 continue;
             }
-            final TLRPC.Chat chat = mc.getChat(-d.id);
+            final TLGen_Chat chat = mc.getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat) || mc.isPromoDialog(d.id, false)) {
                 continue;
             }
@@ -211,8 +212,8 @@ public class FeedController {
             return;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
-        for (TLRPC.Dialog d : channelDialogs()) {
+        final ArrayList<TLGen_Chat> channels = new ArrayList<>();
+        for (TLGen_Dialog d : channelDialogs()) {
             channels.add(mc.getChat(-d.id));
             if (channels.size() >= CHANNELS_LIMIT) {
                 break;
@@ -224,7 +225,7 @@ public class FeedController {
         sourceVotes.clear();
         sourceChats.clear();
         mentionVotes.clear();
-        for (TLRPC.Chat chat : channels) {
+        for (TLGen_Chat chat : channels) {
             requestedChannels.add(chat.id);
         }
         queue = channels;
@@ -265,8 +266,8 @@ public class FeedController {
         } else {
             yieldingSince = 0;
         }
-        final TLRPC.Chat chat = queue.remove(0);
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        final TLGen_Chat chat = queue.remove(0);
+        final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = MessagesController.getInputPeer(chat);
         req.limit = postsPerChannel();
         pendingRequests++;
@@ -275,8 +276,8 @@ public class FeedController {
                 return; // reload() already reset the counter for the new round
             }
             pendingRequests--;
-            if (response instanceof TLRPC.messages_Messages) {
-                final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (response instanceof TLGen_messages_Messages) {
+                final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 MessagesController.getInstance(account).putUsers(res.users, false);
                 MessagesController.getInstance(account).putChats(res.chats, false);
                 final ArrayList<TLRPC.Message> list = new ArrayList<>();
@@ -322,7 +323,7 @@ public class FeedController {
     }
 
     /** One channel's messages as posts (album items folded into one); MessageObjects are made once here. */
-    private ArrayList<Post> buildChannelPosts(TLRPC.Chat chat, ArrayList<TLRPC.Message> messages) {
+    private ArrayList<Post> buildChannelPosts(TLGen_Chat chat, ArrayList<TLRPC.Message> messages) {
         final ArrayList<Post> result = new ArrayList<>();
         final HashMap<Long, Post> albums = new HashMap<>();
         for (TLRPC.Message m : messages) {
@@ -541,9 +542,9 @@ public class FeedController {
     private static final class Target {
         final long id;
         final long hash;
-        TLRPC.Chat chat;
+        TLGen_Chat chat;
 
-        Target(long id, long hash, TLRPC.Chat chat) {
+        Target(long id, long hash, TLGen_Chat chat) {
             this.id = id;
             this.hash = hash;
             this.chat = chat;
@@ -558,7 +559,7 @@ public class FeedController {
      * Only well-known, public, unrestricted channels: at least REC_MIN_SUBSCRIBERS, not marked scam or fake, no
      * restriction (Telegram marks adult and banned content with one), not followed and not hidden.
      */
-    private boolean goodRecommendation(TLRPC.Chat chat, long[] hiddenIds) {
+    private boolean goodRecommendation(TLGen_Chat chat, long[] hiddenIds) {
         if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat)) {
             recDropped[0]++;
             return false;
@@ -599,7 +600,7 @@ public class FeedController {
     /** Ids of the chats in the dialogs (followed or not left) and the followed channels' usernames: never recommended. */
     private HashSet<Long> knownChatIds() {
         final HashSet<Long> skip = new HashSet<>();
-        for (TLRPC.Dialog d : MessagesController.getInstance(account).getAllDialogs()) {
+        for (TLGen_Dialog d : MessagesController.getInstance(account).getAllDialogs()) {
             if (DialogObject.isChatDialog(d.id)) {
                 skip.add(-d.id);
             }
@@ -610,7 +611,7 @@ public class FeedController {
     private HashSet<String> followedNames() {
         final MessagesController mc = MessagesController.getInstance(account);
         final HashSet<String> names = new HashSet<>();
-        for (TLRPC.Dialog d : channelDialogs()) {
+        for (TLGen_Dialog d : channelDialogs()) {
             final String u = ChatObject.getPublicUsername(mc.getChat(-d.id));
             if (u != null) {
                 names.add(u.toLowerCase(java.util.Locale.ROOT));
@@ -711,11 +712,11 @@ public class FeedController {
         }
         recStage = "telegram";
         // the general list for this account + the lists of the most active followed channels
-        final ArrayList<TLRPC.Chat> seeds = new ArrayList<>();
+        final ArrayList<TLGen_Chat> seeds = new ArrayList<>();
         seeds.add(null);
         final MessagesController mc = MessagesController.getInstance(account);
-        for (TLRPC.Dialog d : channelDialogs()) {
-            final TLRPC.Chat chat = mc.getChat(-d.id);
+        for (TLGen_Dialog d : channelDialogs()) {
+            final TLGen_Chat chat = mc.getChat(-d.id);
             if (chat != null && ChatObject.isPublic(chat)) {
                 seeds.add(chat);
             }
@@ -724,11 +725,11 @@ public class FeedController {
             }
         }
         final HashMap<Long, Integer> votes = new HashMap<>();
-        final HashMap<Long, TLRPC.Chat> found = new HashMap<>();
+        final HashMap<Long, TLGen_Chat> found = new HashMap<>();
         final int[] left = {seeds.size()};
         recAsked = seeds.size();
-        for (TLRPC.Chat seed : seeds) {
-            final TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
+        for (TLGen_Chat seed : seeds) {
+            final TLMethod_channels_getChannelRecommendations req = new TLMethod_channels_getChannelRecommendations();
             if (seed != null) {
                 req.flags |= 1;
                 req.channel = MessagesController.getInputChannel(seed);
@@ -740,11 +741,11 @@ public class FeedController {
                 if (error != null) {
                     recLastError = error.text;
                 }
-                if (response instanceof TLRPC.messages_Chats) {
+                if (response instanceof TLGen_messages_Chats) {
                     recAnswered++;
-                    final ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) response).chats;
+                    final ArrayList<TLGen_Chat> chats = ((TLGen_messages_Chats) response).chats;
                     mc.putChats(chats, false);
-                    for (TLRPC.Chat chat : chats) {
+                    for (TLGen_Chat chat : chats) {
                         found.put(chat.id, chat);
                         votes.put(chat.id, (votes.containsKey(chat.id) ? votes.get(chat.id) : 0) + 1);
                     }
@@ -757,8 +758,8 @@ public class FeedController {
                     }
                     final long[] hiddenIds = SolegramHiddenChats.idsFor(account);
                     final HashSet<Long> skip = knownChatIds();
-                    final ArrayList<TLRPC.Chat> good = new ArrayList<>();
-                    for (TLRPC.Chat chat : found.values()) {
+                    final ArrayList<TLGen_Chat> good = new ArrayList<>();
+                    for (TLGen_Chat chat : found.values()) {
                         if (!skip.contains(chat.id) && chat.access_hash != 0 && goodRecommendation(chat, hiddenIds)) {
                             good.add(chat);
                         }
@@ -769,7 +770,7 @@ public class FeedController {
                         return va != vb ? Integer.compare(vb, va) : Integer.compare(b.participants_count, a.participants_count);
                     });
                     final ArrayList<Target> picked = new ArrayList<>();
-                    for (TLRPC.Chat chat : good) {
+                    for (TLGen_Chat chat : good) {
                         if (picked.size() >= recChannels()) {
                             break;
                         }
@@ -810,8 +811,8 @@ public class FeedController {
         final MessagesController mc = MessagesController.getInstance(account);
         final StringBuilder in = new StringBuilder();
         int n = 0;
-        for (TLRPC.Dialog d : channelDialogs()) {
-            final TLRPC.Chat c = mc.getChat(-d.id);
+        for (TLGen_Dialog d : channelDialogs()) {
+            final TLGen_Chat c = mc.getChat(-d.id);
             if (c == null || c.title == null) {
                 continue;
             }
@@ -936,20 +937,20 @@ public class FeedController {
                 final String name = queue.poll();
                 state[0]++;
                 state[1]--;
-                final TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                final TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                 req.username = name;
                 ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     state[0]--;
                     String keep = "0";
-                    if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                        final TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) response;
+                    if (response instanceof TLGen_contacts_ResolvedPeer) {
+                        final TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) response;
                         final MessagesController mc = MessagesController.getInstance(account);
                         mc.putUsers(r.users, false);
                         mc.putChats(r.chats, false);
-                        if (r.peer instanceof TLRPC.TL_peerChannel) {
+                        if (r.peer instanceof TLGen_Peer_peerChannel) {
                             recResolved++;
-                            TLRPC.Chat chat = null;
-                            for (TLRPC.Chat c : r.chats) {
+                            TLGen_Chat chat = null;
+                            for (TLGen_Chat c : r.chats) {
                                 if (c.id == r.peer.channel_id) {
                                     chat = c;
                                 }
@@ -989,7 +990,7 @@ public class FeedController {
     // region The channels the followed ones repost and mention (when Telegram and the AI give too few)
 
     private final HashMap<Long, Integer> sourceVotes = new HashMap<>();
-    private final HashMap<Long, TLRPC.Chat> sourceChats = new HashMap<>();
+    private final HashMap<Long, TLGen_Chat> sourceChats = new HashMap<>();
     private final HashMap<String, Integer> mentionVotes = new HashMap<>();
 
     private static final java.util.regex.Pattern TME = java.util.regex.Pattern.compile(
@@ -997,18 +998,18 @@ public class FeedController {
     private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("(?i)^[a-z][a-z0-9_]{4,31}$");
 
     /** Reposts (forwarded from a channel) and @mentions / t.me links in a followed channel's posts. */
-    private void collectSources(TLRPC.Chat from, TLRPC.messages_Messages res) {
+    private void collectSources(TLGen_Chat from, TLGen_messages_Messages res) {
         try {
-            final HashMap<Long, TLRPC.Chat> chats = new HashMap<>();
-            for (TLRPC.Chat c : res.chats) {
+            final HashMap<Long, TLGen_Chat> chats = new HashMap<>();
+            for (TLGen_Chat c : res.chats) {
                 chats.put(c.id, c);
             }
             for (TLRPC.Message m : res.messages) {
-                if (m.fwd_from != null && m.fwd_from.from_id instanceof TLRPC.TL_peerChannel) {
+                if (m.fwd_from != null && m.fwd_from.from_id instanceof TLGen_Peer_peerChannel) {
                     final long id = m.fwd_from.from_id.channel_id;
                     if (id != from.id) {
                         sourceVotes.put(id, (sourceVotes.containsKey(id) ? sourceVotes.get(id) : 0) + 2);
-                        final TLRPC.Chat c = chats.get(id);
+                        final TLGen_Chat c = chats.get(id);
                         if (c != null) {
                             sourceChats.put(id, c);
                         }
@@ -1064,7 +1065,7 @@ public class FeedController {
             if (skip.contains(id)) {
                 continue;
             }
-            final TLRPC.Chat c = sourceChats.get(id);
+            final TLGen_Chat c = sourceChats.get(id);
             if (c == null) {
                 continue;
             }
@@ -1123,8 +1124,8 @@ public class FeedController {
             while (inFlight[0] < REC_PARALLEL && !queue.isEmpty()) {
                 final Target t = queue.poll();
                 inFlight[0]++;
-                final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
-                final TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+                final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
+                final TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
                 peer.channel_id = t.id;
                 peer.access_hash = t.hash;
                 req.peer = peer;
@@ -1134,13 +1135,13 @@ public class FeedController {
                     if (gen != recGeneration) {
                         return;
                     }
-                    if (response instanceof TLRPC.messages_Messages) {
-                        final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                    if (response instanceof TLGen_messages_Messages) {
+                        final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         final MessagesController mc = MessagesController.getInstance(account);
                         mc.putUsers(res.users, false);
                         mc.putChats(res.chats, false);
-                        TLRPC.Chat chat = null;
-                        for (TLRPC.Chat c : res.chats) {
+                        TLGen_Chat chat = null;
+                        for (TLGen_Chat c : res.chats) {
                             if (c.id == t.id) {
                                 chat = c;
                             }

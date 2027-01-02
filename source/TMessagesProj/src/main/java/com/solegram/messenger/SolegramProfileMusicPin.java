@@ -15,9 +15,11 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.Utilities;
 
 import java.io.File;
@@ -55,7 +57,7 @@ public final class SolegramProfileMusicPin {
                 AndroidUtilities.runOnUIThread(() -> done.run("UPLOAD_FAILED"));
                 return;
             }
-            final TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
+            final TLMethod_messages_uploadMedia req = new TLMethod_messages_uploadMedia();
             req.peer = MessagesController.getInstance(account).getInputPeer(UserConfig.getInstance(account).getClientUserId());
             final TLRPC.TL_inputMediaUploadedDocument media = new TLRPC.TL_inputMediaUploadedDocument();
             media.file = input;
@@ -74,9 +76,9 @@ public final class SolegramProfileMusicPin {
 
     /** account.saveMusic without "after": the track goes first, so the profile shows it. */
     private static void save(int account, @Nullable MessageObject track, TLRPC.Document document, boolean triedFileRef, Utilities.Callback<String> done) {
-        final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
+        final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
         req.unsave = false;
-        req.id = new TLRPC.TL_inputDocument();
+        req.id = new TLGen_InputDocument_inputDocument();
         req.id.id = document.id;
         req.id.access_hash = document.access_hash;
         req.id.file_reference = document.file_reference != null ? document.file_reference : new byte[0];
@@ -99,7 +101,7 @@ public final class SolegramProfileMusicPin {
                 }
                 MessagesController.getInstance(account).getSavedMusicIds().update(document.id, true);
                 final long selfId = UserConfig.getInstance(account).getClientUserId();
-                final TLRPC.UserFull userInfo = MessagesController.getInstance(account).getUserFull(selfId);
+                final TLGen_UserFull userInfo = MessagesController.getInstance(account).getUserFull(selfId);
                 if (userInfo != null) {
                     userInfo.flags2 |= TLObject.FLAG_21;
                     userInfo.saved_music = document;
@@ -114,21 +116,21 @@ public final class SolegramProfileMusicPin {
     /** The message again from the server: its file reference is fresh. */
     private static void renew(int account, MessageObject track, Utilities.Callback<MessageObject> done) {
         final int id = track.getId();
-        final TLObject req;
+        final TLMethod<?> req;
         if (track.getDialogId() >= 0) {
-            final TLRPC.TL_messages_getMessages r = new TLRPC.TL_messages_getMessages();
-            r.id.add(id);
+            final TLMethod_messages_getMessages r = new TLMethod_messages_getMessages();
+            r.id.add(MessagesController.getInputMessage(id));
             req = r;
         } else {
-            final TLRPC.TL_channels_getMessages r = new TLRPC.TL_channels_getMessages();
+            final TLMethod_channels_getMessages r = new TLMethod_channels_getMessages();
             r.channel = MessagesController.getInstance(account).getInputChannel(-track.getDialogId());
-            r.id.add(id);
+            r.id.add(MessagesController.getInputMessage(id));
             req = r;
         }
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
             TLRPC.Message message = null;
-            if (res instanceof TLRPC.messages_Messages) {
-                for (TLRPC.Message m : ((TLRPC.messages_Messages) res).messages) {
+            if (res instanceof TLGen_messages_Messages) {
+                for (TLRPC.Message m : ((TLGen_messages_Messages) res).messages) {
                     if (m.id == id) {
                         message = m;
                         break;

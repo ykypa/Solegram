@@ -19,8 +19,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 /**
  * Music in the profile, shared: while music plays, the bio of the account that turned sharing on reads
@@ -128,16 +127,16 @@ public final class SolegramNowPlayingBio {
     }
 
     /** The account's bio as Telegram has it now (null when it could not be fetched); on the UI thread. */
-    private static void fetchAbout(int account, Utilities.Callback<TLRPC.UserFull> done) {
-        final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+    private static void fetchAbout(int account, Utilities.Callback<TLGen_UserFull> done) {
+        final TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
         if (self == null) {
             done.run(null);
             return;
         }
-        final TLRPC.TL_users_getFullUser req = new TLRPC.TL_users_getFullUser();
+        final TLMethod_users_getFullUser req = new TLMethod_users_getFullUser();
         req.id = MessagesController.getInstance(account).getInputUser(self);
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            final TLRPC.UserFull full = response instanceof TLRPC.TL_users_userFull ? ((TLRPC.TL_users_userFull) response).full_user : null;
+            final TLGen_UserFull full = response instanceof TLGen_users_UserFull ? ((TLGen_users_UserFull) response).full_user : null;
             AndroidUtilities.runOnUIThread(() -> done.run(full));
         });
     }
@@ -349,7 +348,7 @@ public final class SolegramNowPlayingBio {
     private static void send(int account, String about, Utilities.Callback<Boolean> done) {
         busy = true;
         lastSent = SystemClock.elapsedRealtime();
-        final TL_account.updateProfile req = new TL_account.updateProfile();
+        final TLMethod_account_updateProfile req = new TLMethod_account_updateProfile();
         req.about = about;
         req.flags |= 4;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -360,7 +359,7 @@ public final class SolegramNowPlayingBio {
                 return;
             }
             final long self = UserConfig.getInstance(account).getClientUserId();
-            final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(self);
+            final TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(self);
             if (full != null) {
                 full.about = about;
                 if (TextUtils.isEmpty(about)) {

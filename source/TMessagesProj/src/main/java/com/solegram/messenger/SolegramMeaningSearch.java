@@ -23,9 +23,11 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
@@ -200,10 +202,10 @@ public final class SolegramMeaningSearch {
     private static final class Request {
         final String query;
         @Nullable
-        final TLRPC.InputPeer peer;
+        final TLGen_InputPeer peer;
         final int minDate, maxDate;
 
-        Request(String query, @Nullable TLRPC.InputPeer peer, int minDate, int maxDate) {
+        Request(String query, @Nullable TLGen_InputPeer peer, int minDate, int maxDate) {
             this.query = query;
             this.peer = peer;
             this.minDate = minDate;
@@ -222,7 +224,7 @@ public final class SolegramMeaningSearch {
     private SolegramMeaning.Plan plan;
     private int planVersion;
     private int source;
-    private final ArrayList<TLRPC.InputPeer> peers = new ArrayList<>();
+    private final ArrayList<TLGen_InputPeer> peers = new ArrayList<>();
     private String personChat;
     private final LinkedHashMap<String, Result> results = new LinkedHashMap<>();
     private final ArrayDeque<Request> queue = new ArrayDeque<>();
@@ -279,7 +281,7 @@ public final class SolegramMeaningSearch {
 
     /** UI thread: the chats of the named person and the messages already on the phone, then the work goes on in the background. */
     private void begin(int g, SolegramMeaning.Plan p) {
-        final ArrayList<TLRPC.InputPeer> chatPeers = new ArrayList<>();
+        final ArrayList<TLGen_InputPeer> chatPeers = new ArrayList<>();
         final String chatName = resolvePeers(p, chatPeers);
         // the last message of every chat is in memory: searched on the phone at once (secret chats too, they never leave it)
         final ArrayList<TLRPC.Message> local = new ArrayList<>();
@@ -347,12 +349,12 @@ public final class SolegramMeaningSearch {
 
     /** The chats whose name is the person the question names (private chats first, the most recent first). UI thread. */
     @Nullable
-    private String resolvePeers(SolegramMeaning.Plan p, ArrayList<TLRPC.InputPeer> out) {
+    private String resolvePeers(SolegramMeaning.Plan p, ArrayList<TLGen_InputPeer> out) {
         if (p.personStems.isEmpty()) {
             return null;
         }
         final MessagesController mc = MessagesController.getInstance(account);
-        final ArrayList<TLRPC.Dialog> dialogs = mc.getAllDialogs();
+        final ArrayList<TLGen_Dialog> dialogs = mc.getAllDialogs();
         final ArrayList<Long> users = new ArrayList<>();
         final ArrayList<Long> chats = new ArrayList<>();
         for (int i = 0, n = Math.min(dialogs.size(), 2000); i < n && users.size() < PEERS; i++) {
@@ -371,8 +373,8 @@ public final class SolegramMeaningSearch {
         }
         String first = null;
         for (Long did : chosen) {
-            final TLRPC.InputPeer peer = mc.getInputPeer(did);
-            if (peer != null && !(peer instanceof TLRPC.TL_inputPeerEmpty)) {
+            final TLGen_InputPeer peer = mc.getInputPeer(did);
+            if (peer != null && !(peer instanceof TLGen_InputPeer_inputPeerEmpty)) {
                 out.add(peer);
                 if (first == null) {
                     first = dialogName(did);
@@ -387,7 +389,7 @@ public final class SolegramMeaningSearch {
     private String dialogName(long did) {
         final MessagesController mc = MessagesController.getInstance(account);
         if (DialogObject.isUserDialog(did)) {
-            final TLRPC.User u = mc.getUser(did);
+            final TLGen_User u = mc.getUser(did);
             if (u == null) {
                 return null;
             }
@@ -395,7 +397,7 @@ public final class SolegramMeaningSearch {
             return TextUtils.isEmpty(u.username) ? name : name + " " + u.username;
         }
         if (DialogObject.isChatDialog(did)) {
-            final TLRPC.Chat c = mc.getChat(-did);
+            final TLGen_Chat c = mc.getChat(-did);
             return c != null ? c.title : null;
         }
         return null;
@@ -416,7 +418,7 @@ public final class SolegramMeaningSearch {
             add(new Request(t.query, null, minDate, maxDate));
         }
         if (withPeers) {
-            for (TLRPC.InputPeer peer : peers) {
+            for (TLGen_InputPeer peer : peers) {
                 if (terms.isEmpty()) {
                     // "что Саша писал вчера": the chat itself, in that time
                     add(new Request("", peer, minDate, maxDate));
@@ -435,7 +437,7 @@ public final class SolegramMeaningSearch {
         }
     }
 
-    private static long peerId(TLRPC.InputPeer p) {
+    private static long peerId(TLGen_InputPeer p) {
         return p.user_id != 0 ? p.user_id : p.chat_id != 0 ? -p.chat_id : -p.channel_id;
     }
 
@@ -456,21 +458,21 @@ public final class SolegramMeaningSearch {
     }
 
     private void send(int g, Request r) {
-        final TLObject req;
+        final TLMethod<?> req;
         if (r.peer == null) {
-            final TLRPC.TL_messages_searchGlobal s = new TLRPC.TL_messages_searchGlobal();
+            final TLMethod_messages_searchGlobal s = new TLMethod_messages_searchGlobal();
             s.q = r.query;
-            s.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            s.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             s.min_date = r.minDate;
             s.max_date = r.maxDate;
-            s.offset_peer = new TLRPC.TL_inputPeerEmpty();
+            s.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
             s.limit = PER_REQUEST;
             req = s;
         } else {
-            final TLRPC.TL_messages_search s = new TLRPC.TL_messages_search();
+            final TLMethod_messages_search s = new TLMethod_messages_search();
             s.peer = r.peer;
             s.q = r.query;
-            s.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            s.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             s.min_date = r.minDate;
             s.max_date = r.maxDate;
             s.limit = PER_REQUEST;
@@ -493,7 +495,7 @@ public final class SolegramMeaningSearch {
         if (g != generation.get()) {
             return;
         }
-        if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+        if (error != null || !(response instanceof TLGen_messages_Messages)) {
             final int wait = error != null ? floodSeconds(error.text) : 0;
             if (wait > 0) {
                 floodUntil = SystemClock.elapsedRealtime() + wait * 1000L;
@@ -509,13 +511,13 @@ public final class SolegramMeaningSearch {
             });
             return;
         }
-        final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
-        final LongSparseArray<TLRPC.User> users = new LongSparseArray<>();
-        final LongSparseArray<TLRPC.Chat> chats = new LongSparseArray<>();
-        for (TLRPC.User u : res.users) {
+        final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
+        final LongSparseArray<TLGen_User> users = new LongSparseArray<>();
+        final LongSparseArray<TLGen_Chat> chats = new LongSparseArray<>();
+        for (TLGen_User u : res.users) {
             users.put(u.id, u);
         }
-        for (TLRPC.Chat c : res.chats) {
+        for (TLGen_Chat c : res.chats) {
             chats.put(c.id, c);
         }
         final ArrayList<MessageObject> found = new ArrayList<>();
@@ -683,7 +685,7 @@ public final class SolegramMeaningSearch {
     private boolean isPersonChat(long did) {
         if (personChatsVersion != planVersion) {
             personChats.clear();
-            for (TLRPC.InputPeer p : peers) {
+            for (TLGen_InputPeer p : peers) {
                 personChats.add(peerId(p));
             }
             personChatsVersion = planVersion;

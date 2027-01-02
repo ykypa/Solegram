@@ -26,7 +26,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -72,7 +72,7 @@ public class SolegramProfileStreakView extends LinearLayout {
         title.setTextColor(SolegramStreak.textColor(color, days));
         title.setText(LocaleController.formatString(R.string.SG_StreakDaysInRow, LocaleController.formatPluralString("Days", days)));
         final String level = LocaleController.getString(SolegramStreak.LEVEL_NAMES[SolegramStreak.level(days)]);
-        final TLRPC.User partner = card.streakPartner != 0 ? MessagesController.getInstance(account).getUser(card.streakPartner) : null;
+        final TLGen_User partner = card.streakPartner != 0 ? MessagesController.getInstance(account).getUser(card.streakPartner) : null;
         subtitle.setText(partner != null
             ? LocaleController.formatString(R.string.SG_ProfileStreakWith, UserObject.getFirstName(partner), level)
             : LocaleController.formatString(R.string.SG_ProfileStreakLevel, level));

@@ -22,7 +22,7 @@ import com.solegram.messenger.SolegramConfig;
 
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -124,7 +124,7 @@ public class SolegramAvatarShapePicker extends HorizontalScrollView {
             grow = new float[shapes.length];
             selected = indexOf(current());
             grow[selected] = 1f;
-            final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
             placeholder.setInfo(account, user);
             avatar.setForUserOrChat(user, placeholder);
             avatar.setDelegate((imageReceiver, set, thumb, memCache) -> {

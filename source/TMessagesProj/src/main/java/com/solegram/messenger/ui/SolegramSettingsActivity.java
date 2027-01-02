@@ -44,7 +44,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -1812,7 +1812,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.forward, getString(R.string.SG_CloudSyncing)).show();
         // a banner card an older version kept only in the channel's pinned post is read (and sent) too
         final long self = getUserConfig().getClientUserId();
-        final org.telegram.tgnet.TLRPC.UserFull full = getMessagesController().getUserFull(self);
+        final TLGen_UserFull full = getMessagesController().getUserFull(self);
         if (full != null && TextUtils.isEmpty(com.solegram.messenger.SolegramCloud.cardOf(self))) {
             com.solegram.messenger.SolegramProfileCard.forget(self);
             com.solegram.messenger.SolegramProfileCard.load(currentAccount, self, full, () -> { });
@@ -1881,7 +1881,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
         if (getParentActivity() == null) {
             return;
         }
-        final java.util.List<org.telegram.tgnet.TLRPC.TL_availableReaction> available = getMediaDataController().getReactionsList();
+        final java.util.List<TLGen_AvailableReaction> available = getMediaDataController().getReactionsList();
         final ArrayList<String> chosen = com.solegram.messenger.SolegramFavoriteReactions.get();
         final android.widget.GridLayout grid = new android.widget.GridLayout(getParentActivity());
         grid.setColumnCount(6);
@@ -1897,7 +1897,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             }
         };
         for (int i = 0; available != null && i < available.size(); i++) {
-            final org.telegram.tgnet.TLRPC.TL_availableReaction r = available.get(i);
+            final TLGen_AvailableReaction r = available.get(i);
             if (r == null || r.inactive || TextUtils.isEmpty(r.reaction)) {
                 continue;
             }
@@ -1951,10 +1951,10 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             String chat = "";
             final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(r.account);
             if (r.dialogId > 0) {
-                final org.telegram.tgnet.TLRPC.User u = mc.getUser(r.dialogId);
+                final TLGen_User u = mc.getUser(r.dialogId);
                 chat = u != null ? org.telegram.messenger.UserObject.getUserName(u) : "";
             } else {
-                final org.telegram.tgnet.TLRPC.Chat c = mc.getChat(-r.dialogId);
+                final TLGen_Chat c = mc.getChat(-r.dialogId);
                 chat = c != null ? c.title : "";
             }
             String text = r.text.replace('\n', ' ');
@@ -2052,7 +2052,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
             return;
         }
         final long self = getUserConfig().getClientUserId();
-        final org.telegram.tgnet.TLRPC.UserFull full = getMessagesController().getUserFull(self);
+        final TLGen_UserFull full = getMessagesController().getUserFull(self);
         if (full == null) {
             getMessagesController().loadFullUser(getUserConfig().getCurrentUser(), getClassGuid(), true);
         }
@@ -3207,7 +3207,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
                 toggleCheck(view, "nameEmojiShare");
                 com.solegram.messenger.SolegramNameEmojiShare.scheduleSync();
                 if (SolegramConfig.nameEmojiShare && com.solegram.messenger.SolegramNameEmoji.get(currentAccount) != 0) {
-                    final org.telegram.tgnet.TLRPC.UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                    final TLGen_UserFull full = getMessagesController().getUserFull(getUserConfig().getClientUserId());
                     if (full != null && com.solegram.messenger.SolegramNameEmojiShare.tooLong(currentAccount, full.about)) {
                         org.telegram.ui.Components.BulletinFactory.of(bulletinHost()).createSimpleBulletin(R.raw.error, getString(R.string.SG_NameEmojiShareTooLong)).show();
                     }
@@ -4434,7 +4434,7 @@ public class SolegramSettingsActivity extends UniversalFragment implements Notif
 
     /** The look as a theme file, sent to a chat picked here (the receiver taps it to see and put it on). */
     private void shareTheme() {
-        final org.telegram.tgnet.TLRPC.User me = getUserConfig().getCurrentUser();
+        final TLGen_User me = getUserConfig().getCurrentUser();
         final String suggested = LocaleController.formatString(R.string.SG_ThemeShareDefaultName,
             me != null ? org.telegram.messenger.UserObject.getFirstName(me) : "Solegram");
         askText(getString(R.string.SG_ThemeShareSend), getString(R.string.SG_ThemeShareNameInfo), suggested, getString(R.string.SG_ThemeShareNameHint), name -> {

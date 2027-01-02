@@ -26,7 +26,7 @@ import com.solegram.messenger.SolegramNameEffect;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -89,7 +89,7 @@ public class SolegramNameEffectActivity extends UniversalFragment {
         preview.setTypeface(AndroidUtilities.bold());
         preview.setGravity(Gravity.CENTER);
         preview.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
-        final TLRPC.User self = getUserConfig().getCurrentUser();
+        final TLGen_User self = getUserConfig().getCurrentUser();
         preview.setText(self != null ? UserObject.getUserName(self) : "Solegram");
         preview.sgNameEffect = SolegramNameEffect.renderer(value());
         frame.addView(preview, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 16, 0, 16, 0));
