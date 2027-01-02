@@ -7364,9 +7364,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else {
                         drawSideButton = 2;
                     }
-                } else if (!isPinnedChat && messageObject.searchType == 0 && checkNeedDrawShareButton(messageObject)
-                        && messageObject.sgSharesAsLink(MessagesController.getInstance(currentAccount).getChat(-messageObject.getDialogId()))) {
-                    drawSideButton = 1; // Solegram: a link to the post goes, see ChatActivity.sgForwardLinks
                 }
             } else {
                 drawSideButton = !isRepliesChat && checkNeedDrawShareButton(messageObject) ? 1 : 0;

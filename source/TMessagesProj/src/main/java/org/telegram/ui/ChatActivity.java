@@ -13330,83 +13330,8 @@ public class ChatActivity extends BaseFragment implements
         updateSelectedMessageReactions();
     }
 
-    /**
-     * Solegram: a channel or group that doesn't let its posts be forwarded: what goes to the other chat is a link to the
-     * post (the post itself stays where its author keeps it). False for everything a link can't point to.
-     */
-    private boolean sgForwardsAsLink(MessageObject m) {
-        if (m == null || m.messageOwner == null || !ChatObject.isChannel(currentChat) || ChatObject.isMonoForum(currentChat)
-                || chatMode != MODE_DEFAULT && chatMode != MODE_PINNED || !isPeerNoForwards() && !m.messageOwner.noforwards) {
-            return false;
-        }
-        return m.getId() > 0 && m.getDialogId() == -currentChat.id && m.messageOwner.action == null && m.isSent()
-                && !m.deleted && !com.solegram.messenger.MessageVault.isDeleted(currentAccount, m)
-                && !m.isSponsored() && !m.isEphemeral() && !m.isQuickReply() && !m.needDrawBluredPreview() && !m.isLiveLocation();
-    }
-
-    private String sgPostLink(MessageObject m) {
-        final String username = ChatObject.getPublicUsername(currentChat);
-        final String host = "https://" + getMessagesController().linkPrefix + "/";
-        return TextUtils.isEmpty(username) ? host + "c/" + currentChat.id + "/" + m.getId() : host + username + "/" + m.getId();
-    }
-
-    /** Sends links to these posts (an album is one post) to the chats picked in the share sheet. */
-    private void sgForwardLinks(ArrayList<MessageObject> messages) {
-        final ArrayList<MessageObject> sorted = new ArrayList<>(messages);
-        Collections.sort(sorted, (a, b) -> Integer.compare(a.getId(), b.getId()));
-        final HashSet<Long> albums = new HashSet<>();
-        final StringBuilder text = new StringBuilder();
-        int count = 0;
-        for (int i = 0; i < sorted.size(); i++) {
-            final MessageObject m = sorted.get(i);
-            if (!sgForwardsAsLink(m) || m.getGroupId() != 0 && !albums.add(m.getGroupId())) {
-                continue;
-            }
-            if (count++ > 0) {
-                text.append('\n');
-            }
-            text.append(sgPostLink(m));
-        }
-        if (count == 0 || getParentActivity() == null) {
-            return;
-        }
-        final String links = text.toString();
-        showDialog(new ShareAlert(getContext(), this, null, links, null, false, count == 1 ? links : null, null, false, false, false, null, themeDelegate) {
-            @Override
-            public void dismissInternal() {
-                AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
-                super.dismissInternal();
-                if (chatActivityEnterView != null && chatActivityEnterView.getVisibility() == View.VISIBLE) {
-                    fragmentView.requestLayout();
-                }
-            }
-
-            @Override
-            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
-                if (showToast && fragmentView != null) {
-                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.forward, LocaleController.getString(R.string.SG_LinkSent)).show();
-                }
-            }
-        });
-        AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
-        fragmentView.requestLayout();
-    }
-
     private void openForward(boolean fromActionBar) {
         if (isPeerNoForwards() || hasSelectedNoforwardsMessage()) {
-            final ArrayList<MessageObject> sgPosts = new ArrayList<>();
-            for (int a = 1; a >= 0; a--) {
-                for (int b = 0; b < selectedMessagesIds[a].size(); b++) {
-                    if (sgForwardsAsLink(selectedMessagesIds[a].valueAt(b))) {
-                        sgPosts.add(selectedMessagesIds[a].valueAt(b));
-                    }
-                }
-            }
-            if (!sgPosts.isEmpty() && sgPosts.size() == selectedMessagesIds[0].size() + selectedMessagesIds[1].size()) {
-                sgForwardLinks(sgPosts);
-                clearSelectionMode();
-                return;
-            }
             // We should update text if user changed locale without re-opening chat activity
             String str;
             if (isPeerNoForwards()) {
@@ -21317,7 +21242,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount--;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (!sgForwardsAsLink(messageObject) && (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards)) {
+                    if (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount--;
                     } else {
                         canForwardMessagesCount--;
@@ -21354,7 +21279,7 @@ public class ChatActivity extends BaseFragment implements
                         cantDeleteMessagesCount++;
                     }
                     boolean noforwards = isPeerNoForwards();
-                    if (!sgForwardsAsLink(messageObject) && (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards)) {
+                    if (chatMode == MODE_SCHEDULED || !messageObject.canForwardMessage() || noforwards) {
                         cantForwardMessagesCount++;
                     } else {
                         canForwardMessagesCount++;
@@ -37942,7 +37867,7 @@ public class ChatActivity extends BaseFragment implements
         final int action = com.solegram.messenger.SolegramConfig.doubleTapAction;
         final boolean noforwards = isPeerNoForwards() || m.messageOwner != null && m.messageOwner.noforwards;
         if (noforwards && (action == com.solegram.messenger.SolegramConfig.DoubleTap.COPY
-                || action == com.solegram.messenger.SolegramConfig.DoubleTap.FORWARD && !sgForwardsAsLink(m)
+                || action == com.solegram.messenger.SolegramConfig.DoubleTap.FORWARD
                 || action == com.solegram.messenger.SolegramConfig.DoubleTap.SAVE)) {
             // same rule as the context menu: protected content can't be copied, forwarded or saved
             return;
@@ -38044,12 +37969,6 @@ public class ChatActivity extends BaseFragment implements
                     selectedObjectToEditCaption = null;
                     selectedObjectGroup = null;
                     return;
-                }
-                if (sgForwardsAsLink(selectedObject)) {
-                    final ArrayList<MessageObject> sgPosts = new ArrayList<>();
-                    sgPosts.add(selectedObject);
-                    sgForwardLinks(sgPosts);
-                    break;
                 }
                 forwardingMessage = selectedObject;
                 forwardingMessageGroup = selectedObjectGroup;
@@ -44218,10 +44137,6 @@ public class ChatActivity extends BaseFragment implements
                 if (arrayList == null) {
                     arrayList = new ArrayList<>();
                     arrayList.add(messageObject);
-                }
-                if (sgForwardsAsLink(messageObject)) {
-                    sgForwardLinks(arrayList);
-                    return;
                 }
                 if (getMessagesController().isPeerNoForwards(messageObject.getDialogId()) || messageObject.messageOwner.noforwards) {
                     return; // never the post itself
@@ -50964,7 +50879,7 @@ public class ChatActivity extends BaseFragment implements
                     && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview())
                     && !selectedObject.isLiveLocation()
                     && selectedObject.type != MessageObject.TYPE_PHONE_CALL
-                    && (!noforwards || sgForwardsAsLink(selectedObject)) && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
+                    && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
                     && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM
                     && selectedObject.type != MessageObject.TYPE_GIFT_OFFER
                     && selectedObject.type != MessageObject.TYPE_COMMUNITY_CHANGED
@@ -50976,7 +50891,7 @@ public class ChatActivity extends BaseFragment implements
                     && message.type != MessageObject.TYPE_STORY_MENTION
                     && message.type != MessageObject.TYPE_GIFT_STARS;
                 if (canForward) {
-                    items.add(LocaleController.getString(noforwards ? R.string.SG_ForwardAsLink : R.string.Forward));
+                    items.add(LocaleController.getString(R.string.Forward));
                     options.add(OPTION_FORWARD);
                     icons.add(R.drawable.msg_forward);
                 }

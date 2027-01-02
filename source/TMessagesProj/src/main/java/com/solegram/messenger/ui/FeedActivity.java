@@ -561,10 +561,12 @@ public class FeedActivity extends BaseFragment implements NotificationCenter.Not
             return;
         }
         final org.telegram.ui.Components.ItemOptions o = org.telegram.ui.Components.ItemOptions.makeOptions(this, cell);
-        o.add(R.drawable.msg_forward, getString(R.string.Forward), () -> {
-            final ArrayList<MessageObject> messages = new ArrayList<>(post.group.isEmpty() ? java.util.Collections.singletonList(post.message) : post.group);
-            showDialog(new org.telegram.ui.Components.ShareAlert(getParentActivity(), messages, null, false, null, false, resourceProvider));
-        });
+        if (post.message.canForwardMessage() && !getMessagesController().isPeerNoForwards(post.message.getDialogId())) {
+            o.add(R.drawable.msg_forward, getString(R.string.Forward), () -> {
+                final ArrayList<MessageObject> messages = new ArrayList<>(post.group.isEmpty() ? java.util.Collections.singletonList(post.message) : post.group);
+                showDialog(new org.telegram.ui.Components.ShareAlert(getParentActivity(), messages, null, false, null, false, resourceProvider));
+            });
+        }
         o.add(R.drawable.msg_cancel, getString(R.string.SG_FeedHidePost), () -> {
             final FeedController controller = FeedController.getInstance(currentAccount);
             controller.setHidden(post, true);

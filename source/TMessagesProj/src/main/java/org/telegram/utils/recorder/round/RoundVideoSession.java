@@ -3,6 +3,7 @@ package org.telegram.utils.recorder.round;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -1304,6 +1305,12 @@ public final class RoundVideoSession {
         trimEndMs = recordedDurationMs;
         previewView.setSurfaceTextureListener(null);
         previewView.setTransform(identityPreviewTransform);
+        // Solegram: the camera left the texture a buffer of its own (1080 at most); a shape is drawn by the player's
+        // effects for the view's size: on a larger view the picture went past the buffer's top and right
+        final SurfaceTexture previewTexture = previewView.getSurfaceTexture();
+        if (previewTexture != null && previewView.getWidth() > 0 && previewView.getHeight() > 0) {
+            previewTexture.setDefaultBufferSize(previewView.getWidth(), previewView.getHeight());
+        }
         player = VideoPlayer.withSteadyPositionUpdates(new ExoPlayer.Builder(context)).build();
         player.setVideoTextureView(previewView);
         final RoundVideoTimeline timeline = previewTimeline();

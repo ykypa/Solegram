@@ -8811,12 +8811,6 @@ public class MessageObject {
         return hasUrls;
     }
 
-    /** Solegram: a post of a channel (not a group) that can't be forwarded: its share button sends a link to it. */
-    public boolean sgSharesAsLink(TLGen_Chat chat) {
-        return chat != null && ChatObject.isChannelAndNotMegaGroup(chat) && getId() > 0 && getDialogId() == -chat.id
-                && messageOwner != null && messageOwner.action == null && !needDrawBluredPreview() && !isLiveLocation();
-    }
-
     public boolean needDrawShareButton() {
         if (isRepostPreview) {
             return false;
@@ -8855,7 +8849,7 @@ public class MessageObject {
             return false;
         } else if (searchType == ChatActivity.SEARCH_PUBLIC_POSTS) {
             return true;
-        } else if (messageOwner.noforwards && !sgSharesAsLink(MessagesController.getInstance(currentAccount).getChat(-getDialogId()))) {
+        } else if (messageOwner.noforwards) {
             return false;
         } else if (messageOwner.fwd_from != null && !isOutOwner() && messageOwner.fwd_from.saved_from_peer != null && getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
             return true;

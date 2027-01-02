@@ -215,31 +215,41 @@ public class SolegramFilteredCell extends View {
         canvas.restore();
     }
 
-    /** Press feedback. In a chat the click itself is the list's item click; in the Feed the cell's click listener. */
+    /**
+     * In a chat the list makes the click and the long click (and the press): it asks the row first, and a row that takes
+     * the touch gets neither. In the Feed the row clicks by itself: the Feed's rows are disabled (its adapter says so, they
+     * take their own touches), and View never makes a click for a disabled view.
+     */
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (gone) {
+        if (gone || style == STYLE_CHAT) {
             return false;
         }
-        final int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            tracking = isOnButton(event.getX(), event.getY());
-            if (!tracking) {
-                return super.onTouchEvent(event);
-            }
-            setPressing(true);
-        } else if (action == MotionEvent.ACTION_MOVE && !isOnButton(event.getX(), event.getY())) {
-            setPressing(false);
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            setPressing(false);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                tracking = isOnButton(event.getX(), event.getY());
+                setPressing(tracking);
+                return tracking;
+            case MotionEvent.ACTION_MOVE:
+                if (tracking && !isOnButton(event.getX(), event.getY())) {
+                    tracking = false;
+                    setPressing(false);
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+                setPressing(false);
+                if (tracking) {
+                    tracking = false;
+                    performClick();
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                tracking = false;
+                setPressing(false);
+                break;
         }
-        final boolean handled = super.onTouchEvent(event);
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            tracking = false;
-            return true;
-        }
-        return handled || tracking;
+        return true;
     }
 
     private void setPressing(boolean value) {
